@@ -1,7 +1,7 @@
 name: Package TRACE
 on:
   push:
-    tags: ['v0.1.0']
+    tags: ['v0.2.0']
 permissions:
   contents: write
 jobs:
@@ -20,8 +20,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git archive --format=zip --prefix=trace-0.1.0/ -o trace-0.1.0.zip HEAD
+          git archive --format=zip --prefix=trace-0.2.0/ -o trace-0.2.0.zip HEAD
           (cd .trace/site && zip -qr ../../trace-browser.zip .)
-          gh release create "$GITHUB_REF_NAME" trace-0.1.0.zip trace-browser.zip \
-            --verify-tag --title "TRACE v0.1.0" \
-            --notes 'Распакуйте trace-0.1.0.zip и запустите `node scripts/start.mjs` в папке проекта. Нужны Node.js 22.13+, npm и Git. [Открыть упражнение](https://bober131222.github.io/trace/) · [Скринкаст](https://bober131222.github.io/trace/video.html) · [Инструкция](https://github.com/bober131222/trace/blob/v0.1.0/docs/install.md). Архив trace-browser.zip содержит только статическую версию для HTTP-сервера. Независимое исследование времени ревью остаётся открытым в #12.'
+          gh release create "$GITHUB_REF_NAME" trace-0.2.0.zip trace-browser.zip \
+            --verify-tag --title "TRACE v0.2.0" \
+            --notes 'Четыре состояния теста кешбэка и интерактивная карта доступны в браузере. Для проверки своего Git-проекта распакуйте trace-0.2.0.zip и запустите `node scripts/start.mjs` в папке проекта. Нужны Node.js 22.13+, npm и Git. [Открыть упражнение](https://bober131222.github.io/trace/) · [Скринкаст](https://bober131222.github.io/trace/video.html) · [Инструкция](https://github.com/bober131222/trace/blob/v0.2.0/docs/install.md). Архив trace-browser.zip содержит только статическую версию для HTTP-сервера. Независимое исследование времени ревью остаётся открытым в #12.'
