@@ -27,7 +27,7 @@ type Options = { signal?: AbortSignal; timeoutMs?: number };
 // No project path, scenario or command is interpolated into this script.
 const worker = `
 import { resolve } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync,writeFileSync } from 'node:fs';
 const [, , api, target] = process.argv;
 process.env.VITEST = 'true';
 process.env.NODE_ENV ??= 'test';
@@ -37,7 +37,7 @@ const config = ['vitest.config', 'vite.config']
   .flatMap(base => ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map(ext => resolve(base + '.' + ext)))
   .find(path => existsSync(path));
 const vitest = await createVitest('test', {
-  watch: false, run: true, cache: false, pool: 'threads', config: config ?? false,
+  watch: false, run: true, cache: false, allowOnly: false, update:'none', pool: 'threads', config: config ?? false,
 });
 try {
   if (vitest.standalone) await vitest.standalone();
@@ -46,6 +46,9 @@ try {
   const exact = candidates.filter(spec => resolve(spec.moduleId) === target);
   if (exact.length !== 1) throw Error('Expected exactly one Vitest specification for ' + target);
   const { testModules, unhandledErrors } = await vitest.runTestSpecifications(exact);
+  const cases=testModules.flatMap(module=>Array.from(module.children.allTests()));
+  if (!cases.length || cases.some(t=>t.result().state==='skipped'||t.result().state==='pending'))
+    writeFileSync(resolve(process.env.TRACE_RUN_DIR,'../incomplete'),'1',{flag:'wx'});
   if (unhandledErrors.length || testModules.length !== 1 || testModules[0].state() === 'failed') {
     process.exitCode = 1;
   }
@@ -118,7 +121,7 @@ function execute(
 export async function runTests(
   project: Project,
   rawPlan: Plan,
-  options: Options = {},
+  options: Options & { onIncomplete?: () => void } = {},
 ): Promise<Observation[]> {
   const plan = parsePlan(rawPlan);
   if (plan.testFile.startsWith('-')) throw new Error('testFile cannot be a flag');
@@ -145,6 +148,7 @@ export async function runTests(
       options,
     );
 
+    if ((await readdir(dir)).includes('incomplete')) options.onIncomplete?.();
     const rows: Observation[] = [];
     for (const file of await readdir(events, { withFileTypes: true })) {
       if (!file.isFile() || !file.name.endsWith('.json')) throw new Error('Unexpected Vitest event file');
@@ -166,14 +170,14 @@ export async function runTests(
 }
 
 const suite = z.strictObject({
-  setup:z.array(z.string()).optional(),
+  setup: z.array(z.string()).optional(),
   tests: z.array(
     z.strictObject({
       file: z.string().min(1),
       name: z.string().min(1),
       status: z.enum(['passed', 'failed', 'skipped', 'todo']),
       duration: z.number().nonnegative(),
-      errorKind:z.literal('runtime').optional(),
+      errorKind: z.literal('runtime').optional(),
       project: z.string().optional(),
     }),
   ),

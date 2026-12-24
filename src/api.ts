@@ -1,3 +1,4 @@
+import { makeReport, fileDiff } from './report.js';
 import Fastify from 'fastify';
 import serve from '@fastify/static';
 import { randomUUID } from 'node:crypto';
@@ -141,6 +142,8 @@ export async function server(options: Options) {
     return { before: db.files(version.fingerprint), after: db.files(run.fingerprint) } satisfies Sources;
   });
 
+  app.get('/api/report', async (req) => makeReport(root, db, req.query));
+  app.get('/api/diff', async (req) => fileDiff(root, db, req.query));
   app.get('/api/review', async (req) => {
     const { taskId, base, runId } = z
       .strictObject({
@@ -172,6 +175,7 @@ export async function server(options: Options) {
     let watcher: ReturnType<typeof watchSources> | undefined;
     let phase: 'snapshot_failed' | 'watch_failed' | 'vitest_failed' = 'snapshot_failed';
     let reason = '';
+    let incomplete = false;
     try {
       initial = await snapshot(plan.testFile);
       run.fingerprint = initial.fingerprint;
@@ -183,7 +187,13 @@ export async function server(options: Options) {
       );
       watcher = (options.watch ?? watchSources)(root, initial.paths, initial.directories);
       phase = 'vitest_failed';
-      run.observations = await runTests(project, plan, { signal, timeoutMs: options.timeoutMs });
+      run.observations = await runTests(project, plan, {
+        signal,
+        timeoutMs: options.timeoutMs,
+        onIncomplete() {
+          incomplete = true;
+        },
+      });
       phase = 'snapshot_failed';
       const end = await snapshot(plan.testFile);
       phase = 'watch_failed';
@@ -228,6 +238,10 @@ export async function server(options: Options) {
         }));
     }
     run.report = compare(plan, run.observations);
+    if (incomplete) {
+      run.report.status = 'unverified';
+      run.report.issues.unshift('Vitest пропустил часть проверок. Проверьте выбор тестов.');
+    }
     if (reason) run.report.issues.unshift(reason);
     if (db.finish(task.id, run, initial)) await publish('report', { ...run, plan });
     return run;

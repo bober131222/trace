@@ -17,7 +17,9 @@ const json = z.custom<Json>(v => v !== undefined, 'Missing JSON value');
 const evidence = { calls: z.array(z.array(json)), result: json };
 const identity = { id: label, input: json };
 
+const endpoint=z.strictObject({file:testFile,symbol:label.optional()});
 const schema = z.strictObject({
+  expectedEdges:z.array(z.strictObject({kind:z.enum(['call','import','reexport']),from:endpoint,to:endpoint})).max(100).optional(),
   version: z.literal(1),
   task: label,
   testFile,
