@@ -1,0 +1,47 @@
+import { test, expect } from '@playwright/test';
+import { resolve } from 'node:path';
+import Fastify from 'fastify';
+import serve from '@fastify/static';
+
+test('the published exercise works without API requests or uploading code', async ({ page }) => {
+  const app = Fastify();
+  await app.register(serve, { root: resolve('.trace/site') });
+  const origin = await app.listen({ host: '127.0.0.1', port: 0 });
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    if (
+      req.method() !== 'GET' ||
+      (!req.url().startsWith(origin + '/') && !req.url().startsWith('data:')) ||
+      req.url().includes('/api/')
+    )
+      calls.push(req.url());
+  });
+  try {
+    await page.goto(origin);
+    const title = (name: string) => page.getByRole('heading', { name, exact: true });
+    const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const code = page.locator('.rv-code');
+    await expect(title('Прежнее условие нарушено')).toBeVisible();
+    await expect(code).toContainText('toBe(50)');
+    await expect(code).toContainText('toBe(0)');
+    await press('Вызов charge() → decline(), Добавлено, entry.ts:3');
+    await expect(code).toContainText('n === 1000');
+    await expect(page.getByRole('button', { name: 'Принять результат' })).toHaveCount(0);
+    await page.locator('.rv-tools').getByRole('button', { name: 'Исправление' }).click();
+    await expect(title('Тесты прошли')).toBeVisible();
+    await expect(code).toContainText('n < 1000');
+    await press('Исходный тест');
+    await expect(title('Результат принят')).toBeVisible();
+    await page.locator('.rv-tools').getByRole('button', { name: 'Ошибка на границе' }).click();
+    await expect(title('Проверка не прошла')).toBeVisible();
+    await expect(page.locator('input[type=file]')).toHaveCount(0);
+    await page.getByRole('link', { name: 'План и вызовы' }).click();
+    await press('Утвердить план');
+    await press('Ошибка на границе');
+    await press('Запустить проверку');
+    await expect(page.getByText('Вызов пропущен')).toBeVisible();
+    expect(calls).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
