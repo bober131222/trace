@@ -83,6 +83,10 @@ test('Локальное окно восстанавливается после 
     await expect(page.getByRole('heading', { name: 'TRACE запущен' })).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
+    // The redirected page is still open, and Chromium may keep a speculative
+    // loopback socket alive. Release the client before draining this fixture.
+    await page.close();
+    server.server.closeAllConnections();
     await server.close();
   }
 });
