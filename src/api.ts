@@ -216,7 +216,17 @@ export async function server(options: Options) {
     }
     run.duration = Date.now() - run.created;
     run.invalidated = !!run.failure;
-    if (run.failure) run.observations = [];
+    if (run.failure) {
+      run.observations = [];
+      // A changed line can contain the very exception text that the runner
+      // suppresses. Keep source excerpts out of failed adapter reports.
+      if (run.criteria)
+        run.criteria.changes = run.criteria.changes.map((change) => ({
+          ...change,
+          before: null,
+          after: null,
+        }));
+    }
     run.report = compare(plan, run.observations);
     if (reason) run.report.issues.unshift(reason);
     if (db.finish(task.id, run, initial)) await publish('report', { ...run, plan });
