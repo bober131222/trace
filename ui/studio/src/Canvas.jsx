@@ -501,7 +501,6 @@ export function Canvas({
               onPointerDown={(e) => pointer(e, n)}
               onDoubleClick={() => !locked && tool === 'select' && modal({ type: 'edit', n })}
               role="button"
-              aria-label={title(n)}
               aria-description={[
                 (kinds[n.kind] ?? kinds.function)[0],
                 (n.file || 'Без файла') + (n.line ? ':' + n.line : ''),
