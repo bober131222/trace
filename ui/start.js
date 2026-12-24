@@ -3,7 +3,7 @@
 function unavailable() {
   document.getElementById('root').textContent = 'Не удалось загрузить TRACE. Обновите страницу.';
 }
-if (new URLSearchParams(location.search).get('view') === 'studio') {
+if (['studio', 'connect'].includes(new URLSearchParams(location.search).get('view'))) {
   document.title = 'TRACE Studio · Архитектура';
   import('./studio/src/main.jsx').catch(unavailable);
 } else {

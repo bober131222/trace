@@ -1,9 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import Fastify from 'fastify';
-import serve from '@fastify/static';
+import { companion, fixtureSite, setup, submit, web } from './studio-connect.js';
 
-const server = Fastify();
+let server: Awaited<ReturnType<typeof companion>>['server'];
 let origin: string;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const countSelected = (page: Page, count: number) =>
@@ -11,7 +10,9 @@ const countSelected = (page: Page, count: number) =>
 
 async function capture(page: Page, name: string) {
   if (!process.env.TRACE_SCREEN_DIR) return;
-  await page.evaluate(async () => { await document.fonts.ready; });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   await page.screenshot({
     path: resolve(process.env.TRACE_SCREEN_DIR, 'studio-' + name + '.png'),
     animations: 'disabled',
@@ -19,8 +20,7 @@ async function capture(page: Page, name: string) {
 }
 
 test.beforeAll(async () => {
-  await server.register(serve, { root: resolve('.trace/site') });
-  origin = await server.listen({ host: '127.0.0.1', port: 0 });
+  ({ server, origin } = await companion());
 });
 test.afterAll(async () => {
   await server.close();
@@ -30,7 +30,9 @@ test('Studio selects a group, moves it, aligns, duplicates internal edges and un
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 920 });
-  await page.goto(origin + '/?view=studio');
+  await fixtureSite(page, origin);
+  await page.goto(web + '?view=studio');
+  await setup(page, origin);
   const one = button(page, 'register');
   const two = button(page, 'signup');
   await one.click();
@@ -65,7 +67,9 @@ test('Studio marquee selects linked nodes and notes persist separately from the 
   page,
 }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto(origin + '/?view=studio');
+  await fixtureSite(page, origin);
+  await page.goto(web + '?view=studio');
+  await setup(page, origin);
   await button(page, 'Выделить рамкой').click();
   const first = (await button(page, 'register').boundingBox())!;
   const last = (await button(page, 'signup').boundingBox())!;
@@ -82,12 +86,13 @@ test('Studio marquee selects linked nodes and notes persist separately from the 
   await expect(memo).toBeVisible();
   await capture(page, 'note');
   await page.reload();
+  await setup(page, origin);
   await expect(memo).toBeVisible();
   await button(page, 'Изменить заметку').click();
   await button(page, 'Удалить заметку').click();
   await expect(memo).toHaveCount(0);
   await expect(page.locator('.canvas .node')).toHaveCount(5);
-  await button(page, 'Предложить схему').click();
+  await submit(page);
   await expect(button(page, 'Отклонить')).toBeVisible();
   await capture(page, 'proposal');
   await page.keyboard.press('Delete');
@@ -98,7 +103,9 @@ test('Studio marquee selects linked nodes and notes persist separately from the 
 
 test('Studio zooms with two fingers and preserves the diagram on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(origin + '/?view=studio');
+  await fixtureSite(page, origin);
+  await page.goto(web + '?view=studio');
+  await setup(page, origin);
   await expect(button(page, 'Вместить схему')).toBeVisible();
   const scale = () =>
     page

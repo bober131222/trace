@@ -24,9 +24,10 @@ import {
   Download,
 } from 'lucide-react';
 import { Canvas, Glyph, IconBtn, types } from './Canvas';
-import { id, title, agents, demo, insert, restore, compare, additions, same, vacant } from './state';
+import { id, title, agents, demo, restore, compare, additions, same, vacant } from './state';
 import { packet, readReply, usageTotal } from './personal';
-import { PersonalReview, PersonalOptions } from './Personal';
+import { Connector, ManageUsage, ModelSelect, Setup } from './Agent';
+import { connectWindow, execute, providers } from './connection';
 import { buildRequest } from './assistant';
 import { fromReport, toExpected } from './trace';
 import samples from './iterations.json';
@@ -150,13 +151,33 @@ function Edit({ n, submit, remove }) {
     </form>
   );
 }
-function App({ old }) {
+function App({ old, initial }) {
+  const [accounts, storeAccounts] = useState({ [initial.provider]: initial });
+  const [bindings, storeBindings] = useState({});
+  function connected(session) {
+    storeAccounts((prev) => ({ ...prev, [session.provider]: session }));
+    storeBindings((prev) => ({ ...prev, [actor.id]: session.provider }));
+    update({ include: false, models: { ...actor.models, [session.provider]: session.model } });
+    close();
+  }
   const { key, ws } = old;
   const { live, error: sourceError, refresh } = useSource(old);
   const [following, follow] = useState(!showcase);
   const [actual, see] = useState(false);
   const [editingCanvas, setEditingCanvas] = useState(false);
-  const [ledger, setLedger] = useState([]);
+  const [ledger, setLedger] = useState(() => {
+    try {
+      return showcase ? JSON.parse(localStorage.getItem(key + '.usage') || '[]') : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (showcase)
+      try {
+        localStorage.setItem(key + '.usage', JSON.stringify(ledger.slice(0, 1000)));
+      } catch {}
+  }, [ledger]);
   const [profileList, setProfiles] = useState(old.profiles);
   async function reloadUsage() {
     if (showcase) return;
@@ -190,16 +211,15 @@ function App({ old }) {
   const [past, setPast] = useState([]),
     [future, setFuture] = useState([]),
     [fitKey, fit] = useState(0);
-  const [proposal, setProposal] = useState(),
-    [choice, setChoice] = useState(0),
-    [edgeID, setEdge] = useState('');
-  const [available, setAvailable] = useState([]),
-    [busy, setBusy] = useState(false),
+  const [proposal, setProposal] = useState();
+  const [busy, setBusy] = useState(false),
     controller = useRef();
   const actor = profiles[ai],
-    mode = actor.mode ?? 'template',
-    personal = mode === 'manual' || mode === 'codex',
-    model = available.includes(actor.model) ? actor.model : (available[0] ?? ''),
+    mode = bindings[actor.id] ?? initial.provider,
+    account = accounts[mode],
+    localModel = actor.models?.[mode],
+    model = account.models.some((m) => m.id === localModel) ? localModel : account.model,
+    cloud = mode !== 'ollama',
     nodes = actual && live ? live.plan.nodes : plan.nodes,
     selected = nodes.find((n) => n.id === sel);
   const scope = nodes
@@ -208,8 +228,6 @@ function App({ old }) {
   const edges = (actual ? live.plan : plan).edges.filter(
     (l) => actor.ids.includes(l.from) && actor.ids.includes(l.to),
   );
-  const edge =
-    edges.find((e) => e.from + '>' + e.to === edgeID) ?? edges.find((e) => e.to === 'mail') ?? edges[0];
   const get = (k) => nodes.find((n) => n.id === k);
   const labels = (e) => title(get(e.from)) + ' → ' + title(get(e.to));
   const graph = proposal?.graph ?? (actual && live ? live.plan : plan);
@@ -253,9 +271,6 @@ function App({ old }) {
   const locked = !!proposal || busy || !!board.conflict;
   const agentScope = async (signal) =>
     actor.include && following && live ? contextOf(live, scope, signal) : scope;
-  function setModel(name) {
-    update({ model: name });
-  }
   function useProject() {
     follow(true);
     see(false);
@@ -290,7 +305,6 @@ function App({ old }) {
   }
   function switchAgent(i) {
     setAi(i);
-    setEdge('');
     setPanel('right');
   }
   function save(next, center = false) {
@@ -348,7 +362,6 @@ function App({ old }) {
       })),
     );
     setSel(g.nodes[0]?.id);
-    setEdge('');
     close();
     resetView();
   }
@@ -400,9 +413,8 @@ function App({ old }) {
         nodes: await agentScope(signal),
         edges,
       };
-      if (personal) return setPop({ type: 'personal', data: packet(input) });
-      const req = buildRequest(input);
-      setPop({ type: 'request', req });
+      const data = cloud ? packet(input) : buildRequest(input);
+      setPop({ type: 'request', data });
     });
   }
   function previewReply(data) {
@@ -412,22 +424,39 @@ function App({ old }) {
       message: data.message + (removed.length ? ' Удалить связи — ' + removed.join(', ') : ''),
     });
   }
-  function send(req, chosenModel) {
+  function send(req) {
     close();
     run(async (signal) => {
+      const job = {
+        type: 'ask',
+        revision: account.revision,
+        agentId: actor.id,
+        model,
+        provider: mode,
+        requestLimit: actor.requestLimit ?? 3,
+        ...(cloud ? { prompt: req.text } : { request: req }),
+      };
       try {
-        const owner = { projectId: ws.projectId, agentId: actor.id };
-        if (chosenModel) {
-          const result = await api(
-            'studio/codex',
-            { ...owner, model: chosenModel, prompt: req.text, requestLimit: actor.requestLimit ?? 3 },
-            signal,
+        const result = showcase
+          ? (await connectWindow(job, account.port, signal)).result
+          : await execute(job, ws.projectId, signal);
+        if (signal.aborted) return;
+        if (!result) throw Error('Агент не вернул ответ.');
+        if (showcase)
+          setLedger((previous) =>
+            [
+              {
+                model: cloud ? mode + '/' + model : model,
+                agentId: actor.id,
+                at: new Date().toISOString(),
+                status: 'ok',
+                input: result.input,
+                output: result.output,
+              },
+              ...previous,
+            ].slice(0, 1000),
           );
-          if (!signal.aborted) previewReply(readReply(result.content, req));
-        } else {
-          const data = await api('studio/ask', { ...owner, request: req }, signal);
-          if (!signal.aborted) previewReply(data);
-        }
+        previewReply(cloud ? readReply(result.content, req) : result);
       } finally {
         void reloadUsage().catch((e) => inform(e.message));
       }
@@ -437,13 +466,6 @@ function App({ old }) {
     Promise.resolve()
       .then(fn)
       .catch((e) => inform(e.message));
-  }
-  function safe(fn) {
-    try {
-      fn();
-    } catch (err) {
-      inform(err.message);
-    }
   }
   useEffect(() => {
     try {
@@ -483,6 +505,13 @@ function App({ old }) {
   const active = scope.length,
     all = nodes.length;
   const usage = actor.usage;
+  const used = usage.filter(
+    (u) => u.model.startsWith(mode + '/') && Date.parse(u.at) > Date.now() - 86400000,
+  ).length;
+  const allowed = actor.requestLimit ?? 3;
+  const over = pop?.type === 'request' && cloud && pop.data.text.length > (actor.limit || 4000);
+  const changeModel = (model) => update({ models: { ...actor.models, [mode]: model } });
+
   const total = (field) => usageTotal(usage, field);
   function editNode(data) {
     if (!data.name) return alert('Укажите имя');
@@ -509,6 +538,7 @@ function App({ old }) {
     setPanel('');
     setTab(1);
   }
+  if (pop?.type === 'provider') return <Setup done={connected} close={close} previous={account} />;
   const togglePanel = (v) => setPanel(panel === v ? '' : v);
   return (
     <div className={'app ' + (panel ? 'open-' + panel : '')}>
@@ -1020,126 +1050,85 @@ function App({ old }) {
           <div className="line">
             <h3>
               <Sparkles />
-              Помощник
+              {providers[mode].name}
             </h3>
-            <select
-              aria-label="Режим помощника"
-              value={mode}
-              disabled={locked}
-              onChange={(e) => update({ mode: e.target.value, include: false })}
-            >
-              <option value="template">Шаблон</option>
-              <option value="manual">Мой чат</option>
-              {!showcase && <option value="codex">Codex · ChatGPT</option>}
-              {!showcase && <option value="ollama">Ollama</option>}
-            </select>
+            <button disabled={locked} className="link" onClick={() => setPop({ type: 'provider' })}>
+              Сменить агента
+            </button>
           </div>
-          {mode === 'template' ? (
-            <>
-              <div className="combo">
+          <ModelSelect models={account.models} value={model} change={changeModel} disabled={locked} />
+          {mode === 'chatgpt' && (
+            <small>
+              План ChatGPT · <ManageUsage />
+            </small>
+          )}
+          {mode === 'claude' && <small>Платный API Anthropic</small>}
+          <textarea
+            placeholder="Что изменить в архитектуре?"
+            disabled={locked}
+            rows="2"
+            maxLength={8192}
+            value={actor.prompt ?? ''}
+            onChange={(e) => update({ prompt: e.target.value })}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={locked}
+              checked={!!actor.include}
+              onChange={(e) => update({ include: e.target.checked })}
+            />
+            Включить фрагменты кода
+          </label>
+          {cloud && (
+            <details>
+              <summary>
+                Ограничения запроса · {used} из {allowed}
+              </summary>
+              <label className="budget">
+                Предел запроса
                 <select
-                  aria-label="Действие"
-                  value={choice}
+                  aria-label="Предел запроса"
                   disabled={locked}
-                  onChange={(e) => setChoice(+e.target.value)}
+                  value={actor.limit || 4000}
+                  onChange={(e) => update({ limit: Number(e.target.value) })}
                 >
-                  {['Добавить очередь', 'Добавить кэш', 'Добавить проверку'].map((s, i) => (
-                    <option key={i} value={i}>
-                      {s}
+                  {[4000, 8000, 12000].map((n) => (
+                    <option key={n} value={n}>
+                      {n.toLocaleString('ru')} знаков
                     </option>
                   ))}
                 </select>
-                <select
-                  aria-label="Связь"
-                  disabled={locked || !edges.length}
-                  value={edge ? edge.from + '>' + edge.to : ''}
-                  onChange={(e) => setEdge(e.target.value)}
-                >
-                  {edges.length ? (
-                    edges.map((l) => (
-                      <option key={l.from + '>' + l.to} value={l.from + '>' + l.to}>
-                        {labels(l)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">Включите связанные узлы</option>
-                  )}
-                </select>
-              </div>
-              <button
-                className="accent"
-                disabled={locked || actual || !edge}
-                onClick={() => safe(() => preview({ ...insert(plan, edge, choice), author: 'Шаблон' }))}
-              >
-                Предложить схему
-                <ArrowUpRight />
-              </button>
-            </>
-          ) : (
-            <>
-              {personal ? (
-                <PersonalOptions {...{ actor, update, locked }} />
-              ) : (
-                <>
-                  <button
-                    className="link"
-                    disabled={locked}
-                    onClick={() =>
-                      run(async (signal) => {
-                        const list = await api('studio/models', undefined, signal);
-                        setAvailable(list);
-                        if (!list.includes(actor.model)) setModel(list[0] ?? '');
-                        if (!list.length) inform('Установленных локальных моделей нет');
-                      })
-                    }
-                  >
-                    Загрузить модели с 127.0.0.1
-                  </button>
-                  {!!available.length && (
-                    <select
-                      aria-label="Модель"
-                      disabled={locked}
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                    >
-                      {available.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  )}
-                </>
-              )}
-              <textarea
-                placeholder="Что изменить в архитектуре?"
-                disabled={locked}
-                rows="2"
-                value={actor.prompt ?? ''}
-                onChange={(e) => update({ prompt: e.target.value })}
-              />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  disabled={locked}
-                  checked={!!actor.include}
-                  onChange={(e) => update({ include: e.target.checked })}
-                />
-                Включить фрагменты кода
               </label>
-              {busy ? (
-                <button className="soft" onClick={() => controller.current?.abort()}>
-                  Остановить запрос
-                </button>
-              ) : (
-                <button
-                  className="accent"
-                  disabled={locked || actual || !actor.prompt?.trim() || (!personal && !model)}
-                  onClick={() => safe(request)}
+              <label className="budget">
+                Запросы за 24 ч
+                <select
+                  aria-label="Запросы за 24 ч"
+                  disabled={locked}
+                  value={allowed}
+                  onChange={(e) => update({ requestLimit: Number(e.target.value) })}
                 >
-                  Проверить запрос
-                  <ArrowRight />
-                </button>
-              )}
-            </>
+                  {[1, 3, 5, 10, 20, 50, 100].map((n) => (
+                    <option key={n} value={n}>
+                      До {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </details>
+          )}
+          {busy ? (
+            <button className="soft" onClick={() => controller.current?.abort()}>
+              Остановить запрос
+            </button>
+          ) : (
+            <button
+              className="accent"
+              disabled={locked || actual || !actor.prompt?.trim() || !model}
+              onClick={request}
+            >
+              Проверить запрос <ArrowRight />
+            </button>
           )}
         </div>
       </aside>
@@ -1149,6 +1138,7 @@ function App({ old }) {
           <X />
         </button>
       )}
+
       {pop && (
         <Modal
           close={close}
@@ -1161,8 +1151,7 @@ function App({ old }) {
               project: 'Проект',
               help: 'Trace Studio',
               context: 'Контекст · ' + actor.name,
-              request: 'Запрос к Ollama',
-              personal: mode === 'manual' ? 'Мой чат' : 'Запрос к Codex',
+              request: 'Запрос · ' + providers[mode].name,
               usage: 'Расход токенов',
               profile: pop.edit ? 'Настройки агента' : 'Новый агент',
               import: 'Импорт JSON',
@@ -1323,10 +1312,8 @@ function App({ old }) {
                 />
               </label>
               <p>
-                Профили используют разные наборы узлов. В запрос не попадает история.{' '}
-                {showcase
-                  ? 'На сайте используйте шаблоны или перенесите запрос вручную через «Мой чат».'
-                  : 'Каждый запрос к Ollama выполняется в новом процессе без инструментов.'}
+                Профили используют разные наборы узлов. В запрос не попадает история. Перед отправкой можно
+                проверить весь текст запроса.
               </p>
               <div className="line">
                 <button className="primary">Сохранить</button>
@@ -1351,8 +1338,12 @@ function App({ old }) {
           {pop.type === 'usage' && (
             <>
               <h3>{actor.name}</h3>
+              <ManageUsage />
               <p>
-                Счётчики Ollama и Codex. Шаблоны не расходуют токены. Расход внешнего чата недоступен.
+                Счётчики входа и выхода из ответов агентов.{' '}
+                {showcase
+                  ? 'На сайте показаны только полученные ответы на этом устройстве. Сервер также учитывает неудачные попытки.'
+                  : ''}
                 Прочерк означает отсутствие данных, «+ ?» — неполную сумму.
               </p>
               <div className="two">
@@ -1387,7 +1378,7 @@ function App({ old }) {
             <>
               <p>
                 {showcase
-                  ? 'Демо хранит схему в этом браузере. Автоматическое подключение моделей и живой код доступны в локальной версии.'
+                  ? 'На сайте схема хранится в браузере. Отмеченные данные отправляются на ваш компьютер после подтверждения.'
                   : 'План и заметки общие для окон этого проекта. Профили хранятся в браузере. В режиме «Факт» показан код на диске.'}{' '}
                 Не вставляйте секреты.
               </p>
@@ -1396,9 +1387,8 @@ function App({ old }) {
                 связывает две карточки по порядку. Щёлкните по линии для удаления.
               </p>
               <p>
-                2. Выберите агента и включите его контекст. Нажмите «Предложить схему» для предпросмотра
-                шаблона. В режиме «Мой чат» можно перенести запрос в свой чат и вставить ответ. Локально
-                доступны также Codex и Ollama.
+                2. Выберите профиль и включите его контекст. Сформулируйте задачу, проверьте запрос и
+                отправьте его агенту. Изменения можно применить или отклонить.
               </p>
               <p>
                 3. После применения откройте «Сверку». Там видны расхождения с исходным снимком. При импорте
@@ -1412,8 +1402,8 @@ function App({ old }) {
           {pop.type === 'context' && (
             <>
               <p>
-                Выбранные данные. Фрагменты кода могут содержать упоминания других узлов. Шаблон работает
-                без отправки.
+                Выбранные данные. Фрагменты кода могут содержать упоминания других узлов. Проверьте текст
+                перед отправкой.
               </p>
               <pre>{JSON.stringify(pop.data, null, 2)}</pre>
               <button className="primary" onClick={() => download('context', pop.data)}>
@@ -1421,23 +1411,42 @@ function App({ old }) {
               </button>
             </>
           )}
-          {pop.type === 'personal' && (
-            <PersonalReview
-              data={pop.data}
-              actor={actor}
-              send={(m) => send(pop.data, m)}
-              preview={previewReply}
-            />
-          )}
           {pop.type === 'request' && (
             <>
               <p>
-                Будет отправлено на 127.0.0.1:11434. Проверьте код и упоминания других узлов. Доверяйте
-                только своей установке и модели.
+                {actor.name} · {model} · {active} узл.
               </p>
-              <pre>{JSON.stringify(pop.req, null, 2)}</pre>
-              <button className="accent" onClick={() => send(pop.req)}>
-                Отправить в Ollama
+              <p>{providers[mode].cost} Проверьте текст на секреты.</p>
+              {(mode === 'chatgpt' || mode === 'codex') && <ManageUsage />}
+              {cloud && (
+                <small>
+                  {pop.data.text.length} из {actor.limit || 4000} знаков · {used} из {allowed} запусков за
+                  24 ч
+                </small>
+              )}
+              <textarea
+                className="mono"
+                aria-label="Текст запроса"
+                rows="9"
+                readOnly
+                value={cloud ? pop.data.text : JSON.stringify(pop.data, null, 2)}
+              />
+              {over && (
+                <p role="alert">
+                  Превышен предел. Уберите часть узлов, выключите код или измените предел запроса.
+                </p>
+              )}
+              {cloud && used >= allowed && (
+                <p role="alert">
+                  Достигнут предел запросов для этого агента. Его можно изменить в настройках запроса.
+                </p>
+              )}
+              <button
+                className="accent"
+                disabled={over || (cloud && used >= allowed)}
+                onClick={() => send(pop.data)}
+              >
+                {showcase ? 'Подтвердить в TRACE' : 'Отправить агенту'}
               </button>
             </>
           )}
@@ -1535,17 +1544,34 @@ function WorkflowIcon() {
   );
 }
 const root = createRoot(document.getElementById('root'));
-root.render(<p className="loader">Открываем TRACE Studio…</p>);
-start()
-  .then((old) => root.render(<App old={old} />))
-  .catch((e) =>
-    root.render(
-      <section className="loader">
-        <h2>Не удалось открыть Studio</h2>
-        <p>{e.message}</p>
-        <button className="primary" onClick={() => location.reload()}>
-          Повторить
-        </button>
-      </section>,
-    ),
-  );
+function launch(initial) {
+  root.render(<p className="loader">Открываем TRACE Studio…</p>);
+  start()
+    .then((old) => {
+      // Source sharing is always opt-in again when starting a session.
+      old.profiles = old.profiles.map(({ include, mode, codexModel, model, ...a }) => ({
+        ...a,
+        include: false,
+      }));
+      old.profiles[0].models = { ...old.profiles[0].models, [initial.provider]: initial.model };
+      root.render(<App old={old} initial={initial} />);
+    })
+    .catch((e) =>
+      root.render(
+        <section className="loader">
+          <h2>Не удалось открыть Studio</h2>
+          <p>{e.message}</p>
+          <button className="primary" onClick={() => location.reload()}>
+            Повторить
+          </button>
+        </section>,
+      ),
+    );
+}
+root.render(
+  !showcase && new URLSearchParams(location.search).get('view') === 'connect' ? (
+    <Connector />
+  ) : (
+    <Setup done={launch} />
+  ),
+);

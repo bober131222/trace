@@ -1,6 +1,5 @@
-import { registerCodex } from './studio-codex.js';
+import { guardLocalRequests, registerStudioAgents } from './studio-service.js';
 import { registerStudio } from './studio.js';
-import { registerAgents } from './studio-agents.js';
 import { feedback, propose, runReview, readFresh, status } from './protocol.js';
 import { makeReport, fileDiff } from './report.js';
 import Fastify from 'fastify';
@@ -163,33 +162,12 @@ export async function server(options: Options) {
     active?.abort();
     db.close();
   });
-  app.addHook('onRequest', async (req, reply) => {
-    reply
-      .header('Cache-Control', 'no-store')
-      .header('X-Content-Type-Options', 'nosniff')
-      .header(
-        'Content-Security-Policy',
-        "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
-      );
-    const { host, origin } = req.headers;
-    if (
-      !host ||
-      !/^127\.0\.0\.1(:\d+)?$/.test(host) ||
-      (origin && origin !== 'http://' + host) ||
-      (req.method === 'POST' &&
-        (!origin ||
-          req.headers['x-trace'] !== 'review' ||
-          !req.headers['content-type']?.startsWith('application/json')))
-    ) {
-      return reply.code(403).send({ error: 'Откройте TRACE по локальной ссылке из терминала' });
-    }
-  });
+  guardLocalRequests(app);
   app.setErrorHandler((e, req, reply) =>
     reply.code(e instanceof DraftConflict ? 409 : 400).send({ error: message(e) }),
   );
   registerStudio(app, projectId, options.database, root, key);
-  const usage = registerAgents(app, projectId, options.database);
-  registerCodex(app, projectId, usage, { root });
+  registerStudioAgents(app, projectId, options.database, root);
   if (options.ui) await app.register(serve, { root: options.ui, dotfiles: 'deny' });
 
   app.get('/api/workspace', async (): Promise<Workspace> => ({

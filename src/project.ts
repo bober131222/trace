@@ -14,9 +14,18 @@ export type ProjectSnapshot = {
 const execute = promisify(execFile);
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+// The agent's API credential belongs only to the local TRACE server and Claude.
+export function projectEnvironment(git = false): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => key.toUpperCase() !== 'ANTHROPIC_API_KEY' && (!git || !key.startsWith('GIT_')),
+    ),
+  );
+}
+
 async function git(root: string, ...args: string[]) {
   // A caller running in a Git hook may have inherited another repository's index.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const env = projectEnvironment(true);
   const { stdout } = await execute('git', ['--no-optional-locks', ...args], {
     cwd: root,
     env,

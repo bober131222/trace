@@ -48,6 +48,37 @@ const test = base.extend<{ project: { root: string; url: string } }>({
 test.describe.configure({ timeout: 75_000 });
 test.use({ viewport: { width: 1440, height: 920 } });
 
+test.beforeEach(async ({ context }) => {
+  // All tabs, including reloads, use a test-only Codex catalog. Refuse real
+  // providers even if an unexpected action is added to Studio's startup.
+  await context.route(/\/api\/studio\/(?:codex|claude|chatgpt|models|ask)(?:\/.*)?$/, async (route) => {
+    const req = route.request();
+    if (req.method() === 'GET' && new URL(req.url()).pathname === '/api/studio/codex/session') {
+      return route.fulfill({
+        json: {
+          ready: true,
+          installed: true,
+          models: [{ id: 'example-model', name: 'Example model' }],
+          message: 'OK',
+        },
+      });
+    }
+    await route.abort();
+    throw Error('Unexpected agent request in Studio fixture');
+  });
+});
+
+async function connectAgent(page: Page) {
+  await page.locator('.providerChoices').getByRole('button', { name: /Codex/ }).click();
+  await expect(page.locator('.canvas')).toHaveCount(0);
+  await button(page, 'Подключить Codex').click();
+  const open = button(page, 'Открыть Studio');
+  await expect(open).toBeDisabled();
+  await page.getByLabel('Модель', { exact: true }).selectOption('example-model');
+  await open.click();
+  await expect(page.locator('.canvas')).toBeVisible();
+}
+
 async function capture(page: Page, name: string) {
   if (!process.env.TRACE_SCREEN_DIR) return;
   await page.evaluate(async () => {
@@ -75,6 +106,7 @@ test('Studio inspects live TypeScript and follows disk changes without overwriti
   project,
 }) => {
   await page.goto(project.url + '/?view=studio');
+  await connectAgent(page);
   await button(page, 'Факт').click();
   // A bundled entry point can load the review stylesheet while still mounting Studio.
   const layout = await page.locator('.app').evaluate((app) => ({
@@ -129,6 +161,7 @@ test('Studio saves a shared plan, syncs open tabs and restores a version as a ne
   const other = await context.newPage();
   const url = project.url + '/?view=studio';
   await Promise.all([page.goto(url), other.goto(url)]);
+  await Promise.all([connectAgent(page), connectAgent(other)]);
   await saved(page, 0);
   await saved(other, 0);
   await addNode(page, 'enqueue');
@@ -153,6 +186,7 @@ test('Studio saves a shared plan, syncs open tabs and restores a version as a ne
   await saved(other, 3);
   await expect(button(other, 'retry')).toHaveCount(0);
   await other.reload();
+  await connectAgent(other);
   await saved(other, 3);
   await expect(button(other, 'enqueue')).toBeVisible();
   await expect(button(other, 'retry')).toHaveCount(0);
@@ -170,6 +204,7 @@ test('Studio resolves concurrent drafts by explicit choice without losing saved 
   const other = await context.newPage();
   const url = project.url + '/?view=studio';
   await Promise.all([page.goto(url), other.goto(url)]);
+  await Promise.all([connectAgent(page), connectAgent(other)]);
   await saved(page, 0);
   await saved(other, 0);
   // An open editor holds its base revision while another tab saves.
@@ -215,6 +250,7 @@ test('Studio resolves concurrent drafts by explicit choice without losing saved 
 
 test('Studio links enter a TRACE draft and survive subsequent edits', async ({ page, project }) => {
   await page.goto(project.url + '/?view=studio');
+  await connectAgent(page);
   await addNode(page, 'future');
   await saved(page, 1);
   await page.goto(project.url + '/?view=plans');
@@ -246,8 +282,7 @@ test('Codex runs only on explicit dispatch with model, limits and selected sourc
 }) => {
   const sent: Array<{ model: string; requestLimit: number; prompt: string }> = [];
   await page.route('**/api/studio/codex', async (route) => {
-    if (route.request().method() === 'GET')
-      return route.fulfill({ json: { ready: true, message: 'Вход выполнен' } });
+    expect(route.request().method()).toBe('POST');
     sent.push(route.request().postDataJSON());
     await route.fulfill({
       json: {
@@ -260,9 +295,9 @@ test('Codex runs only on explicit dispatch with model, limits and selected sourc
     });
   });
   await page.goto(project.url + '/?view=studio');
+  await connectAgent(page);
   await page.getByRole('switch', { name: /sendReceipt/ }).click();
-  await page.getByLabel('Режим помощника').selectOption('codex');
-  await page.getByPlaceholder('По умолчанию в Codex').fill('example-model');
+  await page.locator('.assistant summary').filter({ hasText: 'Ограничения запроса' }).click();
   await page.getByLabel('Запросы за 24 ч').selectOption('1');
   await page.getByPlaceholder('Что изменить в архитектуре?').fill('Добавь доставку');
   await page.getByLabel('Включить фрагменты кода').check();
@@ -272,7 +307,7 @@ test('Codex runs only on explicit dispatch with model, limits and selected sourc
   expect(preview).not.toContain('confirmOrder');
   expect(sent).toHaveLength(0);
   await capture(page, 'codex');
-  await button(page, 'Отправить в Codex').click();
+  await button(page, 'Отправить агенту').click();
   await expect(button(page, 'deliver')).toBeVisible();
   expect(sent).toEqual([
     expect.objectContaining({ model: 'example-model', requestLimit: 1, prompt: preview }),

@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { additions, compare, connect, demo, insert, same, title } from './src/state.js';
+import { additions, compare, connect, demo, same, title } from './src/state.js';
 import { fromReport, toExpected } from './src/trace.js';
 import example from './example.json' with { type: 'json' };
 
 const signupMail = connect('signup', 'mail');
+const suggestion={
+  nodes:[{id:'q',kind:'queue',name:'enqueue',file:'queue/jobs.ts'}],
+  edges:[connect('signup','q'),connect('q','mail')],
+  removeEdges:[signupMail]
+};
 const node = (id) => ({ id, name: id, file: id + '.ts', start: 1, kind: 'function' });
 const call = (from, to) => ({ from, to, kind: 'call', resolution: 'resolved' });
 
 test('adding a queue changes the draft and replaces only the selected direct call', () => {
   const before = structuredClone(demo);
-  const { graph } = insert(demo, signupMail, 0);
+  const graph = additions(demo,suggestion);
   assert.deepEqual(demo, before);
   const queue = graph.nodes.find((n) => n.kind === 'queue');
   assert.equal(queue.name, 'enqueue');
@@ -21,7 +26,7 @@ test('adding a queue changes the draft and replaces only the selected direct cal
     connect(queue.id, 'mail'),
   ]);
   assert.equal(new Set(graph.nodes.map((n) => n.x + ',' + n.y)).size, graph.nodes.length);
-  assert.throws(() => insert(demo, undefined, 0), /контекст/);
+  assert.throws(() => additions(graph, suggestion), /связь/);
 
   const { expectedEdges } = toExpected(graph.nodes, graph.edges);
   const enqueue = { file: 'queue/jobs.ts', symbol: 'enqueue' };
@@ -57,11 +62,11 @@ test('a stale draft cannot add links to a removed source or target', () => {
   assert.deepEqual(demo, before);
 });
 
-test('a template can replace only an existing directed link with both endpoints', () => {
-  assert.throws(() => insert(demo, connect('mail', 'signup'), 0), /связь/i);
+test('an agent can replace only an existing directed link with both endpoints', () => {
+  assert.throws(() => additions(demo, {...suggestion,removeEdges:[connect('mail', 'signup')]}), /связь/i);
   for (const missing of ['signup', 'mail']) {
     const graph = { ...demo, nodes: demo.nodes.filter((n) => n.id !== missing) };
-    assert.throws(() => insert(graph, signupMail, 0), /связь/i);
+    assert.throws(() => additions(graph, suggestion), /узел/i);
   }
 });
 
@@ -216,7 +221,7 @@ test('reloading a drawing preserves the plan while refreshing context identifier
 
 test('signup rehearsal identifies and locates the remaining direct call', async () => {
   const { default: samples } = await import('./src/iterations.json', { with: { type: 'json' } });
-  const { graph } = insert(demo, signupMail, 0);
+  const graph = additions(demo,suggestion);
   const extra = compare(graph, samples[0]).filter((r) => r.state === 'extra');
   assert.equal(extra.length, 1);
   const { from, to } = extra[0];

@@ -91,6 +91,7 @@ export function vacant(nodes, x, y) {
 }
 export const same = (a, b) => a.from === b.from && a.to === b.to;
 export function additions(graph, data) {
+  if(data.removeEdges?.some(e=>!graph.edges.some(edge=>same(edge,e))))throw Error('Предложение меняет отсутствующую связь.');
   let nodes = graph.nodes.slice();
   const edges = graph.edges.filter((edge) => !data.removeEdges?.some((e) => same(edge, e)));
   for (const n of data.nodes) {
@@ -128,30 +129,6 @@ export function additions(graph, data) {
   }
   if (nodes.length > 60 || edges.length > 100) throw Error('Предел холста — 60 узлов и 100 связей.');
   return { ...graph, nodes, edges };
-}
-export const templates = [
-  ['Очередь', 'enqueue', 'queue', 'queue/jobs.ts'],
-  ['Кэш', 'getCached', 'database', 'cache/store.ts'],
-  ['Проверка', 'validate', 'function', 'validation/check.ts'],
-];
-export function insert(graph, edge, index) {
-  if (!edge) throw Error('Включите два связанных узла в контекст.');
-  const left = graph.nodes.find((n) => n.id === edge.from),
-    right = graph.nodes.find((n) => n.id === edge.to);
-  if (!left || !right || !graph.edges.some((e) => same(e, edge)))
-    throw Error('Выберите существующую связь на схеме.');
-  const [label, name, kind, file] = templates[index];
-  const key = id();
-  const next = additions(graph, {
-    nodes: [{ id: key, name, file, kind }],
-    edges: [connect(left.id, key), connect(key, right.id)],
-    removeEdges: [edge],
-  });
-  return {
-    graph: next,
-    message:
-      label + ' между ' + title(left) + ' и ' + title(right) + '. Прямой вызов будет удалён из плана.',
-  };
 }
 const pair = (n) => JSON.stringify([n.file, n.kind === 'module' ? null : n.name]);
 export function compare(plan, base) {
