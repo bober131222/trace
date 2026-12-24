@@ -175,6 +175,7 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
               <Square />
             </button>
           )}
+          <a className="rv-switch" href={'?view=studio&task='+encodeURIComponent(taskId)}>Studio</a>
           <a className="rv-switch" href={'?view=plans' + (adapter ? '#' + adapter : '')}>
             Планы и наблюдения
           </a>

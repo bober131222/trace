@@ -1,14 +1,16 @@
 {
   "name": "trace-review-workspace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "npm run check && node --test demo/payment.test.js && vitest run test/ && npm run evidence && npm run verify",
+    "test:studio": "node ui/studio/assistant.test.js && node ui/studio/state.test.js && node ui/studio/personal.test.js",
+    "test": "npm run check && npm run test:studio && node --test demo/payment.test.js && vitest run test/ && npm run evidence && npm run verify",
     "evidence": "tsx scripts/evidence.ts",
     "compare": "tsx scripts/compare.ts",
     "verify": "tsx scripts/verify-plan.ts",

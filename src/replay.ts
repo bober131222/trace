@@ -81,6 +81,13 @@ export async function replay(
   if (before.plan != null || after.plan != null) return unavailable('adapter_unsupported');
   const oldTests = new Set([...before.tests.map((t) => t.file), ...(before.setup ?? [])]);
   const newTests = new Set([...after.tests.map((t) => t.file), ...(after.setup ?? [])]);
+  // Restoring an includeSource test also restores the implementation under
+  // test. A pass in that mixed file says nothing about the new implementation.
+  for (const path of new Set([...oldTests, ...newTests])) {
+    const old = before.files[path], next = after.files[path];
+    if (old !== next && [old, next].some((text) => /\bimport\s*\.\s*meta\s*\.\s*vitest\b/.test(text ?? '')))
+      return unavailable('in_source_test');
+  }
   const files = new Map<string, string>();
   for (const [path, text] of Object.entries(after.files)) {
     if (fileRole(path, newTests) === 'implementation') files.set(path, text);

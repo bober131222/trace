@@ -156,3 +156,21 @@ test('cancellation and timeout close the worker and clean the temporary copy', a
   });
   expect((await readdir(temp)).filter((name) => name.startsWith('trace-'))).toEqual([]);
 }, 30_000);
+
+test('replay refuses to restore the old implementation together with an in-source Vitest test', async () => {
+  const { project, write, check } = await fixture();
+  await write('vitest.config.ts', "export default { test: { includeSource: ['price.ts'] } }");
+  const scenario = async (value: number) => {
+    await write('price.ts', `
+      export function price() { return ${value}; }
+      if (import.meta.vitest) {
+        const { test, expect } = import.meta.vitest;
+        test('price', () => expect(price()).toBe(${value}));
+      }
+    `);
+    return check();
+  };
+  const old = await scenario(50);
+  const next = await scenario(0);
+  expect(await replay(project, old, next)).toMatchObject({ status: 'unavailable', reason: 'in_source_test' });
+}, 30000);

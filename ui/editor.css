@@ -93,3 +93,4 @@ dialog.editor {
   .editor button { min-height: 38px; }
   .editor input, .editor textarea { font-size: 16px; }
 }
+.editor .editor-link { font-size: 12px; overflow-wrap: anywhere; min-width: 0; }

@@ -1,3 +1,6 @@
+import { registerCodex } from './studio-codex.js';
+import { registerStudio } from './studio.js';
+import { registerAgents } from './studio-agents.js';
 import { feedback, propose, runReview, readFresh, status } from './protocol.js';
 import { makeReport, fileDiff } from './report.js';
 import Fastify from 'fastify';
@@ -184,6 +187,9 @@ export async function server(options: Options) {
   app.setErrorHandler((e, req, reply) =>
     reply.code(e instanceof DraftConflict ? 409 : 400).send({ error: message(e) }),
   );
+  registerStudio(app, projectId, options.database, root, key);
+  const usage = registerAgents(app, projectId, options.database);
+  registerCodex(app, projectId, usage, { root });
   if (options.ui) await app.register(serve, { root: options.ui, dotfiles: 'deny' });
 
   app.get('/api/workspace', async (): Promise<Workspace> => ({

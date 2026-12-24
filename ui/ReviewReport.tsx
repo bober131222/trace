@@ -307,7 +307,11 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
               <p>
                 {replay.reason === 'no_accepted_baseline'
                   ? 'Ещё нет принятой версии для повтора.'
-                  : 'Повтор недоступен. ' + replay.reason}
+                  : replay.reason === 'in_source_test'
+                    ? 'Тест находится в изменённом файле реализации. Для независимого повтора вынесите тест в отдельный файл.'
+                    : replay.reason === 'incomplete_snapshot'
+                      ? 'Повтор недоступен. В снимок попали не все файлы. TRACE исключает, например, .env с секретами.'
+                      : 'Повтор недоступен. ' + replay.reason}
               </p>
             )}
             {r.baseline.kind === 'previous' && (
