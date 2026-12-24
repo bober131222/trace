@@ -5,10 +5,12 @@ import { z } from 'zod';
 import { DraftConflict, History, type Run, type Task } from './history.js';
 import { inspectProject, snapshotProject } from './project.js';
 import { readIncoming, writeExchange } from './integration.js';
+import { compareCriteria } from './criteria.js';
 import { compare } from './compare.js';
 import { parsePlan } from './plan.js';
 import { RunnerError, runTests } from './runner.js';
 import { WatchError, watchSources } from './watch.js';
+import { checkProject, nativeReview, readTaskPlan, taskName } from './native.js';
 import { setExample } from './demo.js';
 
 export type State = {
@@ -139,6 +141,17 @@ export async function server(options: Options) {
     return { before: db.files(version.fingerprint), after: db.files(run.fingerprint) } satisfies Sources;
   });
 
+  app.get('/api/review', async (req) => {
+    const { taskId, base, runId } = z
+      .strictObject({
+        taskId: taskName.default('default'),
+        base: z.enum(['accepted', 'previous']).default('accepted'),
+        runId: idSchema.optional(),
+      })
+      .parse(req.query);
+    return nativeReview(root, db, taskId, base, runId);
+  });
+
   async function execute(task: Task, signal: AbortSignal) {
     const { plan, number } = task.versions[0];
     const run: Run = {
@@ -163,6 +176,11 @@ export async function server(options: Options) {
       initial = await snapshot(plan.testFile);
       run.fingerprint = initial.fingerprint;
       phase = 'watch_failed';
+      const criteria = { scope: plan.testFile, tests: [], plan };
+      run.criteria = compareCriteria(
+        { ...criteria, files: db.files(task.versions[0].fingerprint) },
+        { ...criteria, files: initial.files, paths: initial.paths },
+      );
       watcher = (options.watch ?? watchSources)(root, initial.paths, initial.directories);
       phase = 'vitest_failed';
       run.observations = await runTests(project, plan, { signal, timeoutMs: options.timeoutMs });
@@ -198,7 +216,17 @@ export async function server(options: Options) {
     }
     run.duration = Date.now() - run.created;
     run.invalidated = !!run.failure;
-    if (run.failure) run.observations = [];
+    if (run.failure) {
+      run.observations = [];
+      // A changed line can contain the very exception text that the runner
+      // suppresses. Keep source excerpts out of failed adapter reports.
+      if (run.criteria)
+        run.criteria.changes = run.criteria.changes.map((change) => ({
+          ...change,
+          before: null,
+          after: null,
+        }));
+    }
     run.report = compare(plan, run.observations);
     if (reason) run.report.issues.unshift(reason);
     if (db.finish(task.id, run, initial)) await publish('report', { ...run, plan });
@@ -225,6 +253,26 @@ export async function server(options: Options) {
       if (action === 'trust') {
         trusted = true;
         return { ok: true };
+      }
+      if (action === 'check') {
+        if (!trusted) throw Error('Сначала подтвердите доверие проекту');
+        const checkOptions = z
+          .strictObject({ taskId: taskName.optional(), scope: z.string().optional() })
+          .parse(body);
+        active = new AbortController();
+        return await checkProject(project, db, {
+          ...checkOptions,
+          signal: active.signal,
+          timeoutMs: options.timeoutMs,
+        });
+      }
+      if (action === 'approve-criteria' || action === 'accept-check') {
+        const identity = z.strictObject({ taskId: taskName, runId: idSchema, revision });
+        const input = (
+          action === 'approve-criteria' ? identity.extend({ afterId: z.string().min(1) }) : identity
+        ).parse(body);
+        const snapshot = await snapshotProject(root, null, key);
+        return db.decideNative(input, snapshot, await readTaskPlan(root, input.taskId));
       }
       if (action === 'save') {
         await syncDraft();
