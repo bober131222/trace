@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { makeReport, fileDiff } from '../src/report.js';
 import { History } from '../src/history.js';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -54,12 +55,23 @@ async function review(cmd: string, args: string[]) {
       run: { type: 'string' },
       revision: { type: 'string' },
       criteria: { type: 'string' },
+      mode: { type: 'string' },
+      focus: { type: 'string' },
+      depth: { type: 'string' },
+      limit: { type: 'string' },
+      file: { type: 'string' },
     },
   });
   const taskId = taskName.parse(values.task ?? 'default');
   const { root } = await inspectProject(path);
   const db = new History(join(home, 'history.sqlite'), root);
   try {
+    if (cmd === 'report' || cmd === 'diff') {
+      const { task, run: runId, ...args } = values;
+      const result = await (cmd === 'diff' ? fileDiff : makeReport)(root, db, { ...args, taskId, runId });
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
     if (cmd === 'review') {
       const base = z.enum(['accepted', 'previous']).default('accepted').parse(values.base);
       const view = await nativeReview(root, db, taskId, base, z.string().uuid().optional().parse(values.run));
@@ -83,7 +95,7 @@ async function review(cmd: string, args: string[]) {
 }
 
 async function main() {
-  if (['review', 'accept-check', 'approve-criteria'].includes(process.argv[2]))
+  if (['report', 'diff', 'review', 'accept-check', 'approve-criteria'].includes(process.argv[2]))
     return review(process.argv[2], process.argv.slice(3));
   if (process.argv[2] === 'check') return check(process.argv.slice(3));
   const [cmd, arg, extra] = process.argv.slice(2);

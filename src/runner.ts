@@ -37,7 +37,7 @@ const config = ['vitest.config', 'vite.config']
   .flatMap(base => ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map(ext => resolve(base + '.' + ext)))
   .find(path => existsSync(path));
 const vitest = await createVitest('test', {
-  watch: false, run: true, cache: false, pool: 'threads', config: config ?? false,
+  watch: false, run: true, cache: false, allowOnly: false, update:'none', pool: 'threads', config: config ?? false,
 });
 try {
   if (vitest.standalone) await vitest.standalone();
@@ -46,7 +46,9 @@ try {
   const exact = candidates.filter(spec => resolve(spec.moduleId) === target);
   if (exact.length !== 1) throw Error('Expected exactly one Vitest specification for ' + target);
   const { testModules, unhandledErrors } = await vitest.runTestSpecifications(exact);
-  if (unhandledErrors.length || testModules.length !== 1 || testModules[0].state() === 'failed') {
+  const cases=testModules.flatMap(module=>Array.from(module.children.allTests()));
+  if (unhandledErrors.length || testModules.length !== 1 || testModules[0].state() === 'failed' ||
+      !cases.length || cases.some(t=>t.result().state!=='passed')) {
     process.exitCode = 1;
   }
 } finally {
