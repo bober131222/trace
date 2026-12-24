@@ -18,5 +18,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+        env:
+          TRACE_EVIDENCE_DIR: ${{ runner.temp }}/trace-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-reports-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/trace-evidence/backend/payment.json
+            ${{ runner.temp }}/trace-evidence/backend/admission.json
+          if-no-files-found: error
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run e2e
+      - run: npm run showcase
