@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "task": "Кешбэк за успешную оплату от 1 000 ₽ включительно",
+  "testFile": "payment.test.ts",
+  "point": "CashbackService.credit",
+  "scenarios": [
+    {
+      "id": "threshold",
+      "input": { "amount": 1000, "approved": true },
+      "expected": { "calls": [[1000]], "result": 50 }
+    },
+    {
+      "id": "above",
+      "input": { "amount": 1200, "approved": true },
+      "expected": { "calls": [[1200]], "result": 60 }
+    },
+    {
+      "id": "below",
+      "input": { "amount": 900, "approved": true },
+      "expected": { "calls": [], "result": 0 }
+    },
+    {
+      "id": "declined",
+      "input": { "amount": 1200, "approved": false },
+      "expected": { "calls": [], "result": 0 }
+    }
+  ]
+}
