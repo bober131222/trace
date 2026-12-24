@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "task": "При первой регистрации отправляй приветственное письмо, при повторной не отправляй, в ответе верни true или false",
+  "testFile": "signup.test.ts",
+  "point": "Mailer.send",
+  "scenarios": [
+    {
+      "id": "first",
+      "input": {
+        "email": "alex@example.test",
+        "registered": []
+      },
+      "expected": {
+        "calls": [
+          [
+            "alex@example.test"
+          ]
+        ],
+        "result": true
+      }
+    },
+    {
+      "id": "repeat",
+      "input": {
+        "email": "alex@example.test",
+        "registered": [
+          "alex@example.test"
+        ]
+      },
+      "expected": {
+        "calls": [],
+        "result": false
+      }
+    },
+    {
+      "id": "extra",
+      "input": {
+        "email": "nova@example.test",
+        "registered": [
+          "alex@example.test"
+        ]
+      },
+      "expected": {
+        "calls": [
+          [
+            "nova@example.test"
+          ]
+        ],
+        "result": true
+      }
+    }
+  ]
+}
