@@ -166,12 +166,14 @@ export async function runTests(
 }
 
 const suite = z.strictObject({
+  setup:z.array(z.string()).optional(),
   tests: z.array(
     z.strictObject({
       file: z.string().min(1),
       name: z.string().min(1),
       status: z.enum(['passed', 'failed', 'skipped', 'todo']),
       duration: z.number().nonnegative(),
+      errorKind:z.literal('runtime').optional(),
       project: z.string().optional(),
     }),
   ),

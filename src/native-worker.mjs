@@ -5,6 +5,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 const [api, output, scope] = process.argv.slice(2);
 const root = process.cwd();
 const tests = [];
+const setup = new Set();
 const issues = new Set();
 const collectedErrors = new Set();
 
@@ -61,7 +62,19 @@ function record(module) {
     }
     if (status === 'failed') accountedFor = true;
     const duration = test.diagnostic()?.duration ?? 0;
-    tests.push({ file, name: test.fullName, status, duration, ...(project && { project }) });
+    const runtime =
+      status === 'failed' &&
+      test
+        .result()
+        .errors?.some((error) => ['TypeError', 'ReferenceError', 'SyntaxError'].includes(error.name));
+    tests.push({
+      ...(runtime ? { errorKind: 'runtime' } : {}),
+      file,
+      name: test.fullName,
+      status,
+      duration,
+      ...(project && { project }),
+    });
   }
   if (!count) issues.add('no_tests');
   for (const suite of [module, ...module.children.allSuites()]) {
@@ -106,6 +119,13 @@ async function run() {
     if (vitest.config.snapshotOptions.updateSnapshot !== 'none') return issues.add('vitest_failed');
     if (vitest.projects.some((project) => !localDiscovery(project.config)))
       return issues.add('outside_project');
+    for (const { config } of vitest.projects) {
+      for (const file of [...(config.setupFiles ?? []), ...(config.globalSetup ?? [])]) {
+        const path = resolve(config.root, file);
+        if (!local(path)) return;
+        setup.add(relative(root, path).split(sep).join('/'));
+      }
+    }
     if (vitest.standalone) await vitest.standalone();
     else await vitest.init();
     // CLI filters are substrings. Select exact files or descendants of a
@@ -137,5 +157,8 @@ try {
 if (process.exitCode && !issues.size && !tests.some((test) => test.status === 'failed')) {
   issues.add('vitest_failed');
 }
-await writeFile(output, JSON.stringify({ tests, issues: [...issues] }), { flag: 'wx', mode: 0o600 });
+await writeFile(output, JSON.stringify({ tests, setup: [...setup].sort(), issues: [...issues] }), {
+  flag: 'wx',
+  mode: 0o600,
+});
 process.exitCode = 0;
