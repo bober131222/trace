@@ -16,7 +16,7 @@ function parseRequest(prompt, request) {
       context = { role: data.role, prompt: data.task, ...data.diagram };
       if (packet(context).text !== prompt) return;
     }
-    const { role, prompt: task, nodes, edges } = context;
+    const { role, prompt: task, nodes, edges, discussion } = context;
     if (
       typeof role !== 'string' ||
       typeof task !== 'string' ||
@@ -35,7 +35,15 @@ function parseRequest(prompt, request) {
     )
       return;
     const names = new Map(nodes.map((n) => [n.id, n.name]));
-    return { role, task, nodes, links: edges.map((e) => names.get(e.from) + ' → ' + names.get(e.to)) };
+    const label = ({ from, to }) => (to ? names.get(from) + ' → ' + names.get(to) : names.get(from));
+    return {
+      role,
+      task,
+      nodes,
+      links: edges.map(label),
+      focus: discussion && label(discussion.focus),
+      history: discussion?.history,
+    };
   } catch {
     return undefined;
   }
@@ -53,12 +61,13 @@ export function RequestDetails({ request, prompt }) {
     />
   );
   if (!context) return raw;
-  const { role, task, nodes, links } = context;
+  const { role, task, nodes, links, focus, history } = context;
   const count = nodes.filter((n) => !!n.code).length;
   return (
     <div className="outgoing">
       <div className="sendFacts">
         <strong>{task}</strong>
+        {focus && <small>Обсуждение · {focus}</small>}
         <small>Роль · {role}</small>
         <div className="nodeTags">
           {nodes.map((n) => (
@@ -74,6 +83,19 @@ export function RequestDetails({ request, prompt }) {
           <b>Без исходного кода узлов</b>
         )}
       </div>
+      {history && (
+        <details open>
+          <summary>Предыдущие вопросы и ответы · {history.length}</summary>
+          <div className="fragments">
+            {history.map(({ question, answer }, index) => (
+              <div key={index}>
+                <small>Вы · {question}</small>
+                <pre>{answer}</pre>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       {!!nodes.length && (
         <details open={count > 0}>
           <summary>Файлы и фрагменты · {nodes.length}</summary>

@@ -183,3 +183,37 @@ test('closing the client cancels the outstanding inference and releases its loca
     .poll(async () => (await app.inject('/api/studio/usage')).json().usage)
     .toMatchObject([{ status: 'cancelled', input: null, output: null }]);
 }, 15_000);
+
+test('the isolated worker verifies discussion scope and returns an explanation with no changes', async () => {
+  const { app, requests, paths } = await fixture((res) =>
+    res.end(reply(JSON.stringify({ message: 'Отправка не повторится.' }))),
+  );
+  const request = buildRequest({
+    model,
+    prompt: 'Что при сбое?',
+    role: 'Архитектор',
+    nodes: [{ id: 'a', name: 'signup', kind: 'function', file: 'app.ts' }],
+    edges: [],
+    discussion: { focus: { from: 'a' }, history: [{ question: 'Что это?', answer: 'Регистрация.' }] },
+  });
+  const forged = structuredClone(request);
+  const payload = JSON.parse(forged.messages[1].content);
+  payload.discussion.focus.from = 'unknown';
+  forged.messages[1].content = JSON.stringify(payload);
+  expect((await app.inject(post(forged))).statusCode).toBe(400);
+  expect(paths).toEqual([]);
+  const answer = await app.inject(post(request));
+  expect(answer.statusCode).toBe(200);
+  expect(answer.json()).toEqual({
+    message: 'Отправка не повторится.',
+    edges: [],
+    removeEdges: [],
+    nodes: [],
+    input: 21,
+    output: 8,
+  });
+  expect(requests.map((raw) => JSON.parse(raw))).toEqual([request]);
+  const history = (await app.inject('/api/studio/usage')).json().usage;
+  expect(history).toMatchObject([{ agentId, input: 21, output: 8, status: 'ok' }]);
+  expect(JSON.stringify(history)).not.toContain('Регистрация.');
+}, 15_000);
