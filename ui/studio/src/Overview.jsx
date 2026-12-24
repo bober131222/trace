@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronRight, FolderOpen } from 'lucide-react';
 import { overview, position } from './overview';
 import './overview.css';
 
-export function Overview({ index, files, go, file, layer, title = 'Связи файлов' }) {
+export function Overview({ index, files, go, file, layer, crossLinks, title = 'Связи файлов' }) {
   const id = useId();
   const [trail, drill] = useState([]);
   const [hover, mark] = useState(null);
@@ -131,6 +131,7 @@ export function Overview({ index, files, go, file, layer, title = 'Связи ф
             : 'Выберите файл для разбора связей'}
         </small>
       </div>
+      {!!routes.length && crossLinks?.({ groups, routes, key: JSON.stringify([layer, current?.paths]) })}
     </section>
   );
 }

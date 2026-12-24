@@ -42,7 +42,7 @@ test('Collapsed arrows keep their direction, cycles and counts at phone and desk
   );
   assert.equal(overview(files, edges, 'call').routes.length, 3);
   assert.equal(overview(files, edges, 'import').routes.length, 1);
-  for (const size of [244, 320, 768, 1280]) {
+  for (const size of [244, 320, 393, 640, 768, 1280]) {
     const { groups, routes, width, height, box } = position(graph, size);
     assert(width <= size);
     for (const g of groups) assert(g.x >= 0 && g.x + box <= width && g.y >= 0 && g.y + 55 <= height);

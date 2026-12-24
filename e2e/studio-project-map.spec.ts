@@ -51,6 +51,15 @@ test('Обзор открывает вызовы за пределами хол�
     const map = page.locator('.projectMap');
     await expect(map).toContainText('111 из 111');
     await expect(map).toContainText('Неполный снимок');
+    await map.locator('.crossLinks summary').click();
+    await expect(map.locator('.crossLinks option')).toHaveCount(8);
+    await map.locator('.crossRef').filter({ hasText: 'Вызов' }).first().click();
+    await expect(map.locator('.pmHot')).toContainText('return step');
+    await button(page, 'Закрыть код').click();
+    await map.locator('.atlasGraph button').first().click();
+    await expect(map.locator('.overviewHeading button')).toBeVisible();
+    await map.locator('.overviewHeading button').click();
+    await expect(map.locator('.atlasGraph button')).toHaveCount(9);
     const search = map.getByRole('searchbox');
     await search.fill('hiddenSecret');
     await expect(map).toContainText('Совпадений нет');

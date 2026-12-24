@@ -38,7 +38,8 @@ export function overview(paths, edges, layer = 'all') {
       to = byPath.get(edge.to.file);
     if (from === undefined || to === undefined || from === to) continue;
     const key = from + '>' + to;
-    if (!links.has(key)) links.set(key, { from, to, count: 0 });
+    if (!links.has(key)) links.set(key, { from, to, count: 0, edges: [] });
+    links.get(key).edges.push(edge);
     links.get(key).count++;
   }
   const routes = [...links.values()];
@@ -66,16 +67,18 @@ export function overview(paths, edges, layer = 'all') {
 // become rows, so a phone can show the complete route without panning.
 export function position(diagram, available) {
   const { groups, routes, width, height } = diagram;
-  const portrait = available > 0 && available < width;
   const rows = (height - 35) / 86;
   const columns = (width + 23) / 215;
+  const step = Math.min(215, Math.floor((available - 192) / Math.max(1, columns - 1)));
+  const portrait = available > 0 && available < width && (step < 196 || columns === 1);
   const cell = portrait ? Math.min(178, (available - 32) / rows) : 215;
   const box = portrait ? Math.max(1, cell - 6) : 160;
-  const w = portrait ? cell * rows + 32 : width;
+  const spacing = available > 0 ? step : 215;
+  const w = portrait ? cell * rows + 32 : 192 + (columns - 1) * spacing;
   const h = portrait ? columns * 94 - 7 : height;
   const placed = groups.map((g) => ({
     ...g,
-    x: portrait ? 19 + ((g.y - 30) / 86) * cell : g.x,
+    x: portrait ? 19 + ((g.y - 30) / 86) * cell : 16 + ((g.x - 16) / 215) * spacing,
     y: portrait ? 16 + ((g.x - 16) / 215) * 94 : g.y,
   }));
   function path({ from, to }, i) {
@@ -84,72 +87,24 @@ export function position(diagram, available) {
     const side = 9 + (i % 3) * 3;
     if (portrait) {
       if (b.y - a.y !== 94) {
-        const offset = b.y > a.y ? 0 : box;
-        const rail = offset ? w - side : side;
+        const rail = b.y > a.y ? side : w - side;
         // Approach the side of each card through the free row gap.
-        return (
-          'M' +
-          (a.x + box * 0.65) +
-          ' ' +
-          (a.y + 55) +
-          ' v' +
-          side +
-          ' H' +
-          rail +
-          ' V' +
-          (b.y - side) +
-          ' H' +
-          (b.x + box * 0.35) +
-          ' V' +
-          b.y
-        );
+        return `M${a.x + box * 0.65} ${a.y + 55} v${side} H${rail} V${b.y - side} H${b.x + box * 0.35} V${b.y}`;
       }
       const start = a.x + box / 2,
         end = b.x + box / 2,
         mid = a.y + 74.5;
-      return (
-        'M' +
-        start +
-        ' ' +
-        (a.y + 55) +
-        ' C' +
-        start +
-        ' ' +
-        mid +
-        ' ' +
-        end +
-        ' ' +
-        mid +
-        ' ' +
-        end +
-        ' ' +
-        b.y
-      );
+      return `M${start} ${a.y + 55} C${start} ${mid} ${end} ${mid} ${end} ${b.y}`;
     }
     const sx = a.x + box,
       sy = a.y + 27,
       ty = b.y + 27;
-    if (b.x - a.x !== 215) {
+    if (b.x - a.x !== spacing) {
       const rail = b.x > a.x ? side : h - side;
-      return (
-        'M' +
-        sx +
-        ' ' +
-        (sy + 7) +
-        ' h' +
-        side +
-        ' V' +
-        rail +
-        ' H' +
-        (b.x - side) +
-        ' V' +
-        (ty - 7) +
-        ' H' +
-        b.x
-      );
+      return `M${sx} ${sy + 7} h${side} V${rail} H${b.x - side} V${ty - 7} H${b.x}`;
     }
     const mid = (sx + b.x) / 2;
-    return 'M' + sx + ' ' + sy + ' C' + mid + ' ' + sy + ' ' + mid + ' ' + ty + ' ' + b.x + ' ' + ty;
+    return `M${sx} ${sy} C${mid} ${sy} ${mid} ${ty} ${b.x} ${ty}`;
   }
   return {
     groups: placed,

@@ -48,6 +48,46 @@ function Pages({ rows, size, children }) {
   );
 }
 
+// A folder arrow can stand for many imports and calls. Keep each occurrence
+// addressable, including identical source and target names on different lines.
+function CrossLinks({ groups, routes, onPick, clear }) {
+  const [picked, choose] = useState(0);
+  const route = routes[picked] ?? routes[0];
+  const name = (g) => (g.paths.length > 1 ? g.label : pathName(g.paths[0]));
+  return (
+    <details className="crossLinks">
+      <summary>Из чего складываются стрелки</summary>
+      <select
+        aria-label="Направление на карте"
+        value={picked}
+        onChange={(e) => {
+          choose(Number(e.target.value));
+          clear();
+        }}
+      >
+        {routes.map(({ from, to, count }, i) => (
+          <option value={i} key={i}>
+            {name(groups[from])} → {name(groups[to])} · {count}
+          </option>
+        ))}
+      </select>
+      <Pages rows={route.edges} size={5} key={picked}>
+        {(edge, i) => (
+          <button className="crossRef" key={i} onClick={() => onPick(edge)}>
+            <span>
+              {kinds[edge.kind]} · {label(edge.from)} → {label(edge.to)}
+            </span>
+            <small>
+              {pathName(edge.from.file)}
+              {edge.line ? ' · ' + edge.line : ''} → {pathName(edge.to.file)}
+            </small>
+          </button>
+        )}
+      </Pages>
+    </details>
+  );
+}
+
 // A source read always goes through Studio's authenticated snapshot checks.
 // A stale response is never presented under a newer file name or line number.
 function Source({ target, live, graph, close, selectLink }) {
@@ -304,7 +344,27 @@ export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
             placeholder="Найти файл или функцию во всём проекте"
           />
         </div>
-        {!query.trim() && overview?.({ index, graph, files, go, file, layer })}
+        {!query.trim() &&
+          overview?.({
+            index,
+            graph,
+            files,
+            go,
+            file,
+            layer,
+            crossLinks: ({ key, groups, routes }) => (
+              <CrossLinks
+                key={key}
+                groups={groups}
+                routes={routes}
+                clear={() => read(null)}
+                onPick={(edge) => {
+                  go(edge.from.file, edge.from.id);
+                  inspect(edge.from, edge);
+                }}
+              />
+            ),
+          })}
         {query.trim() ? (
           inventory
         ) : file ? (
