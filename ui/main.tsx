@@ -31,6 +31,7 @@ import { History, Changes } from './History.js';
 import { Flow, names } from './Flow.js';
 import { Source } from './Source.js';
 import { Editor } from './Editor.js';
+import { Review } from './Review.js';
 
 const online = import.meta.env.MODE === 'showcase';
 const tabs = [
@@ -193,6 +194,7 @@ function App() {
               </select>
             </label>
           )}
+          {!online && <a className="rv-switch" href="?view=map">Карта изменений</a>}
           {online ? (
             <a
               className="download"
@@ -237,6 +239,7 @@ function App() {
           <section className="empty">
             <Braces />
             <h1>Что нужно проверить?</h1>
+            <p>Есть обычные тесты Vitest? <a href="?view=map">Откройте карту проекта без плана</a></p>
             <p>
               Подключите адаптер и попросите Codex прочитать <code>.trace/CODEX.md</code>. Черновик появится
               здесь автоматически.
@@ -289,6 +292,15 @@ function App() {
                 </button>
               ))}
             </nav>
+            {task.proposals.map(p => <section key={p.id} className="rv-panel rv-conflict">
+              <h2>Конфликт черновика</h2>
+              <p>Ваш вариант и предложение агента сохранены отдельно. Утверждённая версия останется прежней.</p>
+              <Changes before={draft} after={p.plan}/>
+              <details><summary>Предложение агента</summary><pre>{JSON.stringify(p.plan,null,2)}</pre></details>
+              <div className="actions">{(['keep','apply'] as const).map(decision =>
+                <button key={decision} disabled={working} onClick={()=>act('resolve',{id:task.id,proposalId:p.id,baseRevision:task.revision,decision})}>
+                  {decision==='keep'?'Оставить мой вариант':'Применить предложение'}</button>)}</div>
+            </section>)}
             {tab === 0 && version && changed && <Changes before={version.plan} after={draft} />}
             {tab !== 2 && (
               <div className="toolbar">
@@ -312,7 +324,7 @@ function App() {
                       {needsPlan ? (
                         <button
                           className="primary"
-                          disabled={working}
+                          disabled={working||!!task.proposals.length}
                           onClick={() =>
                             act('approve', { id: task.id, plan: draft, baseRevision: task.revision }, () => {
                               go(1);
@@ -364,7 +376,7 @@ function App() {
                         current &&
                         run.report.status === 'matched' && (
                           <button
-                            disabled={working}
+                            disabled={working||!!task.proposals.length}
                             onClick={() => act('accept', { ...scope, runId: run.id })}
                           >
                             <Check />
@@ -443,6 +455,7 @@ function App() {
                 />
               )
             )}
+            {tab === 1 && run && !online && <a className="rv-adapter" href={'?view=map&adapter='+task.id+'&run='+run.id}>Открыть карту этого запуска →</a>}
             {tab === 1 && files && run && shown && <Source key={run.id} files={files} plan={shown} />}
           </>
         )}
@@ -525,4 +538,7 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+const view = new URLSearchParams(location.search).get('view');
+const root = createRoot(document.getElementById('root')!);
+if (online || view === 'plans' || (!view && location.hash)) root.render(<App/>);
+else root.render(<Review fallback={<App/>} explicit={view==='map'}/>);

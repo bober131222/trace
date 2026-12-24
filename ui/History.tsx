@@ -24,6 +24,7 @@ export function Changes({ before, after }: { before: Plan; after: Plan }) {
   track('Задача', before.task, after.task);
   track('Тест', before.testFile, after.testFile);
   track('Метод', before.point, after.point);
+  track('Связи', before.expectedEdges, after.expectedEdges);
   const old = new Map(before.scenarios.map(row => [row.id, row]));
   for (const row of after.scenarios) {
     const prev = old.get(row.id);

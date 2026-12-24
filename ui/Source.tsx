@@ -12,7 +12,7 @@ function lines(text: string) {
   return text ? text.replace(/\n$/, '').split('\n').map(s => s.replace(/\r$/, '')) : [];
 }
 
-function changes(before: string, after: string) {
+export function changes(before: string, after: string) {
   // Bound the cost of comparing large rewrites. If the budget is exceeded,
   // keep both complete versions instead of silently omitting changed lines.
   const chunks = diffLines(before, after, { timeout: 100, maxEditLength: 2000 });
@@ -33,7 +33,7 @@ function changes(before: string, after: string) {
 
 const tokens = /(\/\/.*|'[^']*'|"[^"]*"|`[^`]*`|\b(?:export|import|from|const|let|var|interface|type|async|await|function|class|return|if|else|throw|new|for|of|readonly|this|true|false|null|undefined)\b|\b\d+(?:\.\d+)?\b)/g;
 
-function highlight(text: string) {
+export function highlight(text: string) {
   if (text.length > 2000) return text;
   return text.split(tokens).map((token, i) => {
     if (!(i % 2)) return token;
