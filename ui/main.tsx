@@ -32,6 +32,7 @@ import { Flow, names } from './Flow.js';
 import { Source } from './Source.js';
 import { Editor } from './Editor.js';
 
+const online = import.meta.env.MODE === 'showcase';
 const tabs = [
   ['План', ListChecks],
   ['Проверка', Activity],
@@ -168,9 +169,9 @@ function App() {
           </div>
           <div className="live">
             <i className={offline ? 'off' : ''} />
-            {offline ? 'Нет связи' : 'Локально'}
+            {offline ? 'Нет связи' : online ? 'В браузере' : 'Локально'}
           </div>
-          {state && (
+          {state && !online && (
             <label className="pick">
               <AppWindow />
               Задачи <ChevronDown />
@@ -191,15 +192,26 @@ function App() {
               </select>
             </label>
           )}
-          <button
-            className="add"
-            title="Новая задача"
-            aria-label="Новая задача"
-            disabled={working}
-            onClick={() => editor({})}
-          >
-            <Plus />
-          </button>
+          {online ? (
+            <a
+              className="download"
+              href="https://github.com/bober131222/trace#установка"
+              target="_blank"
+              rel="noopener"
+            >
+              Установить TRACE ↗
+            </a>
+          ) : (
+            <button
+              className="add"
+              title="Новая задача"
+              aria-label="Новая задача"
+              disabled={working}
+              onClick={() => editor({})}
+            >
+              <Plus />
+            </button>
+          )}
         </div>
       </header>
       <main className="wrap">
@@ -238,6 +250,12 @@ function App() {
         )}
         {task && draft && state && (
           <>
+            {online && (
+              <p className="online">
+                Браузерный режим · Три готовые реализации. История сбросится при обновлении страницы. Для Git
+                и Vitest установите TRACE.
+              </p>
+            )}
             <div className="kicker">
               {state.demo ? 'Учебный проект' : 'Ревью задачи'} <span> / </span>{' '}
               {needsPlan ? 'Черновик' : 'План v' + version?.number}
@@ -280,14 +298,16 @@ function App() {
                       <p>
                         {needsPlan
                           ? 'При утверждении TRACE сохранит ожидания и снимок файлов.'
-                          : 'Изменения плана сохранятся отдельной версией.'}
+                          : 'Утверждённые ожидания сохраняются вместе с результатами.'}
                       </p>
                     </div>
                     <div className="actions">
-                      <button disabled={working} onClick={() => editor({ id: task.id, plan: draft })}>
-                        <Pencil />
-                        Изменить
-                      </button>
+                      {!online && (
+                        <button disabled={working} onClick={() => editor({ id: task.id, plan: draft })}>
+                          <Pencil />
+                          Изменить
+                        </button>
+                      )}
                       {needsPlan ? (
                         <button
                           className="primary"

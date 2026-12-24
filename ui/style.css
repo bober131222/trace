@@ -660,3 +660,24 @@ nav b,
     max-width: 100%;
   }
 }
+.download {
+  color: #f5f4ff;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.online {
+  background: #e8e7ff;
+  padding: 10px 15px;
+  border-radius: 10px;
+  color: #43339f;
+  margin: -12px 0 22px;
+}
+@media (max-width: 620px) {
+  .top .wrap:has(.download) .project {
+    display: none;
+  }
+  .download {
+    margin-left: auto;
+  }
+}

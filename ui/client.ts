@@ -1,4 +1,8 @@
 export async function request<T>(path: string, body?: unknown): Promise<T> {
+  if (import.meta.env.MODE === 'showcase') {
+    const { showcase } = await import('./showcase.js');
+    return showcase<T>(path, body);
+  }
   const response = await fetch(
     '/api/' + path,
     body
