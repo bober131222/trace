@@ -66,11 +66,12 @@ export async function execute(job, projectId, signal, onReceipt) {
 // Each popup exchanges one message over a dedicated channel and then closes.
 const website = 'https://bober131222.github.io';
 const hello = 'trace-studio-connect-v1';
+export const validPort = (port) => /^\d{1,5}$/.test(String(port)) && +port >= 1 && +port <= 65535;
+export class ConnectorUnavailable extends Error {}
 export function connectWindow(job, port, signal, onReceipt) {
   return new Promise((resolve, reject) => {
-    if (!/^\d{1,5}$/.test(String(port)) || +port < 1 || +port > 65535)
-      return reject(Error('Проверьте порт TRACE.'));
-    const origin = 'http://127.0.0.1:' + Number(port);
+    if (!validPort(port)) return reject(Error('Проверьте порт TRACE.'));
+    const origin = new URL('http://127.0.0.1:' + Number(port)).origin;
     const popup = window.open(origin + '/?view=connect', '_blank', 'popup,width=560,height=760');
     if (!popup) return reject(Error('Разрешите всплывающие окна для подключения TRACE.'));
     let channel,
@@ -86,7 +87,7 @@ export function connectWindow(job, port, signal, onReceipt) {
       channel?.postMessage({ cancel: true });
       channel?.close();
       if (!popup.closed) popup.close();
-      if (error) reject(Error(error));
+      if (error) reject(error instanceof Error ? error : Error(error));
       else resolve(answer);
     };
     const cancel = () => finish(null, 'Подключение отменено.');
@@ -114,18 +115,19 @@ export function connectWindow(job, port, signal, onReceipt) {
     };
     window.addEventListener('message', receive);
     signal?.addEventListener('abort', cancel, { once: true });
-    const watch = setInterval(() => {
-      if (popup.closed)
-        finish(null, channel ? 'Окно подключения закрыто.' : 'Запустите локальный TRACE и проверьте порт.');
-    }, 450);
-    const handshake = setTimeout(
-      () =>
-        finish(
-          null,
-          'Нет ответа от TRACE. Запустите node scripts/connect.mjs и проверьте порт подключения.',
+    const unavailable = () =>
+      finish(
+        null,
+        new ConnectorUnavailable(
+          `Локальный TRACE не ответил на порту ${Number(port)}. Проверьте запуск и порт подключения.`,
         ),
-      8000,
-    );
+      );
+    const watch = setInterval(() => {
+      if (!popup.closed) return;
+      if (channel) finish(null, 'Окно подключения закрыто.');
+      else unavailable();
+    }, 450);
+    const handshake = setTimeout(unavailable, 8000);
     const limit = setTimeout(() => finish(null, 'Время подключения истекло.'), 600000);
     if (signal?.aborted) cancel();
   });

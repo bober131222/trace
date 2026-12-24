@@ -27,7 +27,13 @@ function ReviewPreview() {
             <button aria-pressed={!changed} onClick={() => switchTest(false)}>
               Было
             </button>
-            <button aria-pressed={changed} onClick={() => switchTest(true)}>
+            <button
+              aria-pressed={changed}
+              onClick={() => {
+                switchTest(true);
+                compare(false);
+              }}
+            >
               Стало
             </button>
           </div>

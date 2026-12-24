@@ -18,6 +18,8 @@ import {
   WebGLRenderer,
 } from 'three';
 
+import { sockets, centers, gazeVector, eyelid } from './workshop-gaze';
+
 const width = 1536,
   height = 1024;
 
@@ -56,23 +58,6 @@ const faces = [
     [505, 990, 1320, 118],
     [535, 984, 1196, 68],
     [559, 999, 1060, 0],
-  ],
-];
-
-// Eye sockets in the neutral pose. The last coordinate is the roll of the
-// individual socket, so two eyes can converge while the head is tilted.
-const sockets = [
-  [
-    [717, 356, 49, 37, 0.61],
-    [844, 391, 44, 31, -0.52],
-  ],
-  [
-    [323, 407, 42, 39, 0],
-    [444, 365, 24.5, 42, -0.15],
-  ],
-  [
-    [1137, 362, 25, 47, 0.23],
-    [1247, 472, 55, 48, 0.63],
   ],
 ];
 
@@ -189,12 +174,7 @@ function eye([x, y, rx, ry, angle], head, atlas, role) {
   ball.scale.set(rx, ry, 23);
   head.add(ball);
   return (gaze, blink) => {
-    // Limit angular excursion to keep both pupils inside their sockets.
-    const dx = (gaze.x - x) / Math.hypot(gaze.x - x, 360);
-    const dy = (y - gaze.y) / Math.hypot(gaze.y - y, 390);
-    const c = Math.cos(angle),
-      s = Math.sin(angle);
-    direction.set((dx * c - dy * s) * 0.91, (dx * s + dy * c) * 0.92, 1).normalize();
+    direction.set(...gazeVector(gaze, x, y, angle));
     lid.value = blink;
   };
 }
@@ -208,16 +188,12 @@ function joint(scene, atlas, rows, x, y, z, feather, lens = false) {
 }
 
 function puppet(scene, atlas, i) {
-  const [x, y] = [
-    [759, 360],
-    [315, 387],
-    [1221, 410],
-  ][i];
+  const [x, y] = centers[i];
   const head = joint(scene, atlas, faces[i], x, y, 0, 46);
   const eyes = sockets[i].map((data) => eye(data, head, atlas, i));
   let attention = 0;
   return (gaze, pose, dt, now, target) => {
-    const selected = (target.hover >= 0 ? target.hover : target.role) === i;
+    const selected = target.hover === i;
     const change = Number(selected) - attention;
     attention += change * (1 - Math.exp(-dt * 8));
     const dx = (pose.x - x) / Math.hypot(pose.x - x, 460);
@@ -225,8 +201,7 @@ function puppet(scene, atlas, i) {
     // Each face turns independently. The seated bodies are supported by the desk.
     head.rotation.set(0.041 * dy, 0.057 * dx, (i === 1 ? 1 : -1) * 0.025 * attention);
     head.position.y = -y + attention * 3.6;
-    const elapsed = now - target.blink - [0, 480, 1080][i];
-    const blink = Math.max(0, 1 - Math.abs(elapsed - 105) / 105);
+    const blink = eyelid(now, target.blink, i);
     eyes.forEach((look) => look(gaze, blink));
     return Math.abs(change) > 0.004;
   };

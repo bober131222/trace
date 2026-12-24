@@ -177,8 +177,8 @@ export async function githubSnapshot({ repo, token, signal, onProgress }) {
     if (error.message.startsWith('В папке нет'))
       throw Error(
         data.truncated
-          ? 'GitHub вернул только часть дерева. В этой части нет доступных файлов JS/TS.'
-          : 'В репозитории нет доступных файлов JavaScript или TypeScript.',
+          ? 'GitHub вернул только часть дерева. В этой части нет доступных исходников.'
+          : 'В репозитории нет доступных текстовых исходников. Проверьте основную ветку проекта.',
       );
     if (error.message.startsWith('Слишком много'))
       throw Error('В репозитории больше 10 000 исходных файлов. Попробуйте проект меньшего размера.');

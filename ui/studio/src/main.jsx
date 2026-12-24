@@ -1,3 +1,4 @@
+import { BrowserChat } from './BrowserChat';
 import { ProjectPicker } from './ProjectPicker';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -279,6 +280,7 @@ function App({ old, initial }) {
   const actor = profiles[ai],
     session = accounts[actor.id],
     mode = isProvider(actor.binding?.provider) ? actor.binding.provider : initial?.provider,
+    manual = !mode,
     account = session ?? { provider: mode, port: actor.binding?.port, models: [], model: '' },
     localModel = actor.models?.[mode],
     model = account.models.some((m) => m.id === localModel) ? localModel : account.model,
@@ -435,8 +437,8 @@ function App({ old, initial }) {
   }
   function discuss({ from, to }) {
     if (locked || actual) return;
-    if (!mode) return setPop({ type: 'provider' });
-    if (!session || !model) {
+    if (!manual && !mode) return setPop({ type: 'provider' });
+    if (!manual && (!session || !model)) {
       setPanel('right');
       close();
       inform('Подключите модель в панели агента.');
@@ -600,7 +602,7 @@ function App({ old, initial }) {
     }
   }
   function request(discussing = false) {
-    if (!session || !model || locked) return;
+    if (locked || (!manual && (!session || !model))) return;
     if (discussing && (!chat || missing.length || !chat.question.trim())) return;
     const question = discussing ? chat.question.trim() : actor.prompt;
     run(async (signal) => {
@@ -623,6 +625,10 @@ function App({ old, initial }) {
       if (signal.aborted) return;
       const data = cloud ? packet(input) : buildRequest(input);
       const turn = discussing ? { question, key: scopeKey, thread: chat } : null;
+      if (manual) {
+        setPop({ type: 'browserChat', data, turn, plan, snapshot });
+        return;
+      }
       setPop({ type: 'request', data, turn, count: input.nodes.length });
     });
   }
@@ -650,7 +656,8 @@ function App({ old, initial }) {
       }
     }
     if (!option) {
-      inform(data.message || 'Агент не предложил изменений.');
+      if (manual) setPop({ type: 'explanation', text: data.message });
+      else inform(data.message || 'Агент не предложил изменений.');
       return;
     }
     preview(item);
@@ -829,7 +836,7 @@ function App({ old, initial }) {
     setTab(1);
   }
   if (pop?.type === 'provider')
-    return <Setup done={connected} close={close} previous={mode ? account : undefined} />;
+    return <Setup done={connected} close={close} github={github} previous={mode ? account : undefined} />;
   const togglePanel = (v) => setPanel(panel === v ? '' : v);
   const projectButton = (
     <button
@@ -1376,7 +1383,8 @@ function App({ old, initial }) {
             plan={plan}
             index={ai}
             actor={actor}
-            {...{ model, missing, context, history, busy, locked }}
+            model={manual ? 'ChatGPT в браузере · перенос вручную' : model}
+            {...{ missing, context, history, busy, locked }}
             conflict={!!board.conflict}
             includeMissing={() => update({ ids: [...new Set([...actor.ids, ...targetIds])] })}
             stop={() => controller.current?.abort()}
@@ -1508,14 +1516,45 @@ function App({ old, initial }) {
               Токены <small>{usage.length ? total('input') + ' / ' + total('output') : 'Нет данных'}</small>
               <ChevronRight />
             </button>
-            {!mode ? (
+            {manual ? (
               <div className="assistant">
-                <small>
-                  Карта и холст работают без ИИ. Для обсуждения подключите агента и выберите, что ему
-                  показать.
-                </small>
-                <button className="accent" disabled={locked} onClick={() => setPop({ type: 'provider' })}>
-                  Подключить агента <ArrowRight />
+                <h3>ChatGPT в браузере</h3>
+                <small>Без установки. Вы сами переносите запрос и ответ между вкладками.</small>
+                {actual ? (
+                  <button className="link" onClick={useProject}>
+                    Перейти к плану для правок
+                  </button>
+                ) : (
+                  <>
+                    <textarea
+                      aria-label="Задача для ChatGPT"
+                      placeholder="Что изменить в архитектуре?"
+                      rows={2}
+                      maxLength={8192}
+                      disabled={locked}
+                      value={actor.prompt ?? ''}
+                      onChange={(e) => update({ prompt: e.target.value })}
+                    />
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        disabled={locked}
+                        checked={!!actor.include}
+                        onChange={(e) => update({ include: e.target.checked })}
+                      />
+                      Включить фрагменты кода
+                    </label>
+                    <button
+                      className="accent"
+                      disabled={locked || !actor.prompt?.trim()}
+                      onClick={() => request()}
+                    >
+                      Подготовить запрос <ArrowRight />
+                    </button>
+                  </>
+                )}
+                <button className="link" disabled={locked} onClick={() => setPop({ type: 'provider' })}>
+                  Подключить локальный TRACE
                 </button>
               </div>
             ) : (
@@ -1688,6 +1727,8 @@ function App({ old, initial }) {
               project: 'Проект',
               help: 'Trace Studio',
               context: 'Контекст · ' + actor.name,
+              browserChat: 'ChatGPT в браузере',
+              explanation: 'Ответ ChatGPT',
               request: mode && 'Запрос · ' + providers[mode].name,
               usage: 'Расход токенов',
               profile: pop.edit ? 'Настройки агента' : 'Новый агент',
@@ -2003,6 +2044,17 @@ function App({ old, initial }) {
               </button>
             </>
           )}
+          {pop.type === 'browserChat' && (
+            <BrowserChat
+              data={pop.data}
+              stale={staleQuestion || pop.plan !== plan || pop.snapshot !== snapshot || !manual}
+              onReply={(reply) => {
+                previewReply(reply, pop.turn);
+                if (pop.turn) close();
+              }}
+            />
+          )}
+          {pop.type === 'explanation' && <p>{pop.text}</p>}
           {pop.type === 'request' && (
             <>
               <p>

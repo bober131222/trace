@@ -1,4 +1,5 @@
-import { analyzeGraph, type SymbolSpan } from '../../../src/graph-core.js';
+import type { SymbolSpan } from '../../../src/graph-core.js';
+import { analyzeFolder } from './folder-graph.js';
 import { readFolder, type selectFolder } from './folder-files.js';
 
 self.onmessage = async ({ data }: MessageEvent<ReturnType<typeof selectFolder>>) => {
@@ -6,8 +7,7 @@ self.onmessage = async ({ data }: MessageEvent<ReturnType<typeof selectFolder>>)
     const { project, sourceFiles, limits } = data;
     const files = await readFolder(data);
     const spans = new Map<string, SymbolSpan>();
-    const encoder = new TextEncoder();
-    const graph = analyzeGraph(files, (text) => encoder.encode(text).length, spans);
+    const graph = analyzeFolder(files, spans);
     if (!graph.nodes.length)
       throw Error('Не удалось построить карту. Попробуйте выбрать меньшую папку с кодом.');
     graph.limitations = [...new Set([...graph.limitations, ...limits])].sort();

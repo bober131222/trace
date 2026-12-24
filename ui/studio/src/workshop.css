@@ -24,7 +24,8 @@
   visibility: hidden;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .workshop[data-live] canvas {
+  .workshop[data-renderer='webgl'] .workshopGL,
+  .workshop[data-renderer='eyes'] .workshopEyes {
     visibility: visible;
   }
 }

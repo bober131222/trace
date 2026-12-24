@@ -99,3 +99,15 @@ test('Reusing history requires identical context and sends at most two bounded a
   );
   assert.equal(recent[0].answer.length, 700);
 });
+
+test('A collapsed folder exposes internal dependencies before drilling down', () => {
+  const paths = ['Config/game.ini', ...Array.from({ length: 10 }, (_, i) => 'Source/' + i + '.cpp')];
+  const edges = [{ from: { file: paths[1] }, to: { file: paths[2] }, kind: 'import' }];
+  const graph = overview(paths, edges);
+  assert.equal(graph.routes.length, 0);
+  assert.equal(graph.groups.find((g) => g.label === 'Source/').internal, 1);
+  assert.equal(
+    overview(paths, edges, 'call').groups.some((g) => g.internal),
+    false,
+  );
+});

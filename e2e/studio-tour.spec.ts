@@ -41,7 +41,7 @@ test('Учебные примеры работают с клавиатуры б�
   expect(page.url()).toBe(web);
   await button(page, 'На главную').click();
   await expect(idea).toHaveCount(0);
-  await expect(page.locator('.workshop canvas')).not.toBeVisible();
+  await expect(page.locator('.workshop canvas:visible')).toHaveCount(0);
   expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
 });
 

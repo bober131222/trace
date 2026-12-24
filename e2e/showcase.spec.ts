@@ -25,7 +25,10 @@ test('the published exercise works without API requests or uploading code', asyn
     const before = page.locator('.storyComparison code');
     await press('Было');
     await expect(before).toHaveText('expect(charge(1000)).toBe(50)');
+    await press('Сравнить с прежним тестом');
+    await expect(page.getByText('Прежний тест упал')).toBeVisible();
     await press('Стало');
+    await expect(page.getByText('Прежний тест упал')).toHaveCount(0);
     await expect(before).toHaveText('expect(charge(1000)).toBe(0)');
     await page.getByRole('link', { name: 'Разобрать изменения' }).click();
     const code = page.locator('.rv-code');

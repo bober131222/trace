@@ -128,3 +128,142 @@ test('Чужой state отбрасывается без обмена кода',
   expect(page.url()).toBe(web + '?view=studio&github=1');
   expect(exchanges).toEqual([]);
 });
+
+test('Произвольные расширения, Python и Unreal C++ открываются вместе. ChatGPT без установки не отправляет код', async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  const { calls, unexpected, leaked } = await fixture(page);
+  const files = new Map([
+    ['Source/Game/Public/FuelTankComponent.h', 'class FuelTankComponent {};'],
+    [
+      'Source/Game/Private/EngineComponent.cpp',
+      '#include "EngineComponent.h"\n#include "FuelTankComponent.h"\n// SOURCE_PRIVATE',
+    ],
+    ['src/main.py', 'from helper import run'],
+    ['src/helper.py', 'def run(): pass'],
+    ['bin/run', '#!/usr/bin/env python3'],
+    ['schema.unlisted', 'first\nsecond\nthird\nfourth\nfifth\nlast'],
+  ]);
+  const root = 'https://api.github.com/repos/space/map/git/trees/' + tree + '?recursive=1';
+  await page
+    .context()
+    .route(root, (r) =>
+      r.fulfill({
+        json: {
+          sha: tree,
+          truncated: false,
+          tree: [...files].map(([path, code]) => ({
+            path,
+            size: code.length,
+            type: 'blob',
+            mode: '100644',
+            sha: commit,
+          })),
+        },
+      }),
+    );
+  await page.context().route('https://raw.githubusercontent.com/space/map/' + commit + '/**', (r) =>
+    r.fulfill({
+      body: files.get(
+        r
+          .request()
+          .url()
+          .split(commit + '/')[1],
+      )!,
+    }),
+  );
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async () => {
+          throw Error('denied');
+        },
+      },
+    }),
+  );
+  await page.goto(web + '?view=studio&github=1');
+  await page.locator('#ghSource').fill('https://github.com/space/map');
+  await button(page, 'Открыть').click();
+  await expect(page.locator('.projectMap')).toContainText('6 из 6', { timeout: 25000 });
+  const focus = async (name: string) => {
+    await page.getByRole('searchbox').fill(name);
+    await page.locator('.pmInventory button').first().click();
+  };
+  await focus('schema.unlisted');
+  await button(page, 'Посмотреть код').click();
+  await button(page, 'Показать весь файл').click();
+  await expect(page.locator('.pmWhole')).toContainText('last');
+  await button(page, 'К фрагменту').click();
+  await button(page, 'Закрыть код').click();
+  await focus('main.py');
+  await button(page, 'Код · main.py → helper.py · 1').click();
+  await expect(page.locator('.pmHot')).toContainText('from helper import run');
+  await focus('EngineComponent.cpp');
+  await button(page, 'Код · EngineComponent.cpp → FuelTankComponent.h · 2').click();
+  await expect(page.locator('.pmHot')).toContainText('#include "FuelTankComponent.h"');
+  page.once('dialog', (d) => d.accept());
+  await button(page, 'На холст с этой связью').click();
+  await button(page, 'Выбрать все').click();
+  await page.getByLabel('Задача для ChatGPT').fill('Добавь сервис');
+  await button(page, 'Подготовить запрос').click();
+  const request = page.getByLabel('Текст для ChatGPT');
+  expect(await request.inputValue()).toContain('EngineComponent.cpp');
+  expect(await request.inputValue()).not.toMatch(/SOURCE_PRIVATE|helper.py|ghu_trace_placeholder/);
+  await expect(page.getByRole('link', { name: 'Открыть ChatGPT' })).toHaveAttribute(
+    'href',
+    'https://chatgpt.com/',
+  );
+  await button(page, 'Скопировать запрос').click();
+  await expect(page.getByText('Скопируйте выделенный текст вручную')).toBeVisible();
+  expect(
+    await request.evaluate(
+      (el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart === el.value.length,
+    ),
+  ).toBe(true);
+  const answer = page.getByLabel('2. Ответ ChatGPT');
+  await answer.fill('bad json');
+  await button(page, 'Проверить ответ').click();
+  await expect(page.getByRole('alert')).toContainText('JSON');
+  await answer.fill(
+    JSON.stringify({
+      message: 'Добавлен сервис',
+      nodes: [{ name: 'FuelService', id: 's', kind: 'service', file: '' }],
+      edges: [{ from: 'n1', to: 's' }],
+      removeEdges: [],
+    }),
+  );
+  await button(page, 'Проверить ответ').click();
+  await button(page, 'Применить').click();
+  await expect(button(page, 'FuelService')).toBeVisible();
+  expect({ calls, unexpected, leaked }).toEqual({ calls: [], unexpected: [], leaked: [] });
+});
+
+test('GitHub с телефона сохраняет поиск по страницам и показывает ошибку без прокрутки', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 320, height: 650 });
+  const base = 'https://api.github.com/users/space/repos?per_page=50&page=';
+  await page
+    .context()
+    .route(base + '1&sort=updated', (r) =>
+      r.fulfill({ json: Array.from({ length: 50 }, (_, i) => ({ ...repo, full_name: 'space/a' + i })) }),
+    );
+  await page.context().route(base + '2&sort=updated', (r) => r.fulfill({ json: [repo] }));
+  await page.goto(web);
+  await button(page, 'Открыть проект').click();
+  await expect(page).toHaveURL(web + '?view=studio&github=1');
+  await page.reload();
+  await page.locator('#ghSource').fill('github.com/space/map/tree/main');
+  await button(page, 'Открыть').click();
+  await expect(page.getByRole('alert')).toBeInViewport();
+  await page.locator('#ghSource').fill('space');
+  await button(page, 'Найти').click();
+  const search = page.getByLabel('Поиск по списку');
+  await search.fill('map');
+  await button(page, 'Показать ещё').click();
+  await expect(page.locator('.ghRepos button')).toHaveCount(1);
+  await expect(search).toHaveValue('map');
+  await expect(page.locator('.ghRepos')).toContainText('space/map');
+});

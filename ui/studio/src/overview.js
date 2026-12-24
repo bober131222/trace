@@ -36,7 +36,13 @@ export function overview(paths, edges, layer = 'all') {
     if (!edge.to || (layer !== 'all' && (layer === 'call') !== (edge.kind === 'call'))) continue;
     const from = byPath.get(edge.from.file),
       to = byPath.get(edge.to.file);
-    if (from === undefined || to === undefined || from === to) continue;
+    if (from === undefined || to === undefined) continue;
+    if (from === to) {
+      // File-to-file edges hidden inside one collapsed directory are
+      // discoverable even when there are no arrows at the current level.
+      if (edge.from.file !== edge.to.file) groups[from].internal = (groups[from].internal ?? 0) + 1;
+      continue;
+    }
     const key = from + '>' + to;
     if (!links.has(key)) links.set(key, { from, to, count: 0, edges: [] });
     links.get(key).edges.push(edge);

@@ -14,7 +14,7 @@ async function main() {
   const address = await app.listen({ host: '127.0.0.1', port: Number(process.env.TRACE_PORT ?? 4317) });
   console.log('TRACE ' + address);
   console.log(
-    'Подключение агентов готово. Вернитесь в Studio и оставьте терминал открытым. Для остановки нажмите Ctrl+C.',
+    `Подключение агентов готово. В Studio укажите порт ${new URL(address).port} и оставьте терминал открытым. Для остановки нажмите Ctrl+C.`,
   );
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
@@ -24,9 +24,10 @@ async function main() {
 }
 
 main().catch((error) => {
+  const next = Number(process.env.TRACE_PORT) === 4318 ? 4317 : 4318;
   console.error(
     error.code === 'EADDRINUSE'
-      ? 'Порт занят. Закройте второй экземпляр TRACE или используйте уже запущенный сервер.'
+      ? `Порт занят. Запустите node scripts/connect.mjs --port ${next} и выберите порт ${next} в Studio.`
       : 'Не удалось запустить подключение агентов. Проверьте порт и права на папку данных TRACE_HOME.',
   );
   process.exitCode = 1;

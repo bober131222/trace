@@ -24,7 +24,8 @@ export function Workshop() {
     <div className="workshop" ref={stage} id="workshop" aria-hidden="true">
       <div className="workshopArt">
         <img src={scene} alt="" className="workshopStill" fetchPriority="high" width="1536" height="1024" />
-        <canvas />
+        <canvas className="workshopGL" />
+        <canvas className="workshopEyes" />
         {['signup', 'queue', 'sendEmail'].map((name, i) => (
           <span key={name} className={'deskBlock block' + i}>
             {name}

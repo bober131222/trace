@@ -371,3 +371,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+.pmSource pre.pmWhole {
+  max-height: 55dvh;
+  overflow: auto;
+  padding: 12px;
+  white-space: pre;
+}
