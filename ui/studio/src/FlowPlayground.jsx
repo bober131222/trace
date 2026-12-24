@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AgentAvatar } from './AgentAvatar';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import './flow-playground.css';
 
 const steps = [
@@ -12,7 +12,8 @@ const routes = [
   [1, 2],
   [0, 2],
 ];
-const normal = [true, true, false];
+const duplicate = [true, true, true];
+const fixed = [true, true, false];
 const initial = [
   [0.15, 0.86],
   [0.5, 0.09],
@@ -23,15 +24,15 @@ const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 // Keep the three steps in reading order. A shared coordinate system rotates
 // the layout on narrow screens and keeps the outer lane clear for a bypass.
 function layout(width, positions) {
-  const vertical = width < 665;
-  const height = vertical ? 456 : 346;
-  const w = vertical ? Math.min(190, width - 122) : Math.min(202, Math.floor(width * 0.22));
-  const h = vertical ? 76 : 92;
+  const vertical = width < 610;
+  const height = vertical ? 358 : 280;
+  const w = vertical ? Math.min(204, width - 110) : Math.min(188, Math.floor(width * 0.22));
+  const h = vertical ? 62 : 82;
   const length = vertical ? h : w;
   const depth = vertical ? w : h;
   const stride = length + 54;
   const along = (vertical ? height : width) - length - 44 - stride * 2;
-  const across = (vertical ? width : height) - depth - (vertical ? 88 : 104);
+  const across = (vertical ? width : height) - depth - (vertical ? 86 : 105);
   const centers = positions.map(([x, y], i) => {
     const a = length / 2 + 22 + stride * i + x * along;
     const b = depth / 2 + 18 + (vertical ? 1 - y : y) * across;
@@ -72,17 +73,14 @@ function wire(scene, index) {
 
 function diagnose([queued, delivery, direct]) {
   if (direct && queued && delivery)
-    return ['Письмо придёт дважды', 'Его отправят и очередь, и прямой вызов. Уберите прямую связь.'];
+    return 'Код отправляет письмо дважды. Сайт ставит письмо в очередь и тут же отправляет его сам.';
   if (direct)
-    return [
-      'Письмо уйдёт в обход очереди',
-      queued
-        ? 'А в очереди останется необработанная задача.'
-        : 'Регистрация будет ждать ответа почтового сервиса.',
-    ];
-  if (!queued) return ['Письмо не уйдёт', 'Регистрация не передаёт задачу в очередь.'];
-  if (!delivery) return ['Письмо застряло в очереди', 'Соедините emailQueue и sendEmail().'];
-  return ['Одно письмо на регистрацию', 'Очередь передаст задачу в sendEmail() один раз.'];
+    return queued
+      ? 'Письмо уходит напрямую. Задача в очереди остаётся без обработки.'
+      : 'Письмо уходит напрямую. Регистрация ждёт ответа почтового сервиса.';
+  if (!queued) return 'Регистрация не передаёт задачу в очередь. Аня не получит приветствие.';
+  if (!delivery) return 'Задача осталась в очереди. Соедините очередь с отправкой письма.';
+  return 'Теперь письмо уходит только через очередь. Аня получит одно приветствие.';
 }
 
 export function FlowPlayground({ openExample }) {
@@ -92,14 +90,16 @@ export function FlowPlayground({ openExample }) {
   const [width, setWidth] = useState(900);
   const [visible, setVisible] = useState(false);
   const [positions, setPositions] = useState(initial);
-  const [edges, setEdges] = useState(normal);
+  const [edges, setEdges] = useState(duplicate);
   const [selected, select] = useState(null);
-  const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
   const scene = layout(width, positions);
   const paths = routes.map((_, i) => wire(scene, i));
-  const broken = edges.some((edge, i) => edge !== normal[i]);
+  const corrected = edges.every((edge, i) => edge === fixed[i]);
+  const both = edges.every(Boolean);
+  const queued = edges[0] && edges[1];
+  const deliveries = Number(queued) + Number(edges[2]);
   const active = [true, edges[0], (edges[0] && edges[1]) || edges[2]];
-  const [result, detail] = diagnose(edges);
 
   useLayoutEffect(() => {
     const measure = () => setWidth(Math.max(248, stage.current.clientWidth));
@@ -113,13 +113,6 @@ export function FlowPlayground({ openExample }) {
       viewport.disconnect();
     };
   }, []);
-  useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const change = () => pause(motion.matches);
-    motion.addEventListener('change', change);
-    return () => motion.removeEventListener('change', change);
-  }, []);
-
   function toggle(index) {
     setEdges((old) => old.map((edge, i) => (i === index ? !edge : edge)));
     select(null);
@@ -171,147 +164,171 @@ export function FlowPlayground({ openExample }) {
     >
       <div className="fp-wrap">
         <h2 id="flow-title">
-          Проверьте связи на холсте<span>.</span>
+          Почему пришло два письма<span>?</span>
         </h2>
         <p className="fp-hint">
-          Что будет, если отправить письмо и напрямую, и через очередь? Добавьте связь между регистрацией и
-          отправкой.
+          Аня зарегистрировалась один раз и получила два приветственных письма. Уберите красную стрелку и
+          посмотрите, что изменится в её почте.
         </p>
-        <div className="fp-board" data-paused={paused} data-visible={visible}>
-          <div className="fp-controls">
-            <span>Регистрация</span>
-            <button type="button" onClick={() => pause(!paused)}>
-              {paused ? 'Запустить поток' : 'Пауза'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPositions(initial);
-                setEdges(normal);
-                select(null);
-              }}
-            >
-              Сбросить
-            </button>
-          </div>
-          <div ref={stage} className="fp-stage" style={{ height: scene.height }}>
-            <svg aria-hidden="true" width="100%" height="100%">
-              <defs>
-                {['normal', 'direct'].map((kind) => (
-                  <marker
-                    id={'fp-' + kind}
-                    key={kind}
-                    refX="10"
-                    refY="5"
-                    markerUnits="userSpaceOnUse"
-                    markerWidth="10"
-                    markerHeight="10"
-                    orient="auto"
-                  >
-                    <path d="M0 0 10 5 0 10Z" fill={kind === 'direct' ? '#ff707b' : 'var(--fp-coral)'} />
-                  </marker>
-                ))}
-              </defs>
-              {paths.map(({ d }, i) => {
-                if (i === 2 && !edges[i]) return null;
-                const live = edges[i] && active[routes[i][0]];
-                return (
-                  <g key={i} data-on={edges[i]} data-live={live} data-extra={i === 2}>
-                    <path
-                      className="fp-line"
-                      d={d}
-                      markerEnd={live ? (i === 2 ? 'url(#fp-direct)' : 'url(#fp-normal)') : undefined}
-                    />
-                    {live && (
-                      <path
-                        key={edges.join('-')}
-                        className="fp-pulse"
-                        d={d}
-                        pathLength="100"
-                        style={{ animationDelay: i === 1 ? '1.6s' : '0s' }}
-                      />
-                    )}
-                    <path className="fp-hit" d={d} onClick={() => toggle(i)} />
-                  </g>
-                );
-              })}
-            </svg>
-            <span id="fp-instructions" hidden>
-              Стрелки перемещают блок. Выберите два блока клавишей Enter, чтобы добавить или убрать связь.
-              Escape отменяет выбор.
-            </span>
-            {steps.map(({ name, title }, i) => (
+        <div className="fp-board" data-visible={visible}>
+          <div className="fp-canvas">
+            <div className="fp-controls">
+              <span>Регистрация на сайте</span>
               <button
-                key={name}
-                className="fp-block"
                 type="button"
-                aria-pressed={selected === i}
-                aria-describedby="fp-instructions"
-                data-active={active[i]}
-                onKeyDown={(e) => onKey(e, i)}
-                onPointerDown={(e) => start(e, i)}
-                onPointerMove={(e) => slide(e, i)}
-                onPointerCancel={() => {
-                  drag.current = null;
-                }}
-                onClick={(e) => {
-                  if (e.detail === 0 || !drag.current?.moved) pick(i);
-                }}
-                style={{
-                  width: scene.w,
-                  height: scene.h,
-                  left: scene.centers[i].x,
-                  top: scene.centers[i].y,
+                onClick={() => {
+                  setPositions(initial);
+                  setEdges(duplicate);
+                  select(null);
                 }}
               >
-                <span>{title}</span>
-                <code>{name}</code>
+                <RotateCcw aria-hidden="true" size={15} /> Сначала
               </button>
-            ))}
-            {paths.map(({ x, y }, i) => {
-              if (i === 2 && !edges[i]) return null;
-              const [a, b] = routes[i];
-              const text =
-                (edges[i] ? 'Разорвать связь ' : 'Соединить ') + steps[a].name + ' → ' + steps[b].name;
-              return (
+            </div>
+            <div ref={stage} className="fp-stage" style={{ height: scene.height }}>
+              <svg aria-hidden="true" width="100%" height="100%">
+                <defs>
+                  {['normal', 'direct'].map((kind) => (
+                    <marker
+                      id={'fp-' + kind}
+                      key={kind}
+                      refX="10"
+                      refY="5"
+                      markerUnits="userSpaceOnUse"
+                      markerWidth="10"
+                      markerHeight="10"
+                      orient="auto"
+                    >
+                      <path d="M0 0 10 5 0 10Z" fill={kind === 'direct' ? '#ff707b' : 'var(--fp-coral)'} />
+                    </marker>
+                  ))}
+                </defs>
+                {paths.map(({ d }, i) => {
+                  if (i === 2 && !edges[i]) return null;
+                  const live = edges[i] && active[routes[i][0]];
+                  return (
+                    <g key={i} data-on={edges[i]} data-live={live} data-extra={i === 2}>
+                      <path
+                        className="fp-line"
+                        d={d}
+                        markerEnd={live ? (i === 2 ? 'url(#fp-direct)' : 'url(#fp-normal)') : undefined}
+                      />
+                      {live && (
+                        <path
+                          key={edges.join('-')}
+                          className="fp-pulse"
+                          d={d}
+                          pathLength="100"
+                          style={{ animationDelay: i === 1 ? '1.15s' : '0s' }}
+                        />
+                      )}
+                      <path className="fp-hit" d={d} onClick={() => toggle(i)} />
+                    </g>
+                  );
+                })}
+              </svg>
+              <span id="fp-instructions" hidden>
+                Стрелки перемещают блок. Выберите два блока клавишей Enter, чтобы добавить или убрать связь.
+                Escape отменяет выбор.
+              </span>
+              {steps.map(({ name, title }, i) => (
                 <button
-                  key={i}
+                  key={name}
+                  className="fp-block"
                   type="button"
-                  className="fp-edge"
-                  data-on={edges[i]}
-                  aria-label={text}
-                  title={text}
-                  style={{ left: x, top: y }}
+                  aria-pressed={selected === i}
+                  aria-describedby="fp-instructions"
+                  data-active={active[i]}
+                  onKeyDown={(e) => onKey(e, i)}
+                  onPointerDown={(e) => start(e, i)}
+                  onPointerMove={(e) => slide(e, i)}
+                  onPointerCancel={() => {
+                    drag.current = null;
+                  }}
                   onClick={(e) => {
-                    if (i === 2 && !e.detail) action.current?.focus();
-                    toggle(i);
+                    if (e.detail === 0 || !drag.current?.moved) pick(i);
+                  }}
+                  style={{
+                    width: scene.w,
+                    height: scene.h,
+                    left: scene.centers[i].x,
+                    top: scene.centers[i].y,
                   }}
                 >
-                  <span aria-hidden="true">{edges[i] ? '−' : '+'}</span>
+                  <span>{title}</span>
+                  <code>{name}</code>
                 </button>
-              );
-            })}
+              ))}
+              {paths.map(({ x, y }, i) => {
+                if (i === 2 && !edges[i]) return null;
+                const [a, b] = routes[i];
+                const text =
+                  (edges[i] ? 'Разорвать связь ' : 'Соединить ') + steps[a].name + ' → ' + steps[b].name;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className="fp-edge"
+                    data-on={edges[i]}
+                    data-extra={i === 2}
+                    aria-label={text}
+                    title={text}
+                    style={{ left: x, top: y }}
+                    onClick={(e) => {
+                      if (i === 2 && !e.detail) action.current?.focus();
+                      toggle(i);
+                    }}
+                  >
+                    <span aria-hidden="true">{edges[i] ? '−' : '+'}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="fp-report" data-error={broken && selected === null}>
-            <AgentAvatar i={broken ? 2 : 1} />
+          <div className="fp-report" data-corrected={corrected}>
             <div role="status" aria-atomic="true">
-              <strong>{selected === null ? result : 'Выбрано ' + steps[selected].name}</strong>
-              <p>{selected === null ? detail : 'Выберите второй блок, чтобы изменить связь.'}</p>
+              <strong>
+                Входящие Ани <span>{deliveries}</span>
+              </strong>
+              <div className="fp-mails">
+                {queued && (
+                  <div>
+                    <span>Добро пожаловать!</span>
+                    <small>Через очередь</small>
+                  </div>
+                )}
+                {edges[2] && (
+                  <div className="fp-direct">
+                    <span>Добро пожаловать!</span>
+                    <small>Напрямую</small>
+                  </div>
+                )}
+                {!deliveries && <div>Писем нет</div>}
+              </div>
+              <p>
+                {selected === null
+                  ? diagnose(edges)
+                  : 'Выберите второй блок, чтобы изменить связь с ' + steps[selected].name + '.'}
+              </p>
             </div>
             {selected !== null ? (
               <button type="button" ref={action} onClick={() => select(null)}>
                 Отменить выбор
               </button>
             ) : (
-              <button type="button" ref={action} onClick={() => (broken ? setEdges(normal) : toggle(2))}>
-                {broken ? 'Исправить схему' : 'Добавить прямой вызов'}
+              <button type="button" ref={action} onClick={() => setEdges(corrected ? duplicate : fixed)}>
+                {corrected
+                  ? 'Вернуть вторую отправку'
+                  : both
+                    ? 'Убрать прямую отправку'
+                    : 'Восстановить очередь'}
               </button>
             )}
           </div>
         </div>
         <div className="fp-open">
+          <span>В Studio можно обсудить этот код с ИИ.</span>
           <button onClick={openExample}>Открыть пример</button>
-          <a href="#services">Как подключиться</a>
         </div>
       </div>
     </section>
