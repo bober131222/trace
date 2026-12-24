@@ -24,8 +24,10 @@
 .workshop canvas {
   visibility: hidden;
 }
-.workshop[data-live] canvas {
-  visibility: visible;
+@media (prefers-reduced-motion: no-preference) {
+  .workshop[data-live] canvas {
+    visibility: visible;
+  }
 }
 @media (min-aspect-ratio: 13/10), (min-width: 1761px) {
   .workshopStill,

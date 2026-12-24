@@ -4,6 +4,9 @@ export function watch(stage) {
   const canvas = stage.querySelector('canvas');
   const picture = stage.querySelector('img');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  // Read once, then use the change event. Polling .matches in the draw loop
+  // can observe the updated value before the browser delivers the transition.
+  let reduced = motion.matches;
   const target = { x: 810, y: 712, role: -1, hover: -1, blink: -Infinity };
   const cancel = new AbortController();
   const options = { passive: true, signal: cancel.signal };
@@ -18,7 +21,7 @@ export function watch(stage) {
     lost = false;
 
   function active() {
-    return visible && !disposed && !lost && !document.hidden && !motion.matches;
+    return visible && !disposed && !lost && !document.hidden && !reduced;
   }
   function draw(now) {
     frame = null;
@@ -50,7 +53,7 @@ export function watch(stage) {
   async function sync() {
     stopMotion();
     if (!active()) {
-      if (motion.matches || lost) delete stage.dataset.live;
+      if (reduced || lost) delete stage.dataset.live;
       return;
     }
     if (pending) return;
@@ -96,7 +99,14 @@ export function watch(stage) {
   stage.addEventListener('pointermove', follow, options);
   stage.addEventListener('pointerdown', follow, options);
   stage.addEventListener('pointerleave', reset, options);
-  motion.addEventListener('change', sync, options);
+  motion.addEventListener(
+    'change',
+    (event) => {
+      reduced = event.matches;
+      sync();
+    },
+    options,
+  );
   document.addEventListener('visibilitychange', sync, options);
   canvas.addEventListener(
     'webglcontextlost',

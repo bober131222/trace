@@ -115,3 +115,23 @@ test('В горизонтальной ориентации касание пер
     await page.close();
   }
 });
+
+test('Системное уменьшение движения скрывает даже уже нарисованный кадр', async ({ page }) => {
+  const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page.goto(web);
+  const scene = page.locator('.workshop');
+  const layer = scene.locator('canvas');
+  await expect(scene.locator('.workshopStill')).toBeVisible();
+  await expect(layer).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Simulate a ready frame on runners without WebGL. The CSS safeguard must
+  // work before the renderer receives the media query event.
+  await scene.evaluate((el) => el.setAttribute('data-live', 'true'));
+  await expect(layer).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await scene.evaluate((el) => el.setAttribute('data-live', 'true'));
+  await expect(layer).toBeHidden();
+  await scene.getByRole('button', { name: 'queue', exact: true }).click();
+  await expect(scene.locator('.deskNote')).toContainText('Очередь');
+  expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
+});
