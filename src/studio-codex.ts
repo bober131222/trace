@@ -37,8 +37,6 @@ const flags = [
   '-c',
   'web_search="disabled"',
   '-c',
-  'model_reasoning_effort="low"',
-  '-c',
   'model_provider="openai"',
   '-c',
   'forced_login_method="chatgpt"',
@@ -51,7 +49,7 @@ const flags = [
   '--json',
 ];
 const unavailable = 'Установите актуальный Codex CLI вне проекта и перезапустите TRACE.';
-const needLogin = 'В терминале выполните codex login и выберите вход через ChatGPT.';
+const needLogin = 'Подключите ChatGPT в настройках агента Studio.';
 const failures = {
   error: 'Codex не завершил запрос. Проверьте подключение, модель и доступный лимит.',
   timeout: 'Истекло время ожидания Codex.',
@@ -67,7 +65,7 @@ function inside(root: string, file: string) {
 
 // npm run prepends project-local executables to PATH. Find an absolute binary
 // outside both working trees before allowing it to access the user's CLI login.
-async function executable(root: string) {
+export async function findAgentBinary(root: string, name: 'codex' | 'claude') {
   const excluded = await Promise.all([process.cwd(), root].map((p) => realpath(p)));
   const permitted = (path: string) => isAbsolute(path) && excluded.every((dir) => !inside(dir, path));
   const dirs: string[] = [];
@@ -78,7 +76,7 @@ async function executable(root: string) {
     if (!dir || !permitted(dir)) continue;
     dirs.push(dir);
     if (bin) continue;
-    const candidate = join(dir, process.platform === 'win32' ? 'codex.exe' : 'codex');
+    const candidate = join(dir, process.platform === 'win32' ? name + '.exe' : name);
     try {
       const path = await realpath(candidate);
       if (!permitted(path) || !(await stat(path)).isFile()) continue;
@@ -88,8 +86,9 @@ async function executable(root: string) {
       /* Not on this PATH entry. */
     }
   }
-  if (!bin) return;
+  if (!bin || !permitted(await realpath(tmpdir()))) return;
   const env: NodeJS.ProcessEnv = { PATH: dirs.join(delimiter), NO_COLOR: '1' };
+  if (name === 'claude') return { bin, env };
   for (const name of [
     'HOME',
     'USERPROFILE',
@@ -104,13 +103,12 @@ async function executable(root: string) {
     if (!permitted(value) || !permitted(await realpath(value).catch(() => value))) return;
     env[name] = value;
   }
-  if (!permitted(await realpath(tmpdir()))) return;
   return { bin, env };
 }
 
 type Command = { bin: string; env: NodeJS.ProcessEnv; cwd: string; signal: AbortSignal };
 type Run = { status: 'ok' | 'error' | 'timeout' | 'cancelled' | 'overflow'; out: string; err: string };
-function invoke(options: Command, args: string[], timeout: number, prompt?: string) {
+export function invoke(options: Command, args: string[], timeout: number, prompt?: string) {
   const { bin, cwd, env, signal } = options;
   return new Promise<Run>((resolve) => {
     if (signal.aborted) return resolve({ status: 'cancelled', out: '', err: '' });
@@ -232,7 +230,15 @@ export function registerCodex(
   app: FastifyInstance,
   projectId: string,
   db: DatabaseSync,
-  { root = process.cwd(), timeoutMs = 120000 } = {},
+  {
+    root = process.cwd(),
+    timeoutMs = 120000,
+    selectedModel,
+  }: {
+    root?: string;
+    timeoutMs?: number;
+    selectedModel?: (model: string) => string | undefined | null;
+  } = {},
 ) {
   // The shared usage ledger is initialized by registerAgents.
   const log = db.prepare(
@@ -262,7 +268,7 @@ export function registerCodex(
     let cwd: string | undefined;
     try {
       if (reply.raw.destroyed) cancel();
-      const cli = await executable(root);
+      const cli = await findAgentBinary(root, 'codex');
       if (!cli)
         return job ? reply.code(503).send({ error: unavailable }) : { ready: false, message: unavailable };
       cwd = await mkdtemp(join(tmpdir(), 'trace-codex-'));
@@ -273,7 +279,20 @@ export function registerCodex(
         reply.code(403);
         return { error: status.message };
       }
-      const args = ['exec', ...flags, ...(job.model === 'default' ? [] : ['-m', job.model]), '-'];
+      // A catalog entry may not support 'low'. Leave the setting to the
+      // provider if there is no supported inexpensive effort to request.
+      const effort = selectedModel ? selectedModel(job.model) : 'low';
+      if (effort === null) {
+        reply.code(400);
+        return { error: 'Обновите список моделей Codex и выберите доступную модель.' };
+      }
+      const args = [
+        'exec',
+        ...flags,
+        ...(effort ? ['-c', 'model_reasoning_effort=' + JSON.stringify(effort)] : []),
+        ...(job.model === 'default' ? [] : ['-m', job.model]),
+        '-',
+      ];
       const {
         content,
         input,

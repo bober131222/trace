@@ -1,3 +1,4 @@
+import { projectEnvironment } from './project.js';
 import { z } from 'zod';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -141,7 +142,7 @@ export async function runTests(
       project.root,
       [script, pathToFileURL(api).href, target],
       {
-        ...process.env,
+        ...projectEnvironment(),
         TRACE_RUN_DIR: events,
         TRACE_SCENARIOS_JSON: JSON.stringify(plan.scenarios.map(({ id, input }) => ({ id, input }))),
       },
@@ -207,7 +208,7 @@ export async function runNativeTests(
   const dir = await mkdtemp(join(tmpdir(), 'trace-native-'));
   const output = join(dir, 'result.json');
   try {
-    const env = { ...process.env };
+    const env = projectEnvironment();
     delete env.TRACE_RUN_DIR;
     delete env.TRACE_SCENARIOS_JSON;
     await execute(

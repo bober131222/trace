@@ -1,3 +1,4 @@
+import { projectEnvironment } from './project.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
@@ -60,7 +61,7 @@ export async function createDemo(home: string, reset = false): Promise<string> {
   // Assemble in isolation so a failed install leaves the current example intact.
   const staging = await mkdtemp(join(dir, '.cashback-'));
   try {
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+    const env = projectEnvironment(true);
     await promisify(execFile)('git', ['init', '-q', '--template='], { cwd: staging, env });
     await writeFile(join(staging, marker), root);
     await writeFile(join(staging, '.gitignore'), 'node_modules/\n.trace/\n');

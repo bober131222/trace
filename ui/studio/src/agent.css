@@ -1,0 +1,276 @@
+.setup {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  z-index: 20;
+  background-color: #161618;
+  background-image:
+    radial-gradient(ellipse at 50% 32%, #40344877, transparent 65%),
+    radial-gradient(#39373d 0.8px, transparent 1px);
+  background-size:
+    auto,
+    21px 21px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.setupBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 25px;
+  border-bottom: 1px solid #ffffff0f;
+  background: #1a1a1ced;
+}
+.setup a,
+.assistant a,
+dialog a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #dab6fd;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+.setup a:hover,
+dialog a:hover,
+.assistant a:hover {
+  text-decoration: underline;
+}
+.setupBar a:first-child {
+  color: #faf8fc;
+  font-size: 16px;
+  letter-spacing: -0.4px;
+  font-weight: 800;
+  gap: 10px;
+}
+.setupBar span {
+  display: grid;
+  place-items: center;
+  background: var(--violet);
+  color: #281932;
+  border-radius: 8px;
+  width: 29px;
+  height: 29px;
+}
+.setupBar em {
+  font-style: normal;
+  color: #69656e;
+}
+.setupStage {
+  display: grid;
+  place-items: center;
+  padding: 30px 14px;
+  min-width: 0;
+}
+.setupCard {
+  width: min(100%, 480px);
+  padding: 30px;
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 16px;
+  background: #1d1d20;
+  border: 1px solid #3b3940;
+  border-radius: 23px;
+  box-shadow: 0 12px 50px #0005;
+}
+.setupCard h1 {
+  font-size: 26px;
+  letter-spacing: -0.9px;
+  line-height: 1.26;
+}
+.setupCard p {
+  margin: 0;
+  font-size: 14px;
+  color: #b9b6c1;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.setupCard [role='alert'] {
+  color: #ffbda9;
+}
+.setupCard small,
+.setupBar small {
+  color: #b4b1bd;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.setupCard summary {
+  cursor: pointer;
+  color: #bbb5c7;
+  font-size: 12px;
+}
+.setupCard details button {
+  margin-top: 5px;
+}
+.setupCard details input {
+  margin-top: 6px;
+}
+.setupCard .whiteLogin,
+.setupCard .accent {
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: 13px;
+  color: #19171c;
+}
+.setupCard .whiteLogin {
+  background: white;
+}
+.setupCard .whiteLogin:hover:not(:disabled) {
+  background: #e2dee8;
+}
+.providerChoices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.providerChoices button {
+  display: grid;
+  position: relative;
+  justify-content: start;
+  padding: 13px;
+  text-align: left;
+  background: #27272a;
+  border: 1px solid #3d3c42;
+  border-radius: 14px;
+  gap: 9px;
+}
+.providerChoices button[aria-pressed='true'] {
+  background: #342d3f;
+  border-color: #c49de8;
+}
+.providerChoices button:hover:not(:disabled) {
+  border-color: #a988c6;
+}
+.providerChoices b,
+.providerChoices small {
+  display: block;
+}
+.providerChoices b {
+  font-size: 14px;
+}
+.providerChoices small {
+  font-weight: 550;
+  margin-top: 3px;
+}
+.providerChoices i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 13px;
+  top: 15px;
+  border: 1px solid #57545c;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+}
+.providerChoices button[aria-pressed='true'] i {
+  background: var(--violet);
+  color: #201627;
+  border: none;
+}
+.providerMark {
+  width: 36px;
+  height: 36px;
+  color: #8ce5c3;
+  background: #25403b;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+}
+.providerMark.claude {
+  background: #463028;
+  color: #ffad87;
+}
+.providerMark.codex {
+  background: #29384b;
+  color: #96caff;
+}
+.providerMark.ollama {
+  background: #3a3740;
+  color: #e5e0ec;
+}
+.guide {
+  background: #17171a;
+  border: 1px solid #343438;
+  border-radius: 12px;
+  padding: 13px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.guide p,
+.guide a,
+.guide summary {
+  font-size: 12px;
+}
+.guide code {
+  font: 500 12px var(--mono);
+  color: #e3dded;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.safeHint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+.assistant .line .link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assistant details summary {
+  cursor: pointer;
+  color: #bbb8c5;
+  font-size: 12px;
+}
+.assistant details label {
+  margin-top: 8px;
+}
+@media (max-width: 540px) {
+  .setupBar {
+    padding: 10px 15px;
+  }
+  .setupStage {
+    padding: 14px 10px;
+  }
+  .setupCard {
+    padding: 18px;
+    gap: 13px;
+    border-radius: 17px;
+  }
+  .providerChoices button {
+    padding: 10px;
+  }
+  .setupCard h1 {
+    font-size: 22px;
+  }
+  .providerChoices small {
+    font-size: 11px;
+  }
+}
+@media (max-height: 800px) {
+  .setupStage {
+    padding-block: 12px;
+  }
+  .setupBar {
+    padding-block: 10px;
+  }
+  .setupCard {
+    padding: 21px;
+    gap: 12px;
+  }
+  .providerChoices button {
+    padding: 11px;
+    gap: 6px;
+  }
+  .setupCard h1 {
+    font-size: 23px;
+  }
+  .guide {
+    padding: 11px;
+  }
+}
