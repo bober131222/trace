@@ -107,6 +107,25 @@ function Code({
     </section>
   );
 }
+function SnapshotNotice({ excludedEnv }: { excludedEnv?: 'accepted' | 'current' | 'both' }) {
+  const where = excludedEnv === 'both' ? 'В обеих версиях' :
+    excludedEnv === 'accepted' ? 'В принятой версии' : 'В текущей версии';
+  return (
+    <p className="rv-amber">
+      <strong>Прежний тест не запускался.</strong>{' '}
+      {excludedEnv ? (
+        <>
+          {where} есть файл <code>.env</code> или <code>.env.*</code>. TRACE исключает его содержимое
+          из снимка даже для пустого файла. Воспроизвести окружение по такому снимку нельзя.
+        </>
+      ) : (
+        <>Один из снимков неполный. Проверьте исключённые и игнорируемые файлы в обеих версиях.</>
+      )}{' '}
+      Результат Vitest относится только к текущей проверке.
+    </p>
+  );
+}
+
 function Outcome({ title, status, extra }: { title: string; status?: string; extra?: string }) {
   return (
     <div className={'rv-outcome rv-' + status}>
@@ -331,7 +350,10 @@ export function ReviewReport({
             )}
             {criteria?.incomplete && <p role="alert">Часть данных недоступна. Приёмка закрыта.</p>}
             {replay?.status === 'unchanged' && <p>Повторный запуск прежнего теста не требовался.</p>}
-            {replay?.status === 'unavailable' && (
+            {replay?.status === 'unavailable' && replay.reason === 'incomplete_snapshot' && (
+              <SnapshotNotice excludedEnv={replay.excludedEnv} />
+            )}
+            {replay?.status === 'unavailable' && replay.reason !== 'incomplete_snapshot' && (
               <p>
                 {replay.reason === 'no_accepted_baseline'
                   ? 'Ещё нет принятой версии для повтора.'
@@ -341,9 +363,7 @@ export function ReviewReport({
                       ? 'Для повтора нужны все источники ожидаемых значений.'
                       : replay.reason === 'in_source_test'
                         ? 'Тест находится в изменённом файле реализации. Для независимого повтора вынесите тест в отдельный файл.'
-                        : replay.reason === 'incomplete_snapshot'
-                          ? 'Повтор недоступен. В снимок попали не все файлы. TRACE исключает, например, .env с секретами.'
-                          : 'Повтор недоступен. ' + replay.reason}
+                        : 'Повтор недоступен. ' + replay.reason}
               </p>
             )}
             {run.criteriaBase === 'head' && (

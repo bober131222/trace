@@ -58,3 +58,37 @@ test('blocked storage keeps edits in memory and shows a warning on a narrow scre
   await expect(note).toHaveValue('Важно проверить сумму');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('two tabs independently edit a legacy note and decision even with delayed storage events', async ({
+  page, context,
+}) => {
+  const url = origin + '/?exercise=2';
+  await page.goto(url);
+  await page.evaluate(() => localStorage.setItem('trace:cashback-review:v1:2', JSON.stringify({
+    note: 'Старая заметка', decision: 'На доработку',
+  })));
+  const other = await context.newPage();
+  await Promise.all([page.reload(), other.goto(url)]);
+  const note = page.getByLabel('Заметка к этой версии');
+  const otherNote = other.getByLabel('Заметка к этой версии');
+  const button = { name: 'На доработку', exact: true };
+  await expect(note).toHaveValue('Старая заметка');
+  await expect(other.getByRole('button', button)).toHaveAttribute('aria-pressed', 'true');
+
+  // A stale tab must write only the clicked field, even before receiving the new note.
+  await other.evaluate(() => window.addEventListener('storage', (event) => {
+    event.stopImmediatePropagation();
+  }, { capture: true }));
+  await note.fill('Новая заметка');
+  await expect(otherNote).toHaveValue('Старая заметка');
+  await other.getByRole('button', button).click();
+  await expect(page.getByRole('button', button)).toHaveAttribute('aria-pressed', 'false');
+  await expect(note).toHaveValue('Новая заметка');
+  await other.reload();
+  await expect(otherNote).toHaveValue('Новая заметка');
+  await expect(other.getByRole('button', button)).toHaveAttribute('aria-pressed', 'false');
+  await otherNote.clear();
+  await expect(note).toHaveValue('');
+  await page.reload();
+  await expect(note).toHaveValue('');
+});

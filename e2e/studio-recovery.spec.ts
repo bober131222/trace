@@ -58,7 +58,7 @@ test('Заблокированное окно не оставляет польз
   await button(page, 'На главную').click();
   await expect(page).toHaveURL(web);
   await page.reload();
-  await expect(button(page, 'Открыть проект')).toBeVisible();
+  await expect(button(page, 'Карта GitHub')).toBeVisible();
   expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
 });
 

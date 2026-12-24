@@ -362,7 +362,15 @@
 .startPage .launchActions a:not(.launchPrimary):hover {
   background: #302c2a;
 }
-.startPage .installLink,
+.startPage .launchProject .installLink {
+  display: flex;
+  margin: 10px auto 0;
+  color: #c7c1bd;
+  font-size: 13px;
+}
+.startPage .launchProject .installLink:hover {
+  color: #ff9979;
+}
 .launchProject .boardsLink {
   margin-top: 20px;
   font-size: 14px;

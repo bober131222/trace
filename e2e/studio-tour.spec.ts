@@ -90,6 +90,6 @@ test('Прямая ссылка открывает нужное упражнен
     .getByRole('button', { name: /Ollama/ })
     .click();
   await button(page, 'На главную').click();
-  await expect(button(page, 'Открыть проект')).toBeInViewport();
+  await expect(button(page, 'Карта GitHub')).toBeInViewport();
   expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
 });

@@ -38,11 +38,11 @@ export function Exercise() {
           <a className="rv-switch" href="?view=plans">
             План и вызовы
           </a>
-          <a className="rv-switch" href="https://bober131222.github.io/trace/video.html">
-            Скринкаст
+          <a className="rv-switch" href="?view=studio&github=1">
+            Карта GitHub
           </a>
-          <a className="rv-switch" href="https://github.com/bober131222/trace#установка">
-            Установить TRACE
+          <a className="rv-switch" href="https://github.com/bober131222/trace/blob/main/docs/project-review.md">
+            Локальное ревью
           </a>
         </div>
       </header>
