@@ -1,3 +1,4 @@
+import { GitHubPicker } from './GitHubPicker';
 import { StartPage } from './StartPage';
 import { StudioIntro, CableArt } from './StudioIntro';
 import { reviewLink, exercise } from './exercise';
@@ -427,9 +428,11 @@ export function Setup({ done, close, previous }) {
   const [route, go] = useState(
     !startHere || search.get('example') === 'signup'
       ? 'direct'
-      : search.has('provider') || search.has('project')
-        ? 'project'
-        : 'home',
+      : search.get('github') === '1'
+        ? 'github'
+        : search.has('provider') || search.has('project')
+          ? 'project'
+          : 'home',
   );
   const [service, setService] = useState();
   function proceed(next, preset) {
@@ -438,8 +441,25 @@ export function Setup({ done, close, previous }) {
     go(next);
     window.scrollTo(0, 0);
   }
+  if (route === 'github')
+    return (
+      <GitHubPicker
+        done={done}
+        back={() => {
+          history.replaceState(null, '', location.pathname);
+          proceed('home');
+        }}
+        local={() => proceed('project')}
+      />
+    );
   if (route === 'home')
-    return <StartPage login={(preset) => proceed('project', preset)} example={() => proceed('direct')} />;
+    return (
+      <StartPage
+        github={() => proceed('github')}
+        login={(preset) => proceed('project', preset)}
+        example={() => proceed('direct')}
+      />
+    );
   return (
     <ChooseAgent
       previous={previous}

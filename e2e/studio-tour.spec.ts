@@ -12,12 +12,8 @@ test('Учебные примеры работают с клавиатуры б�
   await expect(page.locator('#inspect')).toHaveCount(0);
   const pictures = new Set<string | null>();
   await expect(page.locator('.workshopStill')).toBeVisible();
-  const hero = page.locator('.startPage');
-  const reviewer = hero.getByRole('button', { name: 'Ревьюер' });
-  await reviewer.press('Enter');
-  await expect(hero).toContainText('Ищу пропущенные проверки');
-  await expect(reviewer).toHaveAttribute('aria-pressed', 'true');
   const crew = page.locator('#crew');
+  await crew.getByRole('button', { name: 'Ревьюер' }).press('Enter');
   await expect(crew.getByRole('button', { name: 'Ревьюер' })).toHaveAttribute('aria-pressed', 'true');
   const size = crew.locator('.previewSize strong');
   const initial = await size.innerText();
@@ -57,10 +53,10 @@ test('На телефоне можно выбрать роль и перейти
     const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
     await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.goto(web);
-    const hero = page.locator('.startPage');
-    await hero.getByRole('button', { name: 'Разработчик' }).tap();
-    await expect(hero).toContainText('Помогаю связать функции с кодом');
-    await button(page, 'Войти').tap();
+    const dev = page.locator('#crew').getByRole('button', { name: 'Разработчик' });
+    await dev.tap();
+    await expect(dev).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Подключить ИИ').tap();
     await expect(page.locator('.cableArt.compact')).toBeVisible();
     await expect(page.locator('.smallTeam')).toHaveCount(0);
     await page
@@ -85,8 +81,8 @@ test('Прямая ссылка открывает нужное упражнен
   const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
   await page.goto(web + '#playground');
   await expect(page.locator('#playground h2')).toBeInViewport();
-  await page.getByRole('link', { name: 'Как подключиться' }).click();
-  await expect(page.locator('#services h2')).toBeInViewport();
+  await page.getByRole('button', { name: 'Убрать прямую отправку' }).click();
+  await expect(page.locator('#playground [role=status]')).toContainText('одно приветствие');
   await page
     .locator('#services')
     .getByRole('button', { name: /Ollama/ })

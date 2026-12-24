@@ -215,6 +215,7 @@ function App({ old, initial }) {
   const [pendingSave, setPendingSave] = useState(false);
   const [generating, setGenerating] = useState(false);
   const { live, error: sourceError, refresh } = useSource(old);
+  const github = live?.folder?.github === true;
   const [following, follow] = useState(!showcase || !!old.transient);
   const [actual, see] = useState(false);
   const [editingCanvas, setEditingCanvas] = useState(false);
@@ -277,7 +278,7 @@ function App({ old, initial }) {
     controller = useRef();
   const actor = profiles[ai],
     session = accounts[actor.id],
-    mode = isProvider(actor.binding?.provider) ? actor.binding.provider : initial.provider,
+    mode = isProvider(actor.binding?.provider) ? actor.binding.provider : initial?.provider,
     account = session ?? { provider: mode, port: actor.binding?.port, models: [], model: '' },
     localModel = actor.models?.[mode],
     model = account.models.some((m) => m.id === localModel) ? localModel : account.model,
@@ -434,6 +435,7 @@ function App({ old, initial }) {
   }
   function discuss({ from, to }) {
     if (locked || actual) return;
+    if (!mode) return setPop({ type: 'provider' });
     if (!session || !model) {
       setPanel('right');
       close();
@@ -826,7 +828,8 @@ function App({ old, initial }) {
     setPanel('');
     setTab(1);
   }
-  if (pop?.type === 'provider') return <Setup done={connected} close={close} previous={account} />;
+  if (pop?.type === 'provider')
+    return <Setup done={connected} close={close} previous={mode ? account : undefined} />;
   const togglePanel = (v) => setPanel(panel === v ? '' : v);
   const projectButton = (
     <button
@@ -1288,7 +1291,9 @@ function App({ old, initial }) {
                 Сравнение по имени и файлу с{' '}
                 {base.live
                   ? old.transient
-                    ? 'выбранным снимком папки'
+                    ? github
+                      ? 'коммитом ' + live.folder.commit.slice(0, 7)
+                      : 'выбранным снимком папки'
                     : 'текущим кодом проекта'
                   : base.sample
                     ? 'исходной учебной схемой'
@@ -1503,151 +1508,163 @@ function App({ old, initial }) {
               Токены <small>{usage.length ? total('input') + ' / ' + total('output') : 'Нет данных'}</small>
               <ChevronRight />
             </button>
-            <div className="assistant">
-              {actual && (
-                <button className="link" onClick={useProject}>
-                  Перейти к плану для правок
-                </button>
-              )}
-              <div className="line">
-                <div className="providerTitle">
-                  <Badge id={mode} />
-                  <h3>{providers[mode].name}</h3>
-                </div>
-                <button disabled={locked} className="link" onClick={() => setPop({ type: 'provider' })}>
-                  Сменить агента
+            {!mode ? (
+              <div className="assistant">
+                <small>
+                  Карта и холст работают без ИИ. Для обсуждения подключите агента и выберите, что ему
+                  показать.
+                </small>
+                <button className="accent" disabled={locked} onClick={() => setPop({ type: 'provider' })}>
+                  Подключить агента <ArrowRight />
                 </button>
               </div>
-              {!session &&
-                (draftTarget && actor.id === old.profiles[0].id && actor.prompt ? (
-                  <>
-                    <small>Черновик сохранён. Можно перенести только текст, без узлов и кода.</small>
-                    <button
-                      className="soft"
-                      disabled={locked}
-                      onClick={() => {
-                        connected(draftTarget);
-                        update({
-                          prompt: actor.prompt,
-                          privateDraft: actor.privateDraft,
-                          ids: [],
-                          include: false,
-                        });
-                      }}
-                    >
-                      Использовать с {providers[draftTarget.provider].name} ·{' '}
-                      {draftTarget.models.find((m) => m.id === draftTarget.model)?.name ??
-                        draftTarget.model}
-                    </button>
-                  </>
-                ) : (
-                  <small role="alert">
-                    Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в
-                    браузере.
-                  </small>
-                ))}
-              {account.accountLabel && <small>{account.accountLabel}</small>}
-              <ModelSelect
-                models={account.models}
-                value={model}
-                change={changeModel}
-                disabled={locked || !session}
-              />
-              {mode === 'chatgpt' && (
-                <small>
-                  План ChatGPT · <ManageUsage />
-                </small>
-              )}
-              {mode === 'claude' && <small>Платный API Anthropic</small>}
-              {actor.privateDraft && (
-                <details>
-                  <summary>Прежний черновик · не отправляется</summary>
-                  <textarea aria-label="Прежний черновик" readOnly value={actor.privateDraft} />
-                  {old.boardId && session && !actor.prompt && (
-                    <button
-                      className="link"
-                      disabled={locked}
-                      onClick={() =>
-                        update({ prompt: actor.privateDraft, privateDraft: '', ids: [], include: false })
-                      }
-                    >
-                      Использовать черновик
-                    </button>
-                  )}
-                  <button className="link" disabled={locked} onClick={() => update({ privateDraft: '' })}>
-                    Удалить черновик
+            ) : (
+              <div className="assistant">
+                {actual && (
+                  <button className="link" onClick={useProject}>
+                    Перейти к плану для правок
                   </button>
-                </details>
-              )}
-              <textarea
-                aria-label="Что изменить в архитектуре?"
-                placeholder="Что изменить в архитектуре?"
-                disabled={locked || !session}
-                rows="2"
-                maxLength={8192}
-                value={actor.prompt ?? ''}
-                onChange={(e) => update({ prompt: e.target.value })}
-              />
-              <label className="check">
-                <input
-                  type="checkbox"
+                )}
+                <div className="line">
+                  <div className="providerTitle">
+                    <Badge id={mode} />
+                    <h3>{providers[mode].name}</h3>
+                  </div>
+                  <button disabled={locked} className="link" onClick={() => setPop({ type: 'provider' })}>
+                    Сменить агента
+                  </button>
+                </div>
+                {!session &&
+                  (draftTarget && actor.id === old.profiles[0].id && actor.prompt ? (
+                    <>
+                      <small>Черновик сохранён. Можно перенести только текст, без узлов и кода.</small>
+                      <button
+                        className="soft"
+                        disabled={locked}
+                        onClick={() => {
+                          connected(draftTarget);
+                          update({
+                            prompt: actor.prompt,
+                            privateDraft: actor.privateDraft,
+                            ids: [],
+                            include: false,
+                          });
+                        }}
+                      >
+                        Использовать с {providers[draftTarget.provider].name} ·{' '}
+                        {draftTarget.models.find((m) => m.id === draftTarget.model)?.name ??
+                          draftTarget.model}
+                      </button>
+                    </>
+                  ) : (
+                    <small role="alert">
+                      Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в
+                      браузере.
+                    </small>
+                  ))}
+                {account.accountLabel && <small>{account.accountLabel}</small>}
+                <ModelSelect
+                  models={account.models}
+                  value={model}
+                  change={changeModel}
                   disabled={locked || !session}
-                  checked={!!actor.include}
-                  onChange={(e) => update({ include: e.target.checked })}
                 />
-                Включить фрагменты кода
-              </label>
-              {cloud && (
-                <details>
-                  <summary>
-                    Ограничения запроса · {used} из {allowed}
-                  </summary>
-                  <label className="budget">
-                    Предел запроса
-                    <select
-                      aria-label="Предел запроса"
-                      disabled={locked}
-                      value={actor.limit || 4000}
-                      onChange={(e) => update({ limit: Number(e.target.value) })}
-                    >
-                      {[4000, 8000, 12000].map((n) => (
-                        <option key={n} value={n}>
-                          {n.toLocaleString('ru')} знаков
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="budget">
-                    {old.transient ? 'Запросы этого сеанса за 24 ч' : 'Запросы за 24 ч'}
-                    <select
-                      aria-label="Запросы за 24 ч"
-                      disabled={locked}
-                      value={allowed}
-                      onChange={(e) => update({ requestLimit: Number(e.target.value) })}
-                    >
-                      {[1, 3, 5, 10, 20, 50, 100].map((n) => (
-                        <option key={n} value={n}>
-                          До {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </details>
-              )}
-              {busy ? (
-                <button className="soft" onClick={() => controller.current?.abort()}>
-                  Остановить запрос
-                </button>
-              ) : (
-                <button
-                  className="accent"
-                  disabled={locked || actual || !actor.prompt?.trim() || !model}
-                  onClick={() => request()}
-                >
-                  Проверить запрос <ArrowRight />
-                </button>
-              )}
-            </div>
+                {mode === 'chatgpt' && (
+                  <small>
+                    План ChatGPT · <ManageUsage />
+                  </small>
+                )}
+                {mode === 'claude' && <small>Платный API Anthropic</small>}
+                {actor.privateDraft && (
+                  <details>
+                    <summary>Прежний черновик · не отправляется</summary>
+                    <textarea aria-label="Прежний черновик" readOnly value={actor.privateDraft} />
+                    {old.boardId && session && !actor.prompt && (
+                      <button
+                        className="link"
+                        disabled={locked}
+                        onClick={() =>
+                          update({ prompt: actor.privateDraft, privateDraft: '', ids: [], include: false })
+                        }
+                      >
+                        Использовать черновик
+                      </button>
+                    )}
+                    <button className="link" disabled={locked} onClick={() => update({ privateDraft: '' })}>
+                      Удалить черновик
+                    </button>
+                  </details>
+                )}
+                <textarea
+                  aria-label="Что изменить в архитектуре?"
+                  placeholder="Что изменить в архитектуре?"
+                  disabled={locked || !session}
+                  rows="2"
+                  maxLength={8192}
+                  value={actor.prompt ?? ''}
+                  onChange={(e) => update({ prompt: e.target.value })}
+                />
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    disabled={locked || !session}
+                    checked={!!actor.include}
+                    onChange={(e) => update({ include: e.target.checked })}
+                  />
+                  Включить фрагменты кода
+                </label>
+                {cloud && (
+                  <details>
+                    <summary>
+                      Ограничения запроса · {used} из {allowed}
+                    </summary>
+                    <label className="budget">
+                      Предел запроса
+                      <select
+                        aria-label="Предел запроса"
+                        disabled={locked}
+                        value={actor.limit || 4000}
+                        onChange={(e) => update({ limit: Number(e.target.value) })}
+                      >
+                        {[4000, 8000, 12000].map((n) => (
+                          <option key={n} value={n}>
+                            {n.toLocaleString('ru')} знаков
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="budget">
+                      {old.transient ? 'Запросы этого сеанса за 24 ч' : 'Запросы за 24 ч'}
+                      <select
+                        aria-label="Запросы за 24 ч"
+                        disabled={locked}
+                        value={allowed}
+                        onChange={(e) => update({ requestLimit: Number(e.target.value) })}
+                      >
+                        {[1, 3, 5, 10, 20, 50, 100].map((n) => (
+                          <option key={n} value={n}>
+                            До {n}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </details>
+                )}
+                {busy ? (
+                  <button className="soft" onClick={() => controller.current?.abort()}>
+                    Остановить запрос
+                  </button>
+                ) : (
+                  <button
+                    className="accent"
+                    disabled={locked || actual || !actor.prompt?.trim() || !model}
+                    onClick={() => request()}
+                  >
+                    Проверить запрос <ArrowRight />
+                  </button>
+                )}
+              </div>
+            )}
           </>
         )}
       </aside>
@@ -1671,7 +1688,7 @@ function App({ old, initial }) {
               project: 'Проект',
               help: 'Trace Studio',
               context: 'Контекст · ' + actor.name,
-              request: 'Запрос · ' + providers[mode].name,
+              request: mode && 'Запрос · ' + providers[mode].name,
               usage: 'Расход токенов',
               profile: pop.edit ? 'Настройки агента' : 'Новый агент',
               import: 'Импорт JSON',
@@ -1813,8 +1830,9 @@ function App({ old, initial }) {
                   <button
                     className="row"
                     onClick={() => {
-                      if (confirm('Закрыть текущую папку? Изменения на холсте не сохранятся.')) {
-                        if (session) root.render(<ChooseAnother session={{ ...session, model }} />);
+                      if (confirm('Закрыть проект? Изменения на холсте не сохранятся.')) {
+                        if (github) location.assign('?view=studio&github=1');
+                        else if (session) root.render(<ChooseAnother session={{ ...session, model }} />);
                         else location.assign('./');
                       }
                     }}
@@ -1949,9 +1967,11 @@ function App({ old, initial }) {
           {pop.type === 'help' && (
             <>
               <p>
-                {showcase
-                  ? 'На сайте схема хранится в браузере. Отмеченные данные отправляются на ваш компьютер после подтверждения.'
-                  : 'План и заметки общие для окон этого проекта. Профили хранятся в браузере. В режиме «Факт» показан код на диске.'}{' '}
+                {github
+                  ? 'Карта строится по выбранному коммиту GitHub и хранится до перезагрузки вкладки. Запросы к ИИ требуют отдельного подключения и подтверждения.'
+                  : showcase
+                    ? 'На сайте схема хранится в браузере. Отмеченные данные отправляются на ваш компьютер после подтверждения.'
+                    : 'План и заметки общие для окон этого проекта. Профили хранятся в браузере. В режиме «Факт» показан код на диске.'}{' '}
                 Не вставляйте секреты.
               </p>
               <p>
@@ -2160,7 +2180,10 @@ function launch(initial, task, folder) {
   root.render(<p className="loader">Открываем TRACE Studio…</p>);
   start(prompt, folder)
     .then((old) => {
-      Object.assign(old, restoreProfiles(old.profiles, initial));
+      // Access to a GitHub repository does not authorize an AI provider.
+      // Keep newly created roles disconnected until each one opts in.
+      if (old.live?.folder?.github) old.accounts = {};
+      else Object.assign(old, restoreProfiles(old.profiles, initial));
       // Only a freshly typed task belongs to the account just connected.
       // Saved drafts still go through the normal profile isolation checks.
       if (prompt) old.profiles[0].prompt = prompt;

@@ -53,7 +53,7 @@ export function Overview({ index, files, go, file, layer, crossLinks, title = '�
           <strong>{title}</strong>
         )}
         <span>
-          {routes.length} направлений ·{' '}
+          Направления · {routes.length} ·{' '}
           {layer === 'all' ? 'все связи' : layer === 'call' ? 'вызовы' : 'импорты'}
         </span>
       </div>

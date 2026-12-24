@@ -81,7 +81,9 @@ test('with no browser, saves and ready coalesce; idle and ignored artifacts requ
     expect(f.latest()).toMatchObject({ state: 'idle', scans: 1 });
     expect(f.calls).toEqual([]);
     auto.ready();
-    for (let i = 1; i <= 20; i++) await f.write('src/code.ts', 'export const value = ' + i);
+    // Keep this burst within one event-loop turn. Awaiting each write can let
+    // the 100 ms debounce expire mid-burst on a busy CI runner.
+    for (let i = 1; i <= 20; i++) writeFileSync(join(f.root, 'src/code.ts'), 'export const value = ' + i);
     auto.ready();
     await expect.poll(() => f.calls.length, { timeout: 5000 }).toBe(1);
     await f.until('idle');

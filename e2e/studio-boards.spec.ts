@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function create(page: Page, task = '') {
-  await button(page, 'Войти').click();
+  await button(page, 'Подключить ИИ').click();
   await setup(page, origin, true);
   await button(page, 'Начать с пустой схемы').click();
   await page.getByLabel('Задача для архитектора').fill(task);

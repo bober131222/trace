@@ -4,7 +4,6 @@
   margin: clamp(-70px, -5vw, -16px) auto 0;
   container-type: inline-size;
   isolation: isolate;
-  color: #fffcf6;
 }
 .workshopArt {
   position: relative;
@@ -19,7 +18,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  mask-image: linear-gradient(transparent, black 7%, black 97%, transparent);
+  mask-image: linear-gradient(transparent, black 7%, black 84%, transparent);
 }
 .workshop canvas {
   visibility: hidden;
@@ -34,35 +33,17 @@
   .workshop canvas {
     mask-image:
       linear-gradient(to right, transparent, black 6%, black 94%, transparent),
-      linear-gradient(transparent, black 7%, black 97%, transparent);
+      linear-gradient(transparent, black 7%, black 84%, transparent);
     mask-composite: intersect;
   }
-}
-.workshop .toy {
-  cursor: pointer;
-  position: absolute;
-  width: 30%;
-  height: 47%;
-  top: 17%;
-  -webkit-tap-highlight-color: transparent;
-}
-.workshop .toy0 {
-  left: 34%;
-  top: 12%;
-  height: 51%;
-}
-.workshop .toy1 {
-  left: 3%;
-}
-.workshop .toy2 {
-  right: 4%;
 }
 .workshop .deskBlock {
   position: absolute;
   color: #1b1411;
   width: 12.25%;
   height: 6.7%;
-  min-height: 40px;
+  display: grid;
+  place-items: center;
   transform: translate(-50%, -50%) rotate(-2.2deg) skewX(9deg);
   padding: 0;
   border-radius: 0.9cqw;
@@ -84,127 +65,7 @@
   top: 68.35%;
   width: 15%;
 }
-.deskBlock[data-focus='true'] {
-  text-decoration: underline;
-  text-decoration-color: #ec511b;
-  text-underline-offset: 0.14em;
-}
-.deskBlock:hover:not(:disabled) {
-  background: #fff2;
-  color: #85230c;
-}
-.deskBlock:focus-visible {
-  outline: 3px solid #131111;
-  outline-offset: 0;
-}
-.storyRail {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  position: relative;
-  margin: -9% auto 0;
-  background: #191719fa;
-  width: fit-content;
-  max-width: 96%;
-  padding: 5px;
-  border-radius: 26px;
-  border: 1px solid #49423e;
-  box-shadow: 0 12px 26px #0e060547;
-}
-.storyRail button {
-  letter-spacing: -0.02em;
-  font-size: 14px;
-  min-height: 40px;
-  padding: 8px 14px;
-  border-radius: 23px;
-}
-.storyRail .storyPlay {
-  background: #fff8ee;
-  color: #201712;
-  gap: 8px;
-}
-.storyRail .storyPlay svg {
-  width: 15px;
-  height: 15px;
-}
-.storyRail .storyStep {
-  color: #d8d2cf;
-}
-.storyRail .storyStep[aria-pressed='true'] {
-  background: #42302a;
-  color: #ffab83;
-}
-.storyRail button:hover:not(:disabled) {
-  background: #ff985b;
-  color: #191512;
-}
-.storyNote {
-  position: relative;
-  width: min(94%, 650px);
-  margin: 12px auto 0;
-}
-.deskNote {
-  scroll-margin-block: 10px;
-  padding: 15px 19px;
-  text-align: left;
-  font-size: 15px;
-  background: #171618fa;
-  color: #fff6e8;
-  border: 1px solid #685c52;
-  border-radius: 18px;
-  box-shadow: 0 12px 30px #1207075c;
-}
-.deskNote button {
-  float: right;
-  margin: -10px -14px auto 3px;
-  width: 36px;
-  height: 36px;
-}
-.deskNote p {
-  color: #e7dfd9;
-  line-height: 1.45;
-  font-size: 14px;
-  margin: 6px 0 1px;
-}
-.deskNote code {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 8px;
-  font: 550 13px/1.35 var(--mono);
-}
-.deskNote del {
-  color: #ffaaa6;
-}
-.deskNote ins {
-  color: #9fe0c5;
-}
-.startPage .deskNote a {
-  color: #a1e4c9;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  min-height: 32px;
-}
-
 @media (max-width: 680px) {
-  .storyRail {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    margin: -9% auto 0;
-    gap: 3px;
-    padding: 5px;
-    width: min(93%, 420px);
-  }
-  .storyRail .storyPlay {
-    grid-column: span 3;
-  }
-  .storyRail button {
-    font-size: clamp(12px, 3.3vw, 14px);
-    padding: 6px;
-    min-height: 38px;
-  }
   .workshopArt {
     width: 112%;
     margin-left: -6%;
@@ -222,9 +83,5 @@
 @media (max-height: 500px) and (min-width: 681px) {
   .workshop {
     width: min(100%, 130vh);
-  }
-  .storyRail button {
-    padding-inline: 7px;
-    font-size: 12px;
   }
 }

@@ -6,6 +6,7 @@ import './project-map.css';
 
 const kinds = { call: 'Вызов', import: 'Импорт', reexport: 'Реэкспорт' };
 const limits = {
+  github_tree: 'GitHub вернул только часть дерева репозитория',
   excluded_files: 'часть файлов исключена',
   file_limit: 'достигнут лимит файлов или объёма',
   graph_limit: 'достигнут лимит анализа',
@@ -263,6 +264,34 @@ function Inventory({ files, query, go, focus }) {
   );
 }
 
+function SnapshotOrigin({ folder }) {
+  if (!folder.github) return folder.project + ' · Снимок папки до перезагрузки';
+  const { project, branch, commit } = folder;
+  const repo = project.split('/').map(encodeURIComponent).join('/');
+  return (
+    <>
+      {project}
+      {branch && (
+        <>
+          {' '}
+          · <bdi>{branch}</bdi>
+        </>
+      )}{' '}
+      ·{' '}
+      <a
+        href={`https://github.com/${repo}/commit/${commit}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ color: 'inherit' }}
+        title="Открыть коммит на GitHub"
+      >
+        {commit.slice(0, 7)} ↗
+      </a>
+      {' · До перезагрузки'}
+    </>
+  );
+}
+
 export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
   const graph = live?.rawGraph ?? fallback;
   const index = projectIndex(graph);
@@ -302,13 +331,15 @@ export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
   const link = active?.edge;
   const entry =
     take && link?.to && link.from !== link.to && focusPlan(live.plan.source, file, symbol, links, link);
-  const origin = live?.folder
-    ? live.folder.project + ' · Снимок папки до перезагрузки'
-    : local
-      ? 'Снимок проекта'
-      : graph.sample || graph.files
-        ? 'Учебный пример'
-        : 'Текущая схема';
+  const origin = live?.folder ? (
+    <SnapshotOrigin folder={live.folder} />
+  ) : local ? (
+    'Снимок проекта'
+  ) : graph.sample || graph.files ? (
+    'Учебный пример'
+  ) : (
+    'Текущая схема'
+  );
   return (
     <div className="projectMap" ref={top}>
       <div className="pmBody">
