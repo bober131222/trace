@@ -73,7 +73,7 @@ test('Локальное окно восстанавливается после 
     await page.route(workspace, (r) => r.fulfill({ status: 503, body: 'Unavailable' }));
     await page.goto(origin + '/index.html');
     await expect(page.getByRole('alert')).toContainText('Локальный TRACE не отвечает');
-    await expect(page.getByRole('link', { name: /репозиторий с GitHub/ })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Посмотреть карту GitHub без установки', exact: true })).toHaveAttribute(
       'href',
       web + '?view=studio&github=1',
     );
