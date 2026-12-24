@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -10,7 +10,8 @@ let temp: string;
 let root: string;
 const testFile = 'тесты/мой тест.test.ts';
 const snapshot = () => snapshotProject(root, testFile);
-const git = async (...args: string[]) => (await promisify(execFile)('git', args, { cwd: root })).stdout.trim();
+const git = async (...args: string[]) =>
+  (await promisify(execFile)('git', args, { cwd: root })).stdout.trim();
 
 async function put(path: string, value: string | Buffer = 'export {}') {
   const full = join(root, path);
@@ -43,7 +44,9 @@ test('accepts only a Git root with installed local TypeScript and Vitest 4', asy
   const alias = join(temp, 'alias');
   await symlink(root, alias, 'dir');
   expect(await inspectProject(alias)).toEqual({
-    root, name: 'Проект с пробелами; $HOME', vitest: join(root, 'node_modules/vitest/vitest.mjs'),
+    root,
+    name: 'Проект с пробелами; $HOME',
+    vitest: join(root, 'node_modules/vitest/vitest.mjs'),
   });
 });
 
@@ -51,8 +54,17 @@ test('captures working tree content including staged, modified, deleted and new 
   await put('src/оплата.ts', 'original');
   await put('old.ts');
   await git('add', '.');
-  await git('-c', 'user.name=TRACE', '-c', 'user.email=test@example.org', '-c', 'commit.gpgSign=false',
-    'commit', '-qm', 'initial');
+  await git(
+    '-c',
+    'user.name=TRACE',
+    '-c',
+    'user.email=test@example.org',
+    '-c',
+    'commit.gpgSign=false',
+    'commit',
+    '-qm',
+    'initial',
+  );
   const head = await git('rev-parse', 'HEAD');
   await put('src/оплата.ts', 'staged');
   await git('add', 'src');
@@ -64,7 +76,10 @@ test('captures working tree content including staged, modified, deleted and new 
   const first = await snapshot();
   expect(first.head).toBe(head);
   expect(first.files).toEqual({
-    'src/оплата.ts': 'новая сумма', [testFile]: 'export {}', 'adapter.mts': 'adapter', 'tsconfig.json': '{}',
+    'src/оплата.ts': 'новая сумма',
+    [testFile]: 'export {}',
+    'adapter.mts': 'adapter',
+    'tsconfig.json': '{}',
   });
   expect(await snapshot()).toEqual(first);
   expect(await readFile(join(root, '.git/index'))).toEqual(index);
@@ -85,15 +100,30 @@ test('works before first commit and excludes private, ignored and linked files',
   await put('replaced/file.ts');
   await git('add', '.');
   await put('.gitignore', 'tracked.ts\nignored/\n');
-  for (const name of ['ignored/source.ts', '.trace/draft.json', 'node_modules/pkg/index.ts',
-    '.env.js', 'credentials.json', 'secrets/token.ts', 'photo.png']) await put(name, 'private');
+  for (const name of [
+    'ignored/source.ts',
+    '.trace/draft.json',
+    'node_modules/pkg/index.ts',
+    '.env.js',
+    'credentials.json',
+    'secrets/token.ts',
+    'photo.png',
+  ])
+    await put(name, 'private');
+  const hidden = await snapshot();
+  expect(hidden.files).toEqual({ [testFile]: 'export {}', 'replaced/file.ts': 'export {}' });
+  expect(hidden.paths).toContain('ignored/source.ts');
+  expect(hidden.paths).toContain('tracked.ts');
+  expect(JSON.stringify(hidden)).not.toContain('private');
+  await expect(snapshotProject(root, 'ignored/source.ts')).rejects.toThrow(/testFile/);
   await put('../outside/file.ts', 'private');
   await rm(join(root, 'replaced'), { recursive: true });
   await symlink(join(temp, 'outside'), join(root, 'replaced'), 'dir');
   await symlink(join(temp, 'outside/file.ts'), join(root, 'linked.ts'));
-  expect(await snapshot()).toEqual(first);
-  await expect(snapshotProject(root, 'linked.ts')).rejects.toThrow(/testFile/);
-  await expect(snapshotProject(root, 'ignored/source.ts')).rejects.toThrow(/testFile/);
+  await expect(snapshot()).rejects.toThrow(/ссылку/);
+  await expect(snapshotProject(root, 'linked.ts')).rejects.toThrow(/ссылку/);
+  await rm(join(root, 'linked.ts'));
+  await expect(snapshot()).rejects.toThrow(/ссылку/);
 });
 
 test('fails closed on binary or oversized source files instead of silently missing a change', async () => {
@@ -101,4 +131,35 @@ test('fails closed on binary or oversized source files instead of silently missi
   await expect(snapshot()).rejects.toThrow(/Binary/);
   await put('src/bad.ts', Buffer.alloc(2 * 1024 * 1024 + 1));
   await expect(snapshot()).rejects.toThrow(/size limit/);
+});
+
+test('private modules change the freshness key on creation, rename, edit and deletion', async () => {
+  const initial = await snapshot();
+  await put('tokens.ts', 'hidden');
+  const created = await snapshot();
+  await rename(join(root, 'tokens.ts'), join(root, 'credentials.ts'));
+  const renamed = await snapshot();
+  await put('credentials.ts', 'updated');
+  const edited = await snapshot();
+  await rm(join(root, 'credentials.ts'));
+  expect(await snapshot()).toEqual(initial);
+  const snapshots = [initial, created, renamed, edited];
+  expect(new Set(snapshots.map((s) => s.fingerprint)).size).toBe(4);
+  for (const s of snapshots) expect(s.files).toEqual(initial.files);
+});
+
+test('includes modules inside TRACE directories but excludes exchange data', async () => {
+  await put('.trace/report.json', '{}');
+  await put('src/.trace/rules.ts', 'original');
+  await put('.trace/rules.ts', 'original');
+  const first = await snapshot();
+  await put('.trace/report.json', 'changed');
+  expect((await snapshot()).fingerprint).toBe(first.fingerprint);
+  for (const file of ['src/.trace/rules.ts', '.trace/rules.ts']) {
+    await put(file, 'changed');
+    const changed = await snapshot();
+    expect(changed.fingerprint).not.toBe(first.fingerprint);
+    expect(changed.files).toEqual(first.files);
+    await put(file, 'original');
+  }
 });
