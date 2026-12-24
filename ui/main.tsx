@@ -194,6 +194,7 @@ function App() {
               </select>
             </label>
           )}
+          <a className="rv-switch" href="?view=studio">Studio</a>
           {online && <a className="rv-switch" href="./">Карта изменений</a>}
           {!online && <a className="rv-switch" href="?view=map">Карта изменений</a>}
           {online ? (

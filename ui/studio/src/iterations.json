@@ -1,0 +1,205 @@
+[
+  {
+    "nodes": [
+      {
+        "id": "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164",
+        "file": "queue/jobs.ts",
+        "name": "enqueue",
+        "line": 2,
+        "kind": "function",
+        "x": 600,
+        "y": 40
+      },
+      {
+        "id": "201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726",
+        "file": "services/mail.ts",
+        "name": "sendEmail",
+        "line": 1,
+        "kind": "function",
+        "x": 880,
+        "y": 200
+      },
+      {
+        "id": "7014a2f39c9d6c80cba9f196ea64e99b92a79c6fc76f7c31f8d516c3ba9aa466",
+        "file": "routes/auth.ts",
+        "name": "register",
+        "line": 2,
+        "kind": "function",
+        "x": 40,
+        "y": 200
+      },
+      {
+        "id": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "file": "services/signup.ts",
+        "name": "signup",
+        "line": 6,
+        "kind": "function",
+        "x": 320,
+        "y": 200
+      },
+      {
+        "id": "99ed43b9f29c659a1a2146393a041d5a915b64437996d1e69826e6d5293cc273",
+        "file": "db/users.ts",
+        "name": "saveUser",
+        "line": 1,
+        "kind": "function",
+        "x": 600,
+        "y": 200
+      },
+      {
+        "id": "8bd9f1923d535b1a88055a20841634a3e6bd6f57e49dc725175bcf0777f8f040",
+        "file": "auth/session.ts",
+        "name": "createSession",
+        "line": 1,
+        "kind": "function",
+        "x": 600,
+        "y": 360
+      }
+    ],
+    "edges": [
+      {
+        "from": "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164",
+        "to": "201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726"
+      },
+      {
+        "from": "7014a2f39c9d6c80cba9f196ea64e99b92a79c6fc76f7c31f8d516c3ba9aa466",
+        "to": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "99ed43b9f29c659a1a2146393a041d5a915b64437996d1e69826e6d5293cc273"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "8bd9f1923d535b1a88055a20841634a3e6bd6f57e49dc725175bcf0777f8f040"
+      }
+    ],
+    "partial": false,
+    "files": {
+      "routes/auth.ts": "import {signup} from '../services/signup'\nexport const register = (email: string) => signup(email)",
+      "services/signup.ts": "import {saveUser} from '../db/users'\nimport {createSession} from '../auth/session'\nimport {enqueue} from '../queue/jobs'\nimport {sendEmail} from './mail'\n\nexport function signup(email: string) {\n  const user = saveUser(email)\n  enqueue(user.email)\n  sendEmail(user.email)\n  return createSession(user.id)\n}",
+      "queue/jobs.ts": "import {sendEmail} from '../services/mail'\nexport function enqueue(email: string) {\n  const jobs = [email]\n  for (const to of jobs) sendEmail(to)\n}",
+      "db/users.ts": "export function saveUser(email: string) { return {id: 42, email} }",
+      "auth/session.ts": "export function createSession(id: number) { return {id} }",
+      "services/mail.ts": "export function sendEmail(email: string) { return {email} }"
+    },
+    "callSites": {
+      "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164>201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726": 4,
+      "7014a2f39c9d6c80cba9f196ea64e99b92a79c6fc76f7c31f8d516c3ba9aa466>f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b": 2,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>99ed43b9f29c659a1a2146393a041d5a915b64437996d1e69826e6d5293cc273": 7,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164": 8,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726": 9,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>8bd9f1923d535b1a88055a20841634a3e6bd6f57e49dc725175bcf0777f8f040": 10
+    },
+    "exampleIndex": 0,
+    "source": "accounts-api",
+    "title": "Регистрация"
+  },
+  {
+    "nodes": [
+      {
+        "id": "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164",
+        "file": "queue/jobs.ts",
+        "name": "enqueue",
+        "line": 2,
+        "kind": "function",
+        "x": 600,
+        "y": 40
+      },
+      {
+        "id": "201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726",
+        "file": "services/mail.ts",
+        "name": "sendEmail",
+        "line": 1,
+        "kind": "function",
+        "x": 880,
+        "y": 200
+      },
+      {
+        "id": "7014a2f39c9d6c80cba9f196ea64e99b92a79c6fc76f7c31f8d516c3ba9aa466",
+        "file": "routes/auth.ts",
+        "name": "register",
+        "line": 2,
+        "kind": "function",
+        "x": 40,
+        "y": 200
+      },
+      {
+        "id": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "file": "services/signup.ts",
+        "name": "signup",
+        "line": 5,
+        "kind": "function",
+        "x": 320,
+        "y": 200
+      },
+      {
+        "id": "99ed43b9f29c659a1a2146393a041d5a915b64437996d1e69826e6d5293cc273",
+        "file": "db/users.ts",
+        "name": "saveUser",
+        "line": 1,
+        "kind": "function",
+        "x": 600,
+        "y": 200
+      },
+      {
+        "id": "8bd9f1923d535b1a88055a20841634a3e6bd6f57e49dc725175bcf0777f8f040",
+        "file": "auth/session.ts",
+        "name": "createSession",
+        "line": 1,
+        "kind": "function",
+        "x": 600,
+        "y": 360
+      }
+    ],
+    "edges": [
+      {
+        "from": "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164",
+        "to": "201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726"
+      },
+      {
+        "from": "7014a2f39c9d6c80cba9f196ea64e99b92a79c6fc76f7c31f8d516c3ba9aa466",
+        "to": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "99ed43b9f29c659a1a2146393a041d5a915b64437996d1e69826e6d5293cc273"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164"
+      },
+      {
+        "from": "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b",
+        "to": "8bd9f1923d535b1a88055a20841634a3e6bd6f57e49dc725175bcf0777f8f040"
+      }
+    ],
+    "partial": false,
+    "files": {
+      "routes/auth.ts": "import {signup} from '../services/signup'\nexport const register = (email: string) => signup(email)",
+      "services/signup.ts": "import {saveUser} from '../db/users'\nimport {createSession} from '../auth/session'\nimport {enqueue} from '../queue/jobs'\n\nexport function signup(email: string) {\n  const user = saveUser(email)\n  enqueue(user.email)\n  return createSession(user.id)\n}",
+      "queue/jobs.ts": "import {sendEmail} from '../services/mail'\nexport function enqueue(email: string) {\n  const jobs = [email]\n  for (const to of jobs) sendEmail(to)\n}",
+      "db/users.ts": "export function saveUser(email: string) { return {id: 42, email} }",
+      "auth/session.ts": "export function createSession(id: number) { return {id} }",
+      "services/mail.ts": "export function sendEmail(email: string) { return {email} }"
+    },
+    "callSites": {
+      "cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164>201ba37c5bf202f820aa7b7b74df6242f11a2a5bd6adc7f4938fd05f7e2c0726": 4,
+      "7014a2f39c9d6c80cba9f196ea64e99b92a79c6fc76f7c31f8d516c3ba9aa466>f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b": 2,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>99ed43b9f29c659a1a2146393a041d5a915b64437996d1e69826e6d5293cc273": 6,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>cd4f487f741bdd6b15a2f5e1ab03eeb7e50d79eb534d70d81cb9244bec0d9164": 7,
+      "f313e7c8000d56ea4685e2688fd0a0a342e8403abbc1db67449592efe66b447b>8bd9f1923d535b1a88055a20841634a3e6bd6f57e49dc725175bcf0777f8f040": 8
+    },
+    "exampleIndex": 1,
+    "source": "accounts-api",
+    "title": "Регистрация"
+  }
+]

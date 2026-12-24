@@ -1,0 +1,627 @@
+{
+  "run": {
+    "id": "e5e19674-6f88-455d-a4e6-71e9e9658528",
+    "revision": 3,
+    "created": 1798122822830,
+    "duration": 4205,
+    "fingerprint": "9b8e93dded538e811a3bb495ae20defd87576abfdb3880a345a6851dc5664d23",
+    "scope": null,
+    "stale": false,
+    "previousId": "3a75da32-39f2-4c96-a645-921e29891116",
+    "acceptedId": "8517bcb8-f76d-4a49-b496-1ebcc05378ac"
+  },
+  "version": 1,
+  "projectId": "ae0ba6f8f0f5f9e29c51d21a1b6058f2",
+  "taskId": "payment",
+  "mode": "native",
+  "title": "payment",
+  "baseline": {
+    "kind": "accepted",
+    "runId": "8517bcb8-f76d-4a49-b496-1ebcc05378ac",
+    "fingerprint": "9435a22220c70a950fe0a22fe1808f46f292ad0b7ccaf6f8e6cf0148673f013a",
+    "accepted": 1798122811978
+  },
+  "changedFiles": [
+    {
+      "file": "entry.test.ts",
+      "kind": "test",
+      "state": "changed"
+    },
+    {
+      "file": "entry.ts",
+      "kind": "implementation",
+      "state": "changed"
+    }
+  ],
+  "requirement": null,
+  "graph": {
+    "version": 1,
+    "source": "static",
+    "context": "potential",
+    "execution": "unknown",
+    "focus": null,
+    "depth": 1,
+    "limit": 80,
+    "edgeLimit": 320,
+    "nodes": [
+      {
+        "id": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+        "kind": "function",
+        "file": "entry.test.ts",
+        "name": "<anonymous>",
+        "start": 3,
+        "end": 3,
+        "digest": "558771d392667c0c53f9385f4cb7b409bd336290d36c1a1fed3446790040c9f9",
+        "before": {
+          "id": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "kind": "function",
+          "file": "entry.test.ts",
+          "name": "<anonymous>",
+          "start": 3,
+          "end": 3,
+          "digest": "9083d7a83b9e12005e4f95a3ee2f44e17225a52481895a1b4a9b2b94830f50d1"
+        },
+        "after": {
+          "id": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "kind": "function",
+          "file": "entry.test.ts",
+          "name": "<anonymous>",
+          "start": 3,
+          "end": 3,
+          "digest": "558771d392667c0c53f9385f4cb7b409bd336290d36c1a1fed3446790040c9f9"
+        },
+        "state": "changed",
+        "distance": 0,
+        "relations": [
+          "change",
+          "endpoint"
+        ],
+        "hasMore": false
+      },
+      {
+        "id": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+        "kind": "module",
+        "file": "entry.ts",
+        "name": "entry.ts",
+        "start": 1,
+        "end": 5,
+        "digest": "6d7e882b7fc9873e2546e519975e3f13c04307b3faf1a7821e405ee0991d33c0",
+        "before": {
+          "id": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+          "kind": "module",
+          "file": "entry.ts",
+          "name": "entry.ts",
+          "start": 1,
+          "end": 5,
+          "digest": "e8d9e889936995d3dd4c0d05a39e350fc9f68d5d447fb7ebcb16913bb7410582"
+        },
+        "after": {
+          "id": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+          "kind": "module",
+          "file": "entry.ts",
+          "name": "entry.ts",
+          "start": 1,
+          "end": 5,
+          "digest": "6d7e882b7fc9873e2546e519975e3f13c04307b3faf1a7821e405ee0991d33c0"
+        },
+        "state": "changed",
+        "distance": 0,
+        "relations": [
+          "change"
+        ],
+        "hasMore": false
+      },
+      {
+        "id": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+        "kind": "function",
+        "file": "entry.ts",
+        "name": "charge",
+        "start": 2,
+        "end": 5,
+        "digest": "67e273feded1b2111ea1f981a56fb5ebe8d0c347036fcd6aa6f837dd6e8b263a",
+        "before": {
+          "id": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "kind": "function",
+          "file": "entry.ts",
+          "name": "charge",
+          "start": 2,
+          "end": 5,
+          "digest": "9f1c2d8de9608a619f5bb6c392e56ac01d95662d8d96948e22ae280c4f0ae9f5"
+        },
+        "after": {
+          "id": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "kind": "function",
+          "file": "entry.ts",
+          "name": "charge",
+          "start": 2,
+          "end": 5,
+          "digest": "67e273feded1b2111ea1f981a56fb5ebe8d0c347036fcd6aa6f837dd6e8b263a"
+        },
+        "state": "changed",
+        "distance": 0,
+        "relations": [
+          "change",
+          "endpoint"
+        ],
+        "hasMore": false
+      },
+      {
+        "id": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+        "kind": "module",
+        "file": "entry.test.ts",
+        "name": "entry.test.ts",
+        "start": 1,
+        "end": 3,
+        "digest": "30e919f11e3e802e2ed3a23bac4a64a1dd89332f94f9fd7b903369dc80370ea4",
+        "before": {
+          "id": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "kind": "module",
+          "file": "entry.test.ts",
+          "name": "entry.test.ts",
+          "start": 1,
+          "end": 3,
+          "digest": "8dabe2fc65bcc29418f180e5500c516607eab0c1c519b65465d03b827a660f98"
+        },
+        "after": {
+          "id": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "kind": "module",
+          "file": "entry.test.ts",
+          "name": "entry.test.ts",
+          "start": 1,
+          "end": 3,
+          "digest": "30e919f11e3e802e2ed3a23bac4a64a1dd89332f94f9fd7b903369dc80370ea4"
+        },
+        "state": "changed",
+        "distance": 0,
+        "relations": [
+          "change",
+          "endpoint"
+        ],
+        "hasMore": false
+      },
+      {
+        "id": "ba2ccc4f79e21444ab1b1a0744ae05795828cffaddcd023b288034ce73da2a06",
+        "kind": "function",
+        "file": "rules.ts",
+        "name": "decline",
+        "start": 2,
+        "end": 2,
+        "digest": "f8e9b1ba65580862d11d3e329061427450559f59d74b839c75797e5ed6659aec",
+        "before": {
+          "id": "ba2ccc4f79e21444ab1b1a0744ae05795828cffaddcd023b288034ce73da2a06",
+          "kind": "function",
+          "file": "rules.ts",
+          "name": "decline",
+          "start": 2,
+          "end": 2,
+          "digest": "f8e9b1ba65580862d11d3e329061427450559f59d74b839c75797e5ed6659aec"
+        },
+        "after": {
+          "id": "ba2ccc4f79e21444ab1b1a0744ae05795828cffaddcd023b288034ce73da2a06",
+          "kind": "function",
+          "file": "rules.ts",
+          "name": "decline",
+          "start": 2,
+          "end": 2,
+          "digest": "f8e9b1ba65580862d11d3e329061427450559f59d74b839c75797e5ed6659aec"
+        },
+        "state": "context",
+        "distance": 0,
+        "relations": [
+          "endpoint"
+        ],
+        "hasMore": false
+      },
+      {
+        "id": "3522f52b6701ca28b7675746612c50122d8c09b5b8fb3a3e0e7623ab37e100cc",
+        "kind": "module",
+        "file": "rules.ts",
+        "name": "rules.ts",
+        "start": 1,
+        "end": 2,
+        "digest": "9c757ed1fdac3a0f0e4e1771c8ac72462db38726558a477ca9dc305de96492d4",
+        "before": {
+          "id": "3522f52b6701ca28b7675746612c50122d8c09b5b8fb3a3e0e7623ab37e100cc",
+          "kind": "module",
+          "file": "rules.ts",
+          "name": "rules.ts",
+          "start": 1,
+          "end": 2,
+          "digest": "9c757ed1fdac3a0f0e4e1771c8ac72462db38726558a477ca9dc305de96492d4"
+        },
+        "after": {
+          "id": "3522f52b6701ca28b7675746612c50122d8c09b5b8fb3a3e0e7623ab37e100cc",
+          "kind": "module",
+          "file": "rules.ts",
+          "name": "rules.ts",
+          "start": 1,
+          "end": 2,
+          "digest": "9c757ed1fdac3a0f0e4e1771c8ac72462db38726558a477ca9dc305de96492d4"
+        },
+        "state": "context",
+        "distance": 1,
+        "relations": [
+          "dependency"
+        ],
+        "hasMore": false
+      },
+      {
+        "id": "6f81d84516a7fb90703e970eca999757cfe6d80020d755ea75b517716e747fd1",
+        "kind": "function",
+        "file": "rules.ts",
+        "name": "cashback",
+        "start": 1,
+        "end": 1,
+        "digest": "27728824e2d31f137005abc007c339010ce9d1a319d81491f433d941954d6919",
+        "before": {
+          "id": "6f81d84516a7fb90703e970eca999757cfe6d80020d755ea75b517716e747fd1",
+          "kind": "function",
+          "file": "rules.ts",
+          "name": "cashback",
+          "start": 1,
+          "end": 1,
+          "digest": "27728824e2d31f137005abc007c339010ce9d1a319d81491f433d941954d6919"
+        },
+        "after": {
+          "id": "6f81d84516a7fb90703e970eca999757cfe6d80020d755ea75b517716e747fd1",
+          "kind": "function",
+          "file": "rules.ts",
+          "name": "cashback",
+          "start": 1,
+          "end": 1,
+          "digest": "27728824e2d31f137005abc007c339010ce9d1a319d81491f433d941954d6919"
+        },
+        "state": "context",
+        "distance": 1,
+        "relations": [
+          "dependency"
+        ],
+        "hasMore": false
+      }
+    ],
+    "edges": [
+      {
+        "id": "4113ea5f3b43b7c518835c49c448617a2709c76eff1444be051718c25c35aa36",
+        "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+        "to": null,
+        "kind": "call",
+        "file": "entry.test.ts",
+        "line": 3,
+        "digest": "995c088108d3ca06af581ecaaad6f93572c0f24ec38852a8b799c4ad5ea7a0dd",
+        "resolution": "unknown",
+        "before": {
+          "id": "4113ea5f3b43b7c518835c49c448617a2709c76eff1444be051718c25c35aa36",
+          "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "to": null,
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "2e016623ef5a3d3ac33158e42b67bdb9720ffc0bb51438c158648f4cfa3dd074",
+          "resolution": "unknown"
+        },
+        "after": {
+          "id": "4113ea5f3b43b7c518835c49c448617a2709c76eff1444be051718c25c35aa36",
+          "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "to": null,
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "995c088108d3ca06af581ecaaad6f93572c0f24ec38852a8b799c4ad5ea7a0dd",
+          "resolution": "unknown"
+        },
+        "state": "changed"
+      },
+      {
+        "id": "80b051da8002d650ca8402f82c073ce8d40d373bc1709d38cc6cadf77c41e48c",
+        "from": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+        "to": "ba2ccc4f79e21444ab1b1a0744ae05795828cffaddcd023b288034ce73da2a06",
+        "kind": "call",
+        "file": "entry.ts",
+        "line": 3,
+        "digest": "436617fbda3af40310423847eea3611caae32b0adbc259350e3013455764b534",
+        "resolution": "resolved",
+        "before": null,
+        "after": {
+          "id": "80b051da8002d650ca8402f82c073ce8d40d373bc1709d38cc6cadf77c41e48c",
+          "from": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "to": "ba2ccc4f79e21444ab1b1a0744ae05795828cffaddcd023b288034ce73da2a06",
+          "kind": "call",
+          "file": "entry.ts",
+          "line": 3,
+          "digest": "436617fbda3af40310423847eea3611caae32b0adbc259350e3013455764b534",
+          "resolution": "resolved"
+        },
+        "state": "added"
+      },
+      {
+        "id": "ff1c7b950ba7f18c6f513f89f6ff66e3f696ba0ca8e8af292b75bfba84a454d3",
+        "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+        "to": null,
+        "kind": "call",
+        "file": "entry.test.ts",
+        "line": 3,
+        "digest": "6b3051071547e6524e85d56dfb3a5651e10c747e445488c3ba7feaaecea81bb0",
+        "resolution": "external",
+        "dependency": "vitest",
+        "before": {
+          "id": "ff1c7b950ba7f18c6f513f89f6ff66e3f696ba0ca8e8af292b75bfba84a454d3",
+          "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "to": null,
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "e63e1b1777da266941617086d63de5307a3780f41dd2ffec3e5bd27647fa5ed0",
+          "resolution": "external",
+          "dependency": "vitest"
+        },
+        "after": {
+          "id": "ff1c7b950ba7f18c6f513f89f6ff66e3f696ba0ca8e8af292b75bfba84a454d3",
+          "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "to": null,
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "6b3051071547e6524e85d56dfb3a5651e10c747e445488c3ba7feaaecea81bb0",
+          "resolution": "external",
+          "dependency": "vitest"
+        },
+        "state": "changed"
+      },
+      {
+        "id": "2843c03299740fd686b9a1b1a485dad9cc70b99409d4764400e823ea976f38c0",
+        "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+        "to": null,
+        "kind": "import",
+        "file": "entry.test.ts",
+        "line": 1,
+        "digest": "f56db950b0112d8550649abc8b74d1e6ba51263295a7226e6f919aeb299eacec",
+        "resolution": "external",
+        "dependency": "vitest",
+        "before": {
+          "id": "2843c03299740fd686b9a1b1a485dad9cc70b99409d4764400e823ea976f38c0",
+          "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "to": null,
+          "kind": "import",
+          "file": "entry.test.ts",
+          "line": 1,
+          "digest": "f56db950b0112d8550649abc8b74d1e6ba51263295a7226e6f919aeb299eacec",
+          "resolution": "external",
+          "dependency": "vitest"
+        },
+        "after": {
+          "id": "2843c03299740fd686b9a1b1a485dad9cc70b99409d4764400e823ea976f38c0",
+          "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "to": null,
+          "kind": "import",
+          "file": "entry.test.ts",
+          "line": 1,
+          "digest": "f56db950b0112d8550649abc8b74d1e6ba51263295a7226e6f919aeb299eacec",
+          "resolution": "external",
+          "dependency": "vitest"
+        },
+        "state": "context"
+      },
+      {
+        "id": "3292d8fd850d37951d05d30ad1f41ffe5edc8e82db01447e44df9e7257d4e29e",
+        "from": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+        "to": "3522f52b6701ca28b7675746612c50122d8c09b5b8fb3a3e0e7623ab37e100cc",
+        "kind": "import",
+        "file": "entry.ts",
+        "line": 1,
+        "digest": "b2b24865463d767a0101b4dd9cf6ab1bc8024d27c3f211c826e7aa63ab1ca597",
+        "resolution": "resolved",
+        "before": {
+          "id": "3292d8fd850d37951d05d30ad1f41ffe5edc8e82db01447e44df9e7257d4e29e",
+          "from": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+          "to": "3522f52b6701ca28b7675746612c50122d8c09b5b8fb3a3e0e7623ab37e100cc",
+          "kind": "import",
+          "file": "entry.ts",
+          "line": 1,
+          "digest": "b2b24865463d767a0101b4dd9cf6ab1bc8024d27c3f211c826e7aa63ab1ca597",
+          "resolution": "resolved"
+        },
+        "after": {
+          "id": "3292d8fd850d37951d05d30ad1f41ffe5edc8e82db01447e44df9e7257d4e29e",
+          "from": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+          "to": "3522f52b6701ca28b7675746612c50122d8c09b5b8fb3a3e0e7623ab37e100cc",
+          "kind": "import",
+          "file": "entry.ts",
+          "line": 1,
+          "digest": "b2b24865463d767a0101b4dd9cf6ab1bc8024d27c3f211c826e7aa63ab1ca597",
+          "resolution": "resolved"
+        },
+        "state": "context"
+      },
+      {
+        "id": "34388b02ae25fdaa3a45066b35b69c9d566b8e93aa1acb4bd0bebcf4ac5a1b7f",
+        "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+        "to": null,
+        "kind": "call",
+        "file": "entry.test.ts",
+        "line": 3,
+        "digest": "047d022db02c8d5296b4c24728147c95f23dae6edda726f92cf1c968d7b9abed",
+        "resolution": "external",
+        "dependency": "vitest",
+        "before": {
+          "id": "34388b02ae25fdaa3a45066b35b69c9d566b8e93aa1acb4bd0bebcf4ac5a1b7f",
+          "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "to": null,
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "047d022db02c8d5296b4c24728147c95f23dae6edda726f92cf1c968d7b9abed",
+          "resolution": "external",
+          "dependency": "vitest"
+        },
+        "after": {
+          "id": "34388b02ae25fdaa3a45066b35b69c9d566b8e93aa1acb4bd0bebcf4ac5a1b7f",
+          "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "to": null,
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "047d022db02c8d5296b4c24728147c95f23dae6edda726f92cf1c968d7b9abed",
+          "resolution": "external",
+          "dependency": "vitest"
+        },
+        "state": "context"
+      },
+      {
+        "id": "5c569a5d896ca608601bb3591bd4bd7ffc95b45335ed1dd84c935d724f9762a4",
+        "from": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+        "to": "6f81d84516a7fb90703e970eca999757cfe6d80020d755ea75b517716e747fd1",
+        "kind": "call",
+        "file": "entry.ts",
+        "line": 4,
+        "digest": "1801a9c8645084a3e127fd863b5f771e82cbdca846035bdaae6106b30e97cf2a",
+        "resolution": "resolved",
+        "before": {
+          "id": "5c569a5d896ca608601bb3591bd4bd7ffc95b45335ed1dd84c935d724f9762a4",
+          "from": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "to": "6f81d84516a7fb90703e970eca999757cfe6d80020d755ea75b517716e747fd1",
+          "kind": "call",
+          "file": "entry.ts",
+          "line": 4,
+          "digest": "1801a9c8645084a3e127fd863b5f771e82cbdca846035bdaae6106b30e97cf2a",
+          "resolution": "resolved"
+        },
+        "after": {
+          "id": "5c569a5d896ca608601bb3591bd4bd7ffc95b45335ed1dd84c935d724f9762a4",
+          "from": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "to": "6f81d84516a7fb90703e970eca999757cfe6d80020d755ea75b517716e747fd1",
+          "kind": "call",
+          "file": "entry.ts",
+          "line": 4,
+          "digest": "1801a9c8645084a3e127fd863b5f771e82cbdca846035bdaae6106b30e97cf2a",
+          "resolution": "resolved"
+        },
+        "state": "context"
+      },
+      {
+        "id": "777d756100b745b75d33ec340865000da8ee6b483a6876d9c7cf2a0dcdb54db0",
+        "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+        "to": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+        "kind": "import",
+        "file": "entry.test.ts",
+        "line": 2,
+        "digest": "90211ff2947e26bae84d798e1ea8b201d8d778dfff262a5056df48a895f1845d",
+        "resolution": "resolved",
+        "before": {
+          "id": "777d756100b745b75d33ec340865000da8ee6b483a6876d9c7cf2a0dcdb54db0",
+          "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "to": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+          "kind": "import",
+          "file": "entry.test.ts",
+          "line": 2,
+          "digest": "90211ff2947e26bae84d798e1ea8b201d8d778dfff262a5056df48a895f1845d",
+          "resolution": "resolved"
+        },
+        "after": {
+          "id": "777d756100b745b75d33ec340865000da8ee6b483a6876d9c7cf2a0dcdb54db0",
+          "from": "839f7729ebbef1a40aab96770f6f461f6e32a4f383e74f46de174132a0b2ed4a",
+          "to": "4d27ee676a12de65923337ff9541e8a831b3b1d495dae4882223e23ddd9d56ab",
+          "kind": "import",
+          "file": "entry.test.ts",
+          "line": 2,
+          "digest": "90211ff2947e26bae84d798e1ea8b201d8d778dfff262a5056df48a895f1845d",
+          "resolution": "resolved"
+        },
+        "state": "context"
+      },
+      {
+        "id": "b65778710f2595ee859f7f2c70cd3718b968a0433a868726ae9a5e993d9b1212",
+        "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+        "to": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+        "kind": "call",
+        "file": "entry.test.ts",
+        "line": 3,
+        "digest": "9de11f38ffb764239e2bbed81f940344ef527dba41f48c0294ac8422e827301c",
+        "resolution": "resolved",
+        "before": {
+          "id": "b65778710f2595ee859f7f2c70cd3718b968a0433a868726ae9a5e993d9b1212",
+          "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "to": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "9de11f38ffb764239e2bbed81f940344ef527dba41f48c0294ac8422e827301c",
+          "resolution": "resolved"
+        },
+        "after": {
+          "id": "b65778710f2595ee859f7f2c70cd3718b968a0433a868726ae9a5e993d9b1212",
+          "from": "3590ff57d8863998dbfeedc0da76de38f40ad559b694e89715c18cd1a08f0164",
+          "to": "73e3ce1584c972cd8730c29fcb3f31f9913e09bf563f3fd453a5e0a856e7faf2",
+          "kind": "call",
+          "file": "entry.test.ts",
+          "line": 3,
+          "digest": "9de11f38ffb764239e2bbed81f940344ef527dba41f48c0294ac8422e827301c",
+          "resolution": "resolved"
+        },
+        "state": "context"
+      }
+    ],
+    "truncated": false,
+    "incomplete": true,
+    "limitations": [
+      "unresolved_call"
+    ]
+  },
+  "criteria": {
+    "changed": true,
+    "changes": [
+      {
+        "kind": "test",
+        "file": "entry.test.ts",
+        "before": "expect(charge(1000)).toBe(50)",
+        "after": "expect(charge(1000)).toBe(0)",
+        "beforeLine": 3,
+        "afterLine": 3,
+        "reason": "Изменилось проверяемое условие",
+        "possibleWeakening": true
+      }
+    ],
+    "beforeId": "7288ecf23defd87e7a204a5f05241745fcde5ae156104abd55d135ca69853d99",
+    "afterId": "2135d62fb9301b4960d785b1aaca8aa29f6bc857c1995b62566b73da16babb2a",
+    "incomplete": false
+  },
+  "replay": {
+    "setup": [],
+    "tests": [
+      {
+        "file": "entry.test.ts",
+        "name": "inclusive boundary",
+        "status": "failed",
+        "duration": 57.818145999999956
+      }
+    ],
+    "issues": [],
+    "status": "failed",
+    "baseId": "8517bcb8-f76d-4a49-b496-1ebcc05378ac",
+    "implementation": "9b8e93dded538e811a3bb495ae20defd87576abfdb3880a345a6851dc5664d23",
+    "beforeId": "7288ecf23defd87e7a204a5f05241745fcde5ae156104abd55d135ca69853d99",
+    "afterId": "2135d62fb9301b4960d785b1aaca8aa29f6bc857c1995b62566b73da16babb2a"
+  },
+  "testRun": {
+    "source": "vitest",
+    "status": "passed",
+    "tests": [
+      {
+        "file": "entry.test.ts",
+        "name": "inclusive boundary",
+        "status": "passed",
+        "duration": 7.7893269999999575
+      }
+    ],
+    "issues": []
+  },
+  "observations": [],
+  "explanation": {
+    "message": "Текущая проверка проходит. Прежняя проверка на этой реализации упала.",
+    "file": "entry.test.ts",
+    "line": 3
+  },
+  "limitations": [
+    "unresolved_call",
+    "no_observer"
+  ]
+}

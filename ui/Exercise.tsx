@@ -33,6 +33,7 @@ export function Exercise() {
             cashback-service
           </div>
           <div className="live">Учебный проект</div>
+          <a className="rv-switch" href="?view=studio">Studio</a>
           <a className="rv-switch" href="?view=plans">
             План и вызовы
           </a>
