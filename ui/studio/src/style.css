@@ -1084,8 +1084,7 @@ article .row {
 .node.fresh {
   border: 2px dashed #8ae2bd;
 }
-.node.fresh:before {
-  content: 'Новый узел';
+.node .freshLabel {
   position: absolute;
   bottom: calc(100% + 8px);
   color: #8ae2bd;

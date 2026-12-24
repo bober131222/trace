@@ -263,7 +263,7 @@ button.offerContext:hover {
 .compact-graph .node small {
   display: none;
 }
-.compact-graph .node.fresh::before {
+.compact-graph .node .freshLabel {
   font-size: 18px;
 }
 

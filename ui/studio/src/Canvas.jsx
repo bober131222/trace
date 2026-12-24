@@ -502,6 +502,7 @@ export function Canvas({
               onDoubleClick={() => !locked && tool === 'select' && modal({ type: 'edit', n })}
               role="button"
               aria-description={[
+                ...(proposal?.fresh.includes(n.id) ? ['Новый узел'] : []),
                 (kinds[n.kind] ?? kinds.function)[0],
                 (n.file || 'Без файла') + (n.line ? ':' + n.line : ''),
               ].join(' · ')}
@@ -521,6 +522,11 @@ export function Canvas({
                 }
               }}
             >
+              {proposal?.fresh.includes(n.id) && (
+                <span className="freshLabel" aria-hidden="true">
+                  Новый узел
+                </span>
+              )}
               <i className="port leftport" />
               <i className="port rightport" />
               <div className="nodehead" aria-hidden="true">

@@ -309,6 +309,7 @@ test('Codex runs only on explicit dispatch with model, limits and selected sourc
   await capture(page, 'codex');
   await button(page, 'Отправить агенту').click();
   await expect(button(page, 'deliver')).toBeVisible();
+  await expect(button(page, 'deliver')).toHaveAccessibleDescription(/^Новый узел · .*deliver\.ts/);
   expect(sent).toEqual([
     expect.objectContaining({ model: 'example-model', requestLimit: 1, prompt: preview }),
   ]);
