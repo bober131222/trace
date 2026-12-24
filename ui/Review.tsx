@@ -21,7 +21,7 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
   const [offline, fail] = useState(false);
   const [pick, choose] = useState(params.get('task') || '');
   const [pinned, pin] = useState(adapter ? params.get('run') || '' : '');
-  const [base, compare] = useState('accepted');
+  const [base, compare] = useState(params.get('base') === 'previous' ? 'previous' : 'accepted');
   const [error, warn] = useState('');
   const [result, display] = useState<{ key: string; query: string; report: Report }>();
   const [busy, wait] = useState(false);

@@ -63,6 +63,30 @@ export function impactLayout(graph: Report['graph'], view: View, viewport: numbe
     }
   }
   const count = layers.length;
+  const points = new Map<string, Point>();
+  const branch = new Set(links.filter((edge) => edge.state === 'added').map((e) => e.to));
+  for (const layer of layers) {
+    layer.sort((a, b) => Number(branch.has(a.id)) - Number(branch.has(b.id)) || rank(a, b));
+  }
+  if (viewport < mobileWidth) {
+    // Flow down the screen. Reserve space for return edges and a system scrollbar.
+    const width = Math.max(0, viewport - 16);
+    const stride = cardHeight + 44;
+    const columns = width >= 328 && layers.some(layer => layer.length > 1) ? 2 : 1;
+    const cardWidth = Math.max(0, Math.min(230, Math.floor((width - 48 - (columns - 1) * 12) / columns)));
+    let row = 0;
+    for (const layer of layers) {
+      for (let i = 0; i < layer.length; i += columns) {
+        const batch = layer.slice(i, i + columns);
+        batch.forEach((node, j) => points.set(node.id, {
+          x: width / 2 + (j - (batch.length - 1) / 2) * (cardWidth + 12),
+          y: (row + 0.5) * stride,
+        }));
+        row++;
+      }
+    }
+    return { nodes: layers.flat(), edges, points, width, height: row * stride, stride, cardWidth };
+  }
   // Three columns fit a narrow review pane without shrinking the text.
   // Longer chains retain a readable card size and scroll horizontally.
   const columns = Math.max(1, count);
@@ -73,10 +97,7 @@ export function impactLayout(graph: Report['graph'], view: View, viewport: numbe
   const width = Math.max(viewport, columns * cardWidth + (columns - 1) * gap + 2 * pad);
   const height = Math.max(174, Math.max(0, ...layers.map((layer) => layer.length)) * 94 + 30);
   const stride = count > 1 ? (width - 2 * pad - cardWidth) / (count - 1) : 0;
-  const points = new Map<string, Point>();
-  const branch = new Set(links.filter((edge) => edge.state === 'added').map((e) => e.to));
   layers.forEach((layer, i) => {
-    layer.sort((a, b) => Number(branch.has(a.id)) - Number(branch.has(b.id)) || rank(a, b));
     layer.forEach((node, j) =>
       points.set(node.id, {
         x: count === 1 ? width / 2 : pad + cardWidth / 2 + stride * i,
@@ -109,6 +130,26 @@ function route(a: Point, b: Point, stride: number, cardWidth: number, offset: nu
     y: top,
     end: x2,
     at: y2,
+  };
+}
+
+function verticalRoute(a: Point, b: Point, stride: number, offset: number) {
+  const x1 = a.x + offset;
+  const x2 = b.x + offset;
+  const y1 = a.y + cardHeight / 2;
+  const y2 = b.y - cardHeight / 2 - 3;
+  const mid = (y1 + y2) / 2;
+  if (b.y - a.y === stride) {
+    return {
+      path: `M${x1} ${y1} C${x1} ${mid},${x2} ${mid},${x2} ${y2}`,
+      x: (x1 + x2) / 2, y: mid, end: x2, at: y2,
+    };
+  }
+  // Wrap skipped layers, cycles and self-loops through the side gutter.
+  const side = 12 + offset / 4;
+  return {
+    path: `M${x1} ${y1} v6 q0 10 -10 10 H${side + 8} q-8 0 -8 -8 V${y2 - 8} q0 -8 8 -8 H${x2 - 10} q10 0 10 10 v6`,
+    x: side, y: mid, end: x2, at: y2,
   };
 }
 
@@ -189,7 +230,8 @@ export function ImpactMap({ report, open, selected, line, before, name }: Props)
     setTime((current) => current === 'combined' || current === side ? current : 'combined');
   }, [selected, line, before, name, graph]);
   const layout = useMemo(() => impactLayout(graph, mode, width), [graph, mode, width]);
-  const asList = width < mobileWidth ? !mobileMap : list;
+  const vertical = width < mobileWidth;
+  const asList = vertical ? !mobileMap : list;
   const { cardWidth } = layout;
   const target = selectedNode(layout.nodes, selected, line, before, name);
   const side = before ? 'before' : 'after';
@@ -399,13 +441,11 @@ export function ImpactMap({ report, open, selected, line, before, name }: Props)
                 {[...groups.values()].flatMap((group) =>
                   group.map((e, i) => {
                     const shift = (i - (group.length - 1) / 2) * Math.min(22, 52 / group.length);
-                    const { path, x, y, end, at } = route(
-                      layout.points.get(e.from)!,
-                      layout.points.get(e.to!)!,
-                      layout.stride,
-                      layout.cardWidth,
-                      shift,
-                    );
+                    const from = layout.points.get(e.from)!;
+                    const to = layout.points.get(e.to!)!;
+                    const { path, x, y, end, at } = vertical
+                      ? verticalRoute(from, to, layout.stride, shift)
+                      : route(from, to, layout.stride, layout.cardWidth, shift);
                     const text = description(e).text;
                     return (
                       <g
@@ -429,6 +469,7 @@ export function ImpactMap({ report, open, selected, line, before, name }: Props)
                         <path className="im-hit" d={path} />
                         <path className="im-curve" d={path} />
                         <path
+                          transform={vertical ? `rotate(90 ${end} ${at})` : undefined}
                           d={`M${end - 8} ${at - 5} L${end + 1} ${at} L${end - 8} ${at + 5}Z`}
                           fill="currentColor"
                         />

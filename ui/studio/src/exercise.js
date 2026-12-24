@@ -2,11 +2,15 @@ import { fromReport } from './trace';
 
 const params = new URLSearchParams(location.search);
 const value = params.get('exercise');
-export const exercise = import.meta.env.MODE === 'showcase' && /^[0-7]$/.test(value) ? Number(value) : null;
-export const comparePrevious = (exercise === 2 || exercise === 3) && params.get('base') === 'previous';
+export const exercise = import.meta.env.MODE === 'showcase' && /^(?:[0-9]|1[01])$/.test(value) ? Number(value) : null;
+export const comparePrevious = (exercise === 2 || exercise === 3 || exercise === 10 || exercise === 11) && params.get('base') === 'previous';
+const local = new URLSearchParams({ view: 'map', task: params.get('task') || 'default' });
+if (params.get('base') === 'previous') local.set('base', 'previous');
+if (params.get('adapter')) local.set('adapter', params.get('adapter'));
+export const localReviewLink = '?' + local;
 export const reviewLink = import.meta.env.MODE === 'showcase'
   ? '?exercise=' + (exercise ?? 2) + (comparePrevious ? '&base=previous' : '')
-  : './';
+  : params.has('task') ? localReviewLink : './';
 export const stages = ['Исходный тест', 'Ошибка на границе', 'Тест изменён', 'Исправление'];
 
 export async function reviewSnapshot() {
@@ -26,6 +30,13 @@ export async function reviewMap() {
     Object.entries(files).filter(([, diff]) => diff.after != null).map(([name, diff]) => [name, diff.after]),
   );
   const graph = fromReport({ ...report, graph: architecture });
+  function testLabel(node) {
+    const tests = report.testRun.tests.filter(t => t.file === node.file);
+    if (tests.length === 1) return tests[0].name;
+    const line = sources[node.file].split('\n')[node.line - 1];
+    const label = /(?:test|it)\(\s*['"]([^'"]+)['"]/.exec(line)?.[1];
+    return tests.find(t => t.name === label)?.name ?? node.file + ' · ' + node.line;
+  }
   const plan = {
     ...graph,
     source: project,
@@ -34,7 +45,7 @@ export async function reviewMap() {
       ...n,
       ...(n.kind === 'test' &&
         n.name === '<anonymous>' && {
-          testLabel: report.testRun.tests.find((t) => t.file === n.file)?.name,
+          testLabel: testLabel(n),
         }),
       code: sources[n.file]
         .split('\n')
@@ -49,5 +60,6 @@ export async function reviewMap() {
   }
   // The original four boards predate project-specific versions. Keep their saved drafts.
   const projectId = project === 'cashback-service' ? 'payment-' + exercise : 'review-' + project + '-' + version;
-  return { projectId, plan, base: { ...plan, files: sources, callSites, exampleIndex: version - 1 } };
+  const snapshot = { projectId: report.projectId, fingerprint: report.run.fingerprint };
+  return { projectId, reviewSnapshot: snapshot, plan, base: { ...plan, files: sources, callSites, exampleIndex: version - 1 } };
 }

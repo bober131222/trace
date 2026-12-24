@@ -30,6 +30,19 @@ test.each([
     expect(pos(entry).x).toBeLessThan(pos(normal).x);
     expect(pos(normal).x).toBe(pos(extra).x);
     expect(pos(extra).y - pos(normal).y).toBeGreaterThan(86);
+    for (const width of [294, 364, 490]) {
+      const mobile = impactLayout(diff, 'calls', width);
+      const points = mobile.nodes.map(n => mobile.points.get(n.id)!);
+      expect(mobile.width).toBeLessThanOrEqual(width);
+      expect(mobile.cardWidth).toBeGreaterThanOrEqual(132);
+      expect(points[0].y).toBeLessThan(points[1].y);
+      expect(points[1].y).toBeLessThan(points[2].y);
+      for (const point of points) {
+        expect(point.x - mobile.cardWidth / 2).toBeGreaterThanOrEqual(0);
+        expect(point.x + mobile.cardWidth / 2).toBeLessThanOrEqual(mobile.width);
+        expect(point.y + 38).toBeLessThanOrEqual(mobile.height);
+      }
+    }
     const modules = impactLayout(diff, 'modules', 740);
     expect(modules.nodes).toHaveLength(3);
     expect(modules.edges.filter((e) => e.to)).toHaveLength(2);

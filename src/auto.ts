@@ -67,6 +67,7 @@ export async function startAuto({ root, key, signal, notify, run, delayMs, trust
   let trusted: string;
   let trustFiles: string | undefined;
   let known = new Map<string, string>();
+  let referenced = new Set<string>();
   const report = (state: AutoStatus['state'], error?: string) =>
     notify({ state, scans, ...(error ? { error } : {}) });
   function close(state: 'stopped' | 'watch_failed' | 'trust_required', error?: string) {
@@ -150,9 +151,12 @@ export async function startAuto({ root, key, signal, notify, run, delayMs, trust
       }
       if (next === known.get(path)) return;
       if (trustPaths.includes(path) || config.test(basename(path))) return distrust();
-      const directory =
-        known.has(path) || (next && lstatSync(join(root, path), { throwIfNoEntry: false })?.isDirectory());
-      if (directory || source.test(path)) schedule(true);
+      // Optional resources (e.g. existsSync('fixture.txt')) have no stamp
+      // until their first creation. Unrelated generated files stay ignored.
+      if (
+        known.has(path) || referenced.has(path) || source.test(path) ||
+        (next && lstatSync(join(root, path), { throwIfNoEntry: false })?.isDirectory())
+      ) schedule(true);
     } catch {
       failed();
     }
@@ -189,7 +193,7 @@ export async function startAuto({ root, key, signal, notify, run, delayMs, trust
       watcher.handle.close();
       watchers.delete(dir);
     }
-    for (const file of snapshot.paths) {
+    for (const file of snapshot.watched) {
       if (ignored.test(file)) continue;
       const id = stamp(join(root, file));
       if (id) next.set(file, id);
@@ -199,6 +203,7 @@ export async function startAuto({ root, key, signal, notify, run, delayMs, trust
     if (trustFiles !== undefined && settings !== trustFiles) return distrust();
     trustFiles = settings;
     known = next;
+    referenced = snapshot.referenced;
   }
 
   async function check() {

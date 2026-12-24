@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test';
+import { button, fixtureSite, web } from './studio-connect.js';
+
+test('из большого ревью открывается только обсуждение выбранной функции, без кода и отправки', async ({ page }) => {
+  const { calls, unexpected } = await fixtureSite(page, 'https://unused.invalid');
+  await page.goto(web + '?exercise=9&code=do-not-forward');
+  await button(page, 'Обсудить в Studio').click();
+  await button(page, 'Открыть холст без подключения').waitFor();
+  expect(page.url()).not.toMatch(/do-not-forward|freeShipping|rules\.ts/);
+  const target = new URL(page.url());
+  expect(target.searchParams.get('task')).toBe('checkout');
+  expect(target.searchParams.get('exercise')).toBe('9');
+  await button(page, 'Открыть холст без подключения').click();
+  await expect(page.locator('.discussion h3')).toHaveText('freeShipping');
+  await expect(page.locator('.canvas .chosen')).toContainText('freeShipping');
+  await expect(page.getByLabel('Вопрос на холсте')).toHaveValue(/freeShipping/);
+  await page.getByLabel('Вопрос на холсте').fill('Какие границы протестировать?');
+  await expect(button(page, 'Проверить вопрос')).toBeDisabled();
+  await button(page, 'Включить в контекст · freeShipping').click();
+  await expect(page.getByLabel('С фрагментами кода')).not.toBeChecked();
+  await expect(button(page, 'Проверить вопрос')).toBeEnabled();
+  expect(await page.evaluate(() => sessionStorage.getItem('trace.review.discussion'))).toBeNull();
+  await expect(page.getByRole('link', { name: 'Вернуться в TRACE' })).toHaveAttribute('href', '?exercise=9');
+  await page.goto(target.href);
+  await button(page, 'Открыть холст без подключения').click();
+  await expect(page.getByText('Узел из ревью недоступен', { exact: false })).toBeVisible();
+  await expect(page.locator('.discussion')).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  expect(unexpected).toEqual([]);
+});

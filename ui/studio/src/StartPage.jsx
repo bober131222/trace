@@ -88,9 +88,9 @@ export function StartPage({ login, example, github }) {
             {review ? (
               <>
                 <h1>Что изменил ИИ в коде<span>?</span></h1>
-                <p>Агент изменил код и тест. Проверка прошла, но кешбэк пропал. Найдите причину на карте изменений без установки и входа.</p>
+                <p>Агент изменил 21 файл, и тест доставки упал. TRACE покажет, где искать причину и какие строки стоит проверить.</p>
                 <div className="launchActions">
-                  <a className="launchPrimary" href="?exercise=2">Разобрать изменения <ArrowRight /></a>
+                  <a className="launchPrimary" href="?exercise=9">Разобрать демо <ArrowRight /></a>
                   <button className="launchSecondary" onClick={github}>Карта GitHub <ArrowUpRight /></button>
                 </div>
               </>
@@ -106,7 +106,7 @@ export function StartPage({ login, example, github }) {
             )}
             {review && (
               <a className="installLink" href={repo + '/blob/main/docs/project-review.md'}>
-                Локальное ревью · TypeScript и Vitest 4 <ArrowUpRight />
+                Проверить свой проект · локально с Vitest 4 <ArrowUpRight />
               </a>
             )}
             {hasBoards && <SavedBoards />}

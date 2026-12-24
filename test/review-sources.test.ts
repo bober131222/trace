@@ -30,6 +30,9 @@ function evidence(imported: string, assertion: string, extra: Record<string, str
 }
 
 test.each([
+  ["import {limit} from '../fixtures/expected'", 'expect(pay() === limit).toBe(true)'],
+  ["import {limit} from '../fixtures/expected'", 'expect(limit !== pay()).toBe(false)'],
+  ["import {limit} from '../fixtures/expected'", 'const ok = pay() >= limit; expect(ok).toBeTruthy()'],
   ["import {limit as target} from '../fixtures/expected.js'", 'expect(pay()).toBe(target)'],
   [
     "import * as value from '../fixtures/expected'; const {limit} = value",
@@ -273,3 +276,22 @@ test('an unreadable Git version is marked explicitly without exposing partial da
   expect(report.changedFiles).toEqual([]);
   expect(JSON.stringify(await call('review'))).not.toContain('binary');
 }, 60_000);
+
+test('replay rejects shared filesystem or raw JSON inputs before starting a worker', async () => {
+  const project = { root: 'unused', vitest: 'unused' };
+  const shared = evidence("import data from '../rates.json'", 'expect(pay()).toBe(data.rate)', {
+    'src/pay.ts': "import {readFileSync} from 'node:fs';export function pay(){return JSON.parse(readFileSync('rates.json','utf8')).rate}",
+    'rates.json': '{"rate":50}',
+  });
+  const changed = structuredClone(shared);
+  changed.files['rates.json'] = '{"rate":0}';
+  expect((await replay(project, shared, changed)).reason).toBe('expected_dependency_conflict');
+  const manifest = evidence('', 'expect(pay()).toBe(50)', {
+    'src/pay.ts': "import raw from '../package.json?raw';export function pay(){return JSON.parse(raw).rate}",
+    'package.json': '{"rate":50}',
+  });
+  const next = structuredClone(manifest);
+  next.files['package.json'] = '{"rate":0}';
+  next.files['src/pay.test.ts'] = next.files['src/pay.test.ts'].replace('toBe(50)', 'toBe(0)');
+  expect((await replay(project, manifest, next)).reason).toBe('config_dependency_conflict');
+});

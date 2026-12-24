@@ -495,7 +495,12 @@ function App() {
 }
 const view = new URLSearchParams(location.search).get('view');
 const root = createRoot(document.getElementById('root')!);
-if (online && view !== 'plans') {
+if (online && view === 'release') {
+  root.render(<p className="rv-loading" role="status">Открываем изменения релиза…</p>);
+  void import('./ReleaseReview.js').then(({ReleaseReview}) => root.render(<ReleaseReview/>))
+    .catch(() => root.render(<p role="alert">Не удалось загрузить правки. <a href="?exercise=9">К ревью заказов</a></p>));
+}
+else if (online && view !== 'plans') {
   void import('./Exercise.js').then(({Exercise})=>root.render(<Exercise/>)).catch(()=>root.render(<p role="alert">Не удалось открыть учебный проект. Обновите страницу или <a href="?view=plans">откройте план</a>.</p>));
 }
 else if (online || view === 'plans' || (!view && location.hash)) root.render(<App/>);

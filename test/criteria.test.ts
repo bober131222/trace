@@ -158,3 +158,13 @@ test('deleting a log statement from a test file does not report a removed assert
   expect(result.changed).toBe(true);
   expect(result.changes.some(change => change.assertionRemoved)).toBe(false);
 });
+
+test('moving tests retains the source change without inventing removed or added assertions', () => {
+  const x = "test('x',()=>expect(value).toBe(1));";
+  const y = "test('y',()=>expect(value).toBe(2));";
+  const moved = compareCriteria(evidence(x + y), evidence(y + x));
+  expect(moved.changed).toBe(true);
+  expect(moved.changes.every(change => change.before && change.after && !change.assertionRemoved)).toBe(true);
+  const duplicate = compareCriteria(evidence(x + y + x), evidence(y + x));
+  expect(duplicate.changes.filter(change => change.assertionRemoved)).toHaveLength(1);
+});

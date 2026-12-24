@@ -42,6 +42,7 @@ function compile(files: Record<string, string>, limits: Set<string>, bytesOf: (t
       limits.add('excluded_files');
       continue;
     }
+    if (/\/(?:ts|js)config\.json$/i.test(path)) limits.add('partial_config');
     const script = isCode.test(path);
     if (!script && !/\.json$/i.test(path)) continue;
     const size = bytesOf(files[path]);

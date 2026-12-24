@@ -31,7 +31,10 @@ export function selectFolder(input: Iterable<File>) {
     if (project && project !== root) throw Error('Выберите одну папку проекта целиком.');
     project = root;
     const path = fullPath.slice(slash + 1);
-    if (!tsConfig(path) && (nonSource.test(path) || metadata.test(path))) continue;
+    // The browser compiler resolves aliases using only the root config.
+    // Warn about skipped package configs without opening their contents.
+    const nestedConfig = /\/(?:ts|js)config\.json$/i.test(path);
+    if (!nestedConfig && !tsConfig(path) && (nonSource.test(path) || metadata.test(path))) continue;
     if (
       !allowedPath(fullPath) ||
       protectedFile.test(path) ||
@@ -43,6 +46,10 @@ export function selectFolder(input: Iterable<File>) {
       /[\\:\x00-\x1f]/.test(fullPath)
     ) {
       limits.add('excluded_files');
+      continue;
+    }
+    if (nestedConfig) {
+      limits.add('partial_config');
       continue;
     }
     if (candidates.has(path)) throw Error('В папке есть повторяющиеся пути. Выберите её заново.');

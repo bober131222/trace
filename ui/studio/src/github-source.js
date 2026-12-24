@@ -44,14 +44,35 @@ async function request(path, { token, signal, size, limit = 2 * 1024 * 1024 }) {
   const signals = [timeout, controller.signal];
   if (signal) signals.push(signal);
   try {
-    const response = await fetch((publicFile ? raw : api) + path, {
-      signal: AbortSignal.any(signals),
+    const active = AbortSignal.any(signals);
+    const get = () => fetch((publicFile ? raw : api) + path, {
+      signal: active,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       redirect: 'error',
       cache: 'no-store',
       headers,
     });
+    let response = await get();
+    // A single transient gateway failure should not discard all downloaded
+    // files. Keep the same deadline, URL and credentials across both GETs.
+    if ([502, 503, 504].includes(response.status) && !response.headers.has('retry-after')) {
+      await response.body?.cancel();
+      active.throwIfAborted();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          active.removeEventListener('abort', abort);
+          resolve();
+        }, 350);
+        function abort() {
+          clearTimeout(timer);
+          reject(active.reason);
+        }
+        active.addEventListener('abort', abort, { once: true });
+      });
+      active.throwIfAborted();
+      response = await get();
+    }
     if (!response.ok) {
       if (response.status === 401) throw Error('Сеанс GitHub недействителен. Подключитесь заново.');
       if (

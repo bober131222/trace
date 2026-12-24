@@ -199,3 +199,53 @@ test('replay distinguishes excluded env files from other incomplete snapshots wi
   expect(other.reason).toBe('incomplete_snapshot');
   expect(other.excludedEnv).toBeUndefined();
 }, 15_000);
+
+test('a manifest used for the result cannot be restored as test configuration', async () => {
+  const { project, write, check } = await fixture();
+  await write('pay.ts', "import manifest from './package.json'; export function pay(){ return manifest.config.cashback }");
+  async function version(value: number) {
+    await write('package.json', JSON.stringify({ type: 'module', config: { cashback: value } }));
+    await write('pay.test.ts', `import {it,expect} from 'vitest'; import {pay} from './pay';
+      it('cashback',()=>expect(pay()).toBe(${value}))`);
+    return check();
+  }
+  expect(await replay(project, await version(50), await version(0))).toMatchObject({
+    status: 'unavailable', reason: 'config_dependency_conflict', tests: [],
+  });
+}, 30_000);
+
+test('restores a changed constant compared in the assertion argument, keeping the new implementation', async () => {
+  const { project, write, check } = await fixture();
+  await write('pay.test.ts', `import {it,expect} from 'vitest'; import {pay} from './pay';
+    import {limit} from './limits'; it('cashback',()=>expect(pay()===limit).toBe(true))`);
+  async function version(value: number) {
+    await write('pay.ts', `export function pay(){ return ${value} }`);
+    await write('limits.ts', `export const limit = ${value}`);
+    return check();
+  }
+  expect(await replay(project, await version(50), await version(0))).toMatchObject({
+    status: 'failed', tests: [{ name: 'cashback', status: 'failed' }],
+  });
+}, 30_000);
+
+test('missing assets in the reconstructed tree must not produce either a false pass or false failure', async () => {
+  const { project, root, write, snapshot } = await fixture();
+  await write('fixture.txt', 'sensitive fixture');
+  async function version(value: number, fallback: number, expected: string): Promise<Evidence> {
+    await write('pay.ts', `import {existsSync} from 'node:fs';
+      export function pay(){ return existsSync('fixture.txt') ? ${value} : ${fallback} }`);
+    await write('pay.test.ts', `import {it,expect} from 'vitest'; import {pay} from './pay';
+      it('cashback',()=>expect(pay()).toBe(${expected}))`);
+    const { files, paths } = await snapshot();
+    return { files, paths, scope: null, tests: [{ file: 'pay.test.ts', name: 'cashback', status: 'passed' }] };
+  }
+  const base = await version(50, 0, '50');
+  for (const next of [await version(50, 0, '5*10'), await version(0, 50, '0')]) {
+    const result = await replay(project, base, next);
+    expect(result).toMatchObject({ status: 'unavailable', reason: 'resource_outside_snapshot' });
+    expect(JSON.stringify(result)).not.toContain('fixture.txt');
+  }
+  const current = await snapshot();
+  await rm(join(root, 'fixture.txt'));
+  expect((await snapshot()).fingerprint).not.toBe(current.fingerprint);
+}, 15_000);

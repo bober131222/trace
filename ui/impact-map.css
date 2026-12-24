@@ -421,6 +421,9 @@
   .im-map .im-list-toggle {
     display: none;
   }
+  .im-stage {
+    max-height: min(490px, 76svh);
+  }
   .im-map .im-list {
     max-height: 315px;
   }

@@ -9,6 +9,7 @@ import { nativeReview, taskName } from './native.js';
 import type { Observation } from './observation.js';
 import type { Plan } from './plan.js';
 import { snapshotProject } from './project.js';
+import { reviewTopics } from './review-topics.js';
 
 export const selection = z.strictObject({
   taskId: taskName.default('default'),
@@ -182,6 +183,19 @@ export async function makeReport(root: string, db: History, input: unknown) {
         (a, b) => Number(priority.has(b.file)) - Number(priority.has(a.file)),
       )
     : [];
+  // Use the full graphs. Zooming the map or switching its focus must not
+  // change which files the reviewer starts with. Criteria always refer to the
+  // accepted version (or HEAD), never to an arbitrary previous run.
+  const replay = 'replay' in run ? run.replay : undefined;
+  const summary = complete
+    ? reviewTopics({
+        before, after, origin, current, files: changedFiles, tests: run.tests,
+        changes: baseline.kind === 'previous' ? [] : run.criteria?.changes ?? [],
+        conflict: replay?.status === 'failed' && run.status === 'passed',
+      })
+    : { topics: [], stats: null };
+  const failed = summary.topics.find(topic => topic.kind === 'failed');
+  if (failed?.focus) priority.add(failed.focus.file);
   // Without a source diff, start at the discovered test module
   // so its direct imports are still explorable without inventing a change.
   const testFile = run.tests[0]?.file ?? run.plan?.testFile;
@@ -204,12 +218,11 @@ export async function makeReport(root: string, db: History, input: unknown) {
   if (run.criteria?.incomplete) limitations.add('incomplete_criteria');
   const plan = run.plan;
   const proposed = connections(current, plan);
-  const replay = 'replay' in run ? run.replay : undefined;
   const issue = run.criteria?.changes.find((c) => c.file);
   const explanation = stale
     ? 'Этот отчёт не подтверждает текущее состояние проекта.'
     : replay?.status === 'failed' && run.status === 'passed'
-      ? 'Текущая проверка проходит. Прежняя проверка на этой реализации упала.'
+      ? 'Текущая проверка проходит. Прежняя проверка в восстановленном снимке упала.'
       : run.criteria?.incomplete
         ? 'Не все источники условий доступны для сравнения. Проверьте импорты и исключённые файлы.'
         : run.criteria?.changed
@@ -245,6 +258,7 @@ export async function makeReport(root: string, db: History, input: unknown) {
       criteriaBase,
     },
     changedFiles,
+    ...summary,
     requirement: plan
       ? {
           source: 'plan',

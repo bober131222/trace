@@ -341,6 +341,7 @@ export async function start(task, folder) {
   const profiles = saved?.profiles?.length ? saved.profiles : newProfiles(plan);
   return {
     plan,
+    reviewSnapshot: lesson?.reviewSnapshot,
     base: showcase ? (saved?.base ?? lesson?.base ?? demo) : plan,
     profiles,
     ws,

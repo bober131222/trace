@@ -61,6 +61,19 @@ function loader(node: ts.Node): node is ts.CallExpression {
   );
 }
 
+const comparison = new Set([
+  ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+]);
+
+function invoked(node: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(node) || ts.isAwaitExpression(node) || ts.isAsExpression(node))
+    return invoked(node.expression);
+  return ts.isCallExpression(node);
+}
+
 // Collect roots on the two sides of an assertion separately. In particular,
 // expect(pay()).toBe(limit) must not turn pay.ts into a test just because it
 // shares an import site with limit. Follow local aliases and destructuring.
@@ -141,7 +154,21 @@ function assertionInputs(source: ts.SourceFile) {
       const node = queue.pop()!;
       if (seen.has(node)) continue;
       seen.add(node);
-      if (ts.isImportDeclaration(node) || loader(node)) {
+      if (queue === actual && ts.isBinaryExpression(node) && comparison.has(node.operatorToken.kind)) {
+        // expect(pay() === limit).toBe(true) hides the oracle inside the
+        // assertion argument. A call compared with data has a clear split.
+        // On ambiguity keep both sides in both sets: never restore one side
+        // of a comparison as pure data if it might be part of the product.
+        const { left, right } = node;
+        const leftCall = invoked(left);
+        if (leftCall !== invoked(right)) {
+          expected.push(leftCall ? right : left);
+          queue.push(leftCall ? left : right);
+        } else {
+          expected.push(left, right);
+          queue.push(left, right);
+        }
+      } else if (ts.isImportDeclaration(node) || loader(node)) {
         const path = ts.isImportDeclaration(node) ? node.moduleSpecifier : node.arguments[0];
         imports.add(path && ts.isStringLiteralLike(path) ? path.text : null);
       } else if (ts.isIdentifier(node)) {
@@ -154,7 +181,9 @@ function assertionInputs(source: ts.SourceFile) {
     }
     return imports;
   }
-  return { expected: collect(expected), actual: collect(actual) };
+  // Discover inner comparisons before walking their expected operands.
+  const inputs = collect(actual);
+  return { expected: collect(expected), actual: inputs };
 }
 
 export function expectationSources(files: Files, tests: string[], checkOverlap = false) {

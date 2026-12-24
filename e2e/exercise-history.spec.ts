@@ -172,3 +172,65 @@ test('narrow review keeps the implementation in the first viewport with keyboard
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
+
+test('back and forward restore the project, comparison and note after a mobile anchor', async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const project = page.getByLabel('Проект для ревью');
+  const base = page.getByLabel('С чем сравнить');
+  const note = page.getByLabel('Заметка к этой версии');
+  await page.goto(origin + '/?exercise=2');
+  await note.fill('На границе');
+  await page.getByRole('link', {name:'Решение',exact:true}).click();
+  await project.selectOption('path-utils');
+  await note.fill('Путь');
+  await page.goBack();
+  await expect(page).toHaveURL(origin + '/?exercise=2#rv-decision');
+  await expect(project).toHaveValue('cashback-service');
+  await expect(note).toHaveValue('На границе');
+  await note.fill('Граница 1000');
+  await page.goForward();
+  await expect(project).toHaveValue('path-utils');
+  await expect(note).toHaveValue('Путь');
+  await page.goBack();
+  await page.reload();
+  await expect(note).toHaveValue('Граница 1000');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByLabel('Версия отчёта').selectOption('3');
+  await base.selectOption('previous');
+  await project.selectOption('id-format');
+  await page.goBack();
+  await expect(page.getByLabel('Версия отчёта')).toHaveValue('3');
+  await expect(base).toHaveValue('previous');
+  await page.goBack();
+  await expect(base).toHaveValue('accepted');
+  await page.goForward();
+  await expect(base).toHaveValue('previous');
+});
+
+test('mobile call map shows every branch at native zoom without horizontal clipping', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin + '/?exercise=2');
+  await page.getByRole('button', {name:'Схема',exact:true}).click();
+  const region = page.getByRole('region', {name:'Схема связей'});
+  await expect(region.locator('.im-node')).toHaveCount(4);
+  for (const width of [390,320]) {
+    await page.setViewportSize({width,height:844});
+    await expect.poll(() => region.evaluate(stage => {
+      const area = stage.getBoundingClientRect();
+      return stage.scrollWidth === stage.clientWidth && [...stage.querySelectorAll('.im-node')].every(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= area.left && rect.right <= area.right &&
+          rect.top >= area.top && rect.bottom <= area.bottom;
+      });
+    })).toBe(true);
+  }
+  await region.getByRole('button', {name:/^Функция decline/}).click();
+  await expect(page.locator('.rv-source-head')).toContainText('rules.ts:2');
+});
+
+test('opening the calculator brings its result into view on a short laptop screen', async ({page}) => {
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto(origin + '/?exercise=2');
+  await page.getByText('Проверить сумму', {exact:true}).click();
+  await expect(page.locator('.probe output')).toBeInViewport({ratio: 0.99});
+});

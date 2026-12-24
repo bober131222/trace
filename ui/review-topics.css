@@ -1,0 +1,95 @@
+.rv .rt-start, .rv .rt-story h2, .rv #rv-evidence, .rv .rv-diff {scroll-margin-top: 85px}
+.rv .rt-release-link {display: inline-flex; gap: 5px; align-items: center; padding: 5px; text-decoration: none; font-size: 13px; font-weight: 720}
+.rt-release .top .wrap {justify-content:space-between}
+.rt-release main.wrap {padding-top: 38px}
+.rt-release h1 {font-size:clamp(28px,3vw,42px);line-height:1.12;letter-spacing:-.05em}
+.rv:has(.rt) main.wrap {max-width:1230px}
+.rv .rt-open, .rt-link, .rt-back button {
+  background: none; border: 0; color: var(--accent-text); padding: 3px 0; font-size: 13px;
+}
+.rv .rt-open {margin: -5px 0 12px}
+.rt-bar,.rt-eyebrow,.rt-steps,.rt-count,.rt-files,.rt-actions,.rt-back,.rt-menu h2,.rt-dialog>div {
+  display:flex; align-items:center; gap:12px
+}
+.rt-bar,.rt-menu h2,.rt-eyebrow,.rt-dialog>div {justify-content:space-between}
+.rt-bar {padding: 0 0 20px}
+.rt-count {font-size:15px; color:var(--muted); font-weight:650; flex-wrap:wrap; gap:4px 14px}
+.rt-count b {font:600 14px var(--mono); color:var(--green)}
+.rt-count b+b {color:var(--red);margin-left:5px}
+.rt-bar button,.rt-actions button:not(.primary) {padding:10px 15px; background:transparent;font-size:13px;flex-shrink:0}
+.rt-body {display:grid;grid-template-columns: minmax(205px,25%) minmax(0,1fr);gap:clamp(18px,3vw,42px)}
+.rt-body>*,.rt-steps>* {min-width:0;overflow-wrap:anywhere}
+.rt-menu h2,.rt-eyebrow strong {font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.13em}
+.rt-menu h2 {margin:0;padding:14px;color:var(--muted)}
+.rt-menu h2 span,.rt-menu button span {font:500 13px var(--mono)}
+.rt-menu button {border:0;border-bottom:1px solid var(--line); background:none; border-radius:0; width:100%; text-align:left;justify-content:flex-start;padding:15px 12px;gap:14px;font-size:15px}
+.rt-menu button span {color:var(--accent-text);width:18px;flex-shrink:0}
+.rt-menu button>svg {margin-left:auto;color:var(--muted);flex-shrink:0}
+.rt-menu button[aria-current] {background:var(--accent-bg);color:#ffb397;border-color:transparent;border-radius:10px}
+.rt-menu button span svg {color:var(--green)}
+.rt-story {padding:clamp(21px,2.4vw,36px);background:#1b1b1f;border:1px solid #37373b;border-radius:18px}
+.rt-eyebrow {color:var(--muted); font-size:13px}
+.rt-eyebrow strong {display:flex;align-items:center;gap:8px;color:var(--accent-text)}
+.rt-eyebrow strong::before {content:'';width:7px;height:7px;background:currentColor;border-radius:50%}
+.rt-story h2 {font-size:clamp(24px,2.45vw,36px);line-height:1.16;letter-spacing:-.045em;margin:16px 0 12px; text-wrap:balance}
+.rt-story h2:focus {outline:0}
+.rt-story p {font-size:16px;line-height:1.55;color:#cccbd0;margin:0}
+.rt-steps {align-items:stretch;gap:10px;margin:22px 0;flex-wrap:wrap}
+.rt-steps>div {flex:1;background:#242428;border:1px solid #404047;border-radius:11px;padding:14px;font-size:15px;position:relative}
+.rt-steps small {display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.rt-steps[data-flow=true] {gap:30px}
+.rt-steps[data-flow=true]>div+div:before {content:'→';position:absolute;left:-23px;top:calc(50% - 13px);color:var(--muted);font:18px var(--mono)}
+.rt-steps[data-flow=true]>div:last-child {color:#ffb08e;border-color:#80513d;background:#31241f}
+.rt-story .rt-check {font-size:14px}
+.rt-check b {display:block;color:var(--ink);font-weight:770;margin:0 0 2px}
+.rt-files {flex-wrap:wrap;margin:15px 0 21px;gap:6px 18px}
+.rt-files button {justify-content:start; text-align:left; border:none; border-bottom:1px dashed #737379;color:#dedde2;background:none;border-radius:0;padding:5px 0;font:500 13px var(--mono);max-width:100%;min-width:0;overflow-wrap:anywhere}
+.rt-files button svg {flex-shrink:0}
+.rt-actions {border-top:1px solid #3b3b40;padding:19px 0 0;flex-wrap:wrap;gap:9px}
+.rt-actions button[aria-pressed=true] {color:var(--green);border-color:#386555}
+.rt-actions .primary {margin-left:auto;font-size:13px}
+.rt-caption {margin-top:16px;font-size:13px;color:var(--subtle);line-height:1.6}
+.rt-link {display:inline-flex}
+.rt-back {margin:36px 0 16px;padding-top:24px;border-top:1px solid var(--line);flex-wrap:wrap}
+.rt-back strong {font-size:18px;margin-right:auto}
+.rt-choice {display:none}
+.rt-dialog {width:min(96%,1140px);max-width:96vw;padding:0;overflow:hidden}
+.rt-dialog>div {padding:12px 18px}
+.rt-dialog select,.rt-choice {padding:10px 12px;min-width:0;max-width:100%;border:1px solid var(--edge);background:var(--panel);border-radius:8px;cursor:pointer}
+.rt-dialog pre {margin:0;background:#101114;overflow:auto;height:68vh;font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.rt-dialog pre span {display:block;padding:0 16px}
+.rt-dialog [data-sign="+"] {background:var(--green-bg);color:#a7f2ce}
+.rt-dialog [data-sign="-"] {background:var(--red-bg);color:#ffb0ac}
+.rt-dialog [data-sign="@"] {background:#232937;color:#a6caff}
+.rt-failure button {color:var(--red);background:transparent;text-align:left;padding:7px;border-color:#704348}
+.rt-failure p {margin-top:9px}
+@media(max-width:875px) {
+  .rt-menu {display:none}
+  .rt-choice {display:block;width:100%;margin-bottom:12px}
+  .rt-body {display:block}
+  .rt-story {padding:18px}
+  .rt-story p,.rt-count {font-size:14px}
+  .rt-bar {padding-bottom:12px}
+  .rt-steps>div {padding:11px}
+  .rt-release main.wrap {padding-top:22px}
+  .rt-release h1 {margin-bottom:14px}
+  .rt-actions .primary {margin:0}
+}
+@media(max-width:610px) {
+  .rt-story {padding:16px 14px}
+  .rt-story h2 {font-size:22px;margin:12px 0}
+  .rt-steps,.rt-steps[data-flow=true] {flex-direction:column;gap:5px;margin:16px 0}
+  .rt-steps>div {font-size:14px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .rt-steps small {margin-bottom:0}
+  .rt-steps strong {text-align:right}
+  .rt-steps[data-flow=true]>div+div:before {display:none}
+  .rt-actions button {width:100%}
+  .rt-files {margin:12px 0}
+  .rt-eyebrow {font-size:12px}
+  .rt-eyebrow strong {letter-spacing:.07em}
+  .rt-bar button {padding:9px 10px}
+  .rv-tools .rv-release-link {order:4; font-size:12px}
+  .rv .rt-open {margin-bottom:7px}
+}
+.rt-dialog pre span[aria-current] {box-shadow:inset 4px 0 var(--accent);outline:1px solid var(--accent);outline-offset:-1px}
+.rt-story p b {color:var(--ink)}

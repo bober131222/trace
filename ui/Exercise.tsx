@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, ChevronDown, FolderGit2 } from 'lucide-react';
 import { ExerciseReview, useExerciseReview } from './ExerciseReview.js';
 import { TraceBrand } from './TraceBrand.js';
@@ -16,15 +16,27 @@ const steps: ShowcaseStep[] = JSON.parse(source['../.trace/showcase-data.json'])
 const projects = [...new Set(steps.map(s => s.project))];
 const records = steps.map(({ project, version }) => ({ project, version }));
 
+function readSelection() {
+  const params = new URLSearchParams(location.search);
+  const value = params.get('exercise');
+  const index = value && /^\d+$/.test(value) && steps[Number(value)] ? Number(value) : 2;
+  const previous = steps[index].version > 2 && !!steps[index].previous && params.get('base') === 'previous';
+  return { index, previous };
+}
+
 export function Exercise() {
   const review = useExerciseReview(records);
   const [input, setInput] = useState('1000');
-  const [index, select] = useState(() => {
-    const value = new URLSearchParams(location.search).get('exercise');
-    return value && /^\d+$/.test(value) && steps[Number(value)] ? Number(value) : 2;
-  });
-  const [previous, compare] = useState(() => steps[index].version > 2 &&
-    new URLSearchParams(location.search).get('base') === 'previous');
+  const [{ index, previous }, select] = useState(readSelection);
+  useEffect(() => {
+    // Hash jumps (e.g. «Решение») are also entries in the same history.
+    // Always restore the report and its base together, before editing notes.
+    function restore() {
+      select(readSelection());
+    }
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
   const step = steps[index];
   const { project, version } = step;
   const { report, files } = previous && step.previous ? step.previous : step;
@@ -35,19 +47,21 @@ export function Exercise() {
     url.searchParams.set('exercise', String(next));
     url.hash = '';
     url.searchParams.delete('base');
-    history.replaceState(null, '', url);
-    select(next);
-    compare(false);
+    history.pushState(null, '', url);
+    select(readSelection());
     window.scrollTo(0, 0);
   }
   function changeBase(previous: boolean) {
     const url = new URL(location.href);
     if (previous) url.searchParams.set('base', 'previous');
     else url.searchParams.delete('base');
-    history.replaceState(null, '', url);
-    compare(previous);
+    url.hash = '';
+    history.pushState(null, '', url);
+    select(readSelection());
   }
   function exampleIndex(name: string) {
+    const large = steps.findIndex(s => s.project === name && s.report.changedFiles.length >= 5);
+    if (large >= 0) return large;
     // Open a change to review, leaving the accepted snapshot in version history.
     const next = steps.findIndex(s => s.project === name && s.report.criteria?.changed);
     return next >= 0 ? next : steps.findLastIndex(s => s.project === name);
@@ -86,6 +100,7 @@ export function Exercise() {
             <h1>{report.title}</h1>
           </div>
           <div className="rv-tools">
+            <a className="rv-release-link" href="?view=release">Релиз TRACE · 43 файла <ArrowUpRight size={14}/></a>
             <select aria-label="Версия отчёта" value={index} onChange={e => show(Number(e.target.value))}>
               {versions.map(i => (
                 <option key={i} value={i}>
@@ -105,13 +120,18 @@ export function Exercise() {
         <ReviewReport
           key={index + '-' + previous}
           report={report}
+          sample={step.sample != null && steps[versions[0]].sample != null
+            ? {before: steps[versions[0]].sample!, after: step.sample} : undefined}
           files={files}
           query=""
           locked
           updating={false}
           act={async () => false}
           probe={project === 'cashback-service' ? (open) => (
-            <details className="rv-probe">
+            <details className="rv-probe" onToggle={event => {
+              if (event.currentTarget.open)
+                event.currentTarget.scrollIntoView({ block: 'nearest' });
+            }}>
               <summary>Проверить сумму</summary>
               <CashbackProbe index={version - 1} {...{ open, input, setInput }} />
               <p>Браузер считает по принятой и выбранной версиям функции. Vitest заново не запускается.</p>

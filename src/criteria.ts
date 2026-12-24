@@ -189,6 +189,19 @@ function prepare(input: Evidence) {
 function edits<T>(a: T[], b: T[], key: (item: T) => string, emit: (left?: T, right?: T) => void) {
   const chunks = diffArrays(a.map(key), b.map(key), { maxEditLength: 512 });
   if (!chunks) return;
+  // LCS represents a moved statement as a deletion and insertion. Cancel
+  // equal occurrences across spans before pairing true replacements. Count
+  // duplicates separately so deleting one of two equal checks stays visible.
+  const balance = new Map<string, number>();
+  for (const item of a) balance.set(key(item), (balance.get(key(item)) ?? 0) + 1);
+  for (const item of b) balance.set(key(item), (balance.get(key(item)) ?? 0) - 1);
+  function unmatched(item: T, sign: number) {
+    const id = key(item);
+    const count = balance.get(id) ?? 0;
+    if (count * sign <= 0) return false;
+    balance.set(id, count - sign);
+    return true;
+  }
   let left = 0,
     right = 0;
   for (let i = 0; i < chunks.length; i++) {
@@ -200,8 +213,9 @@ function edits<T>(a: T[], b: T[], key: (item: T) => string, emit: (left?: T, rig
     }
     const removed = part.removed ? part.count : 0;
     const added = part.added ? part.count : chunks[i + 1]?.added ? chunks[++i].count : 0;
-    for (let j = 0; j < Math.max(removed, added); j++)
-      emit(j < removed ? a[left + j] : undefined, j < added ? b[right + j] : undefined);
+    const old = a.slice(left, left + removed).filter(item => unmatched(item, 1));
+    const next = b.slice(right, right + added).filter(item => unmatched(item, -1));
+    for (let j = 0; j < Math.max(old.length, next.length); j++) emit(old[j], next[j]);
     left += removed;
     right += added;
   }

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { resourceInputs } from './resources.js';
 import { literalData } from './expectations.js';
 import { compareCriteria, expectationInputs, fileRole, type Evidence } from './criteria.js';
 import { envFile, selected } from './project-paths.js';
@@ -94,6 +95,19 @@ export async function replay(
   const newTests = new Set([...after.tests.map((t) => t.file), ...(after.setup ?? [])]);
   const oldInputs = expectationInputs(before.files, oldTests, true);
   const newInputs = expectationInputs(after.files, newTests, true);
+  const resources = new Set([...resourceInputs(before.files), ...resourceInputs(after.files)]);
+  for (const path of resources)
+    if (!Object.hasOwn(before.files, path) || !Object.hasOwn(after.files, path))
+      return unavailable('resource_outside_snapshot');
+  // Configuration may double as production data, e.g. a function importing
+  // a pricing rule from package.json. Replacing it would also revert the fix.
+  for (const path of new Set([...oldInputs.actual, ...newInputs.actual, ...resources])) {
+    if (
+      before.files[path] !== after.files[path] &&
+      (fileRole(path, oldTests) === 'config' || fileRole(path, newTests) === 'config')
+    )
+      return unavailable('config_dependency_conflict');
+  }
   // Restore accepted expectations only where the data is independent of
   // both implementations. Mixed modules cannot establish a valid result.
   for (const path of new Set([...oldInputs.expected, ...newInputs.expected])) {
@@ -103,6 +117,7 @@ export async function replay(
     if (
       oldInputs.actualIncomplete ||
       newInputs.actualIncomplete ||
+      resources.has(path) ||
       oldInputs.actual.has(path) ||
       newInputs.actual.has(path) ||
       (old !== undefined && !literalData(path, old)) ||

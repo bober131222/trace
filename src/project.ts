@@ -5,6 +5,7 @@ import { lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { config, envFile, script, selected, maxFile, maxTotal } from './project-paths.js';
+import { resourceInputs } from './resources.js';
 
 export { selected };
 
@@ -164,7 +165,7 @@ class Scan {
   }
 }
 
-async function source(root: string, path: string, remaining: number, scan: Scan) {
+async function source(root: string, path: string, remaining: number, scan: Scan, binary = false) {
   // A tracked directory can have been replaced by a link in the working tree.
   let dir = root;
   for (const part of path.split('/').slice(0, -1)) {
@@ -189,7 +190,7 @@ async function source(root: string, path: string, remaining: number, scan: Scan)
     if (offset !== size || (await file.stat({ bigint: true })).ctimeNs !== start.ctimeNs)
       throw new Error(`File changed during snapshot: ${path}`);
     const data = bytes.subarray(0, size);
-    if (data.includes(0)) throw new Error(`Binary source file: ${path}`);
+    if (!binary && data.includes(0)) throw new Error(`Binary source file: ${path}`);
     return data;
   } finally {
     await file.close();
@@ -209,6 +210,7 @@ async function revision(root: string) {
 // executable files: a test can import ignored or generated project modules.
 async function inventory(root: string, scan: Scan) {
   const paths: string[] = [];
+  const resources = new Set<string>();
   const directories: string[] = [];
   async function visit(prefix: string) {
     const location = join(root, prefix);
@@ -235,11 +237,11 @@ async function inventory(root: string, scan: Scan) {
       } else if (script.test(path) || config.test(path) || envFile.test(entry.name)) {
         if (!entry.isFile()) throw Error('Неполный снимок проекта. Нестандартный файл ' + path);
         if (paths.push(path) > 10_000) throw Error('Too many source files for a snapshot');
-      }
+      } else if (entry.isFile()) resources.add(path);
     }
   }
   await visit('');
-  return { paths: paths.sort(), directories: directories.sort() };
+  return { resources, paths: paths.sort(), directories: directories.sort() };
 }
 
 // Standalone callers can compare snapshots inside one process. The server
@@ -248,7 +250,7 @@ const processKey = randomBytes(32);
 export async function snapshotProject(root: string, testFile: string | null, key: Uint8Array = processKey) {
   const scan = new Scan();
   const exclusions = ['--', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)**/.trace/**'];
-  const [head, listed, ignored, { paths, directories }] = await Promise.all([
+  const [head, listed, ignored, { paths, directories, resources }] = await Promise.all([
     revision(root),
     git(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', ...exclusions),
     git(root, 'ls-files', '-z', '--cached', '--ignored', '--exclude-standard', ...exclusions),
@@ -258,6 +260,7 @@ export async function snapshotProject(root: string, testFile: string | null, key
   for (const path of ignored.split('\0')) visible.delete(path);
   const files: Record<string, string> = {};
   const digest = createHmac('sha256', key).update(JSON.stringify(['trace-snapshot-v2', head, testFile]));
+  const scripts: Record<string, string> = {};
   let remaining = maxTotal;
   for (const path of paths) {
     const bytes = await source(root, path, remaining, scan);
@@ -265,6 +268,19 @@ export async function snapshotProject(root: string, testFile: string | null, key
     const show = visible.has(path) && selected(path);
     digest.update(JSON.stringify([path, bytes.length, show])).update(bytes);
     if (show) files[path] = utf8.decode(bytes);
+    // Ignored code can still read assets. Keep these sources in memory only.
+    if (script.test(path)) scripts[path] = show ? files[path] : bytes.toString('utf8');
+  }
+  // Referenced assets affect freshness without exposing their bytes to the
+  // report, the SQLite source snapshot or the disposable replay directory.
+  const watched = [...paths];
+  const referenced = resourceInputs(scripts);
+  for (const path of [...referenced].sort()) {
+    if (!resources.has(path)) continue;
+    if (watched.push(path) > 10_000) throw Error('Too many files for a snapshot');
+    const bytes = await source(root, path, remaining, scan, true);
+    remaining -= bytes.length;
+    digest.update(JSON.stringify([path, bytes.length, false])).update(bytes);
   }
   if (testFile !== null && (!script.test(testFile) || !Object.hasOwn(files, testFile))) {
     throw Error('testFile must be a non-ignored JS/TS file in the project');
@@ -272,5 +288,5 @@ export async function snapshotProject(root: string, testFile: string | null, key
   // History stores only files and the aggregate fingerprint. Keep the complete
   // watch list in memory for detecting temporary edits between snapshots.
   scan.verify();
-  return { head, fingerprint: digest.digest('hex'), files, paths, directories, scan };
+  return { head, fingerprint: digest.digest('hex'), files, paths, watched, referenced, directories, scan };
 }

@@ -110,7 +110,7 @@ export async function checkProject(
     if (origin && !gitBase) run.gitBaseUnavailable = true;
     if (gitBase) run.gitBase = gitBase.fingerprint;
     db.captureNative(run, before, gitBase);
-    watcher = watchSources(project.root, before.paths, before.directories);
+    watcher = watchSources(project.root, before.watched, before.directories);
     phase = 'vitest_failed';
     const result = await runNativeTests(project, scope, options);
     run.tests = result.tests;

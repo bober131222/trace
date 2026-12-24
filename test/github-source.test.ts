@@ -219,3 +219,29 @@ test('a disabled project on a full page does not hide the next page', async () =
   expect(repos).toHaveLength(49);
   expect(more).toBe(true);
 });
+
+test('the GitHub tree reports skipped nested configs without downloading them', async () => {
+  const calls = mock(url =>
+    metadata(url, [file, { ...file, path: 'package/jsconfig.json' }]) ?? new Response(contents));
+  const result = await githubSnapshot({ repo });
+  expect(result.graph).toMatchObject({ incomplete: true, limitations: ['partial_config'] });
+  expect(calls).toHaveBeenCalledTimes(4);
+});
+
+test('retries one transient gateway failure at the same pinned URL without retrying rate limits', async () => {
+  let downloads = 0;
+  const calls = mock(url => metadata(url) ??
+    (++downloads === 1 ? new Response(null, {status: 502}) : new Response(contents)));
+  const result = await githubSnapshot({ repo });
+  expect(result.files).toEqual({ [file.path]: contents });
+  expect(calls).toHaveBeenCalledTimes(5);
+  expect(calls.mock.calls[3][0]).toEqual(calls.mock.calls[4][0]);
+  const unavailable = mock(() => new Response(null, {status: 503}));
+  await expect(githubSnapshot({ repo })).rejects.toThrow(/позже/);
+  expect(unavailable).toHaveBeenCalledTimes(2);
+  for (const status of [429,503]) {
+    const limited = mock(() => new Response(null, {status, headers: {'retry-after': '5'}}));
+    await expect(githubSnapshot({ repo })).rejects.toThrow(/позже/);
+    expect(limited).toHaveBeenCalledTimes(1);
+  }
+});

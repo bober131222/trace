@@ -102,6 +102,32 @@ test('with no browser, saves and ready coalesce; idle and ignored artifacts requ
   }
 }, 15000);
 
+test('creating and recreating an initially absent referenced asset triggers watch without a code edit', async () => {
+  const f = await fixture();
+  try {
+    await f.write('src/code.ts', "import {existsSync} from 'node:fs'; export const active = existsSync('fixture.txt')");
+    const auto = await f.start();
+    auto.ready();
+    await f.until('idle');
+    expect(f.calls).toHaveLength(1);
+    await f.write('fixture.txt', 'first');
+    await expect.poll(() => f.calls.length, { timeout: 5000 }).toBe(2);
+    await f.until('idle');
+    expect(f.calls[1]).not.toBe(f.calls[0]);
+    expect(f.calls[1]).toBe((await snapshotProject(f.root, null, f.key)).fingerprint);
+    await rm(join(f.root, 'fixture.txt'));
+    await expect.poll(() => f.calls.length, { timeout: 5000 }).toBe(3);
+    await f.until('idle');
+    expect(f.calls[2]).toBe(f.calls[0]);
+    await f.write('fixture.txt', 'second');
+    await expect.poll(() => f.calls.length, { timeout: 5000 }).toBe(4);
+    await f.until('idle');
+    expect(f.calls[3]).not.toBe(f.calls[1]);
+  } finally {
+    await f.cleanup();
+  }
+}, 20000);
+
 test('edit while running cancels the old attempt and queues the last stable version serially', async () => {
   const f = await fixture();
   try {

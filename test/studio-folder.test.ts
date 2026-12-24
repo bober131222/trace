@@ -150,3 +150,16 @@ test('source discovery is independent of extension and skips non-code payloads a
   expect(files.__proto__).toBe('first\nsecond');
   for (const read of reads) expect(read).not.toHaveBeenCalled();
 });
+
+test('nested compiler configs make alias resolution partial and stay outside the source snapshot', async () => {
+  const nested = entry('app/tsconfig.json', '{"compilerOptions":{"paths":{"@app/*":["src/*"]}}}');
+  const read = vi.spyOn(nested, 'arrayBuffer');
+  const selection = selectFolder([
+    nested, entry('app/src/a.ts', "import {hello} from '@app/lib'; hello();"),
+    entry('app/src/lib.ts', 'export function hello() {}'),
+  ]);
+  expect(selection.limits).toEqual(new Set(['partial_config']));
+  expect(Object.keys(await readFolder(selection))).toEqual(['app/src/a.ts', 'app/src/lib.ts']);
+  expect(read).not.toHaveBeenCalled();
+  expect(selectFolder([entry('app/src/a.ts'), entry('jsconfig.json', '{}')]).limits.size).toBe(0);
+});

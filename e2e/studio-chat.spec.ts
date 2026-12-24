@@ -116,7 +116,7 @@ test('Moving from the review to Studio preserves the selected snapshot and retur
     const { calls, unexpected } = await fixtureSite(page, origin);
     await page.goto(web);
     await button(page, 'Ревью кода').click();
-    await page.getByRole('link', { name: 'Разобрать изменения' }).click();
+    await page.getByRole('link', { name: 'Найти ошибку в коде' }).click();
     await page.getByLabel('Версия отчёта').selectOption('1');
     await page.getByRole('link', { name: 'Studio', exact: true }).click();
     await expect(page.locator('.studioIntro')).toContainText('cashback-service · Ошибка на границе');

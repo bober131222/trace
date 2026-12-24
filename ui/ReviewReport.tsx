@@ -1,3 +1,5 @@
+import { ReviewTopics } from './ReviewTopics.js';
+import { discussReview } from './review-discuss.js';
 import { useState, useEffect, useRef, useMemo, useId, type ReactNode } from 'react';
 import { ArrowUpRight, FileCode2, FlaskConical, CircleCheck, CircleX, CircleAlert, Files, ListChecks } from 'lucide-react';
 import type { makeReport, fileDiff } from '../src/report.js';
@@ -13,6 +15,7 @@ type Props = {
   query: string;
   files?: Record<string, Diff>;
   exercise?: ReactNode;
+  sample?: {before:number; after:number};
   examples?: ReactNode;
   probe?: (open: (file: string, line: number, name: string) => void) => ReactNode;
   locked: boolean;
@@ -163,7 +166,7 @@ function Outcome({ title, status, extra }: { title: string; status?: string; ext
                 ? 'Повтор не нужен'
                 : status === 'unavailable'
                   ? 'Сравнить не удалось'
-                  : 'Нет данных'}
+                  : status === 'first' ? 'Нет предыдущей базы' : 'Нет данных'}
           {extra}
         </b>
       </div>
@@ -180,6 +183,7 @@ export function ReviewReport({
   act,
   files,
   exercise,
+  sample,
   examples,
   probe,
 }: Props) {
@@ -204,6 +208,12 @@ export function ReviewReport({
   const conflict = replay?.status === 'failed' && testRun.status === 'passed';
   const identity = { taskId: r.taskId, runId: run.id, revision: run.revision };
   const issue = criteria?.changes.find((x) => x.file);
+  const topics = r.topics ?? [];
+  const large = changedFiles.length >= 5 && topics.length > 0;
+  const [overview, toggle] = useState(large);
+  const tree = useRef<HTMLElement>(null);
+  const overviewStart = useRef<HTMLDivElement>(null);
+  const failed = topics.find(topic => topic.kind === 'failed');
   const first = changedFiles[0]?.file ?? testRun.tests[0]?.file ?? r.graph.nodes[0]?.file;
   // Only prefer an implementation if this specific test calls a changed function.
   // A static link is a navigation hint, never a claim about runtime execution.
@@ -215,13 +225,21 @@ export function ReviewReport({
   const branch = target && r.graph.edges.find(e => e.from === target.id && e.kind === 'call'
     && e.state === 'added' && e.after);
   const primary = (target && target.file) || (r.baseline.kind !== 'previous' && issue?.file) || first;
-  const position: Location | undefined = loc ?? (primary ? {
+  const position: Location | undefined = loc ?? failed?.focus ?? (primary ? {
     file: primary,
     line: (branch && branch.line) || (target && target.start) ||
       (primary === issue?.file && r.baseline.kind !== 'previous' ? issue?.afterLine ?? issue?.beforeLine : 0) || 0,
     before: primary === issue?.file && !issue?.afterLine && r.baseline.kind !== 'previous',
     name: target ? target.name : undefined,
   } : undefined);
+  useEffect(() => {
+    const list = tree.current;
+    const item = list?.querySelector<HTMLElement>('[aria-current=true]');
+    if (!list || !item) return;
+    const offset = item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (offset < 0 || offset + item.offsetHeight > list.clientHeight)
+      list.scrollTop += offset - list.clientHeight / 2;
+  }, [position?.file, overview]);
   function open(file: string, line: number, name?: string, before?: boolean) {
     go({ file, line, name, before });
     requestAnimationFrame(() => {
@@ -231,7 +249,17 @@ export function ReviewReport({
       el.scrollIntoView({ block: 'nearest' });
     });
   }
-  function openTest(file: string) {
+  function openTest(file: string, selected?: typeof testRun.tests[number]) {
+    const firstFailed = tests.find(t => t.file === file && t.status === 'failed');
+    if (selected && selected !== firstFailed && tests.filter(t=>t.file===file).length > 1) {
+      // Only jump when the fixture contains a single literal matching the selected case.
+      const lines = files?.[file]?.after?.split('\n') ?? [];
+      const hits = lines.flatMap((line,i) =>
+        /^\s*(?:test|it)\(\s*['"]([^'"]+)['"]/.exec(line)?.[1] === selected.name ? [i+1] : []);
+      return open(file, hits.length === 1 ? hits[0] : 0);
+    }
+    if (failed?.focus?.file === file) return open(file, failed.focus.line);
+    if (firstFailed && failed?.files[0] === file && failed.testLine) return open(file, failed.testLine);
     const testsInFile = testRun.tests.filter(t => t.file === file);
     const candidates = r.graph.nodes.filter(n => n.file === file && n.after && n.kind !== 'module'
       && n.name === '<anonymous>');
@@ -267,7 +295,33 @@ export function ReviewReport({
                     : 'Тесты прошли';
   return (
     <>
-      <section className={'rv-panel rv-verdict ' + (risk ? 'rv-risk' : '')} aria-live="polite">
+      {topics.length > 0 && (
+        <div ref={overviewStart} className="rt-start">
+          {overview ? <>
+            {(updating || run.stale || criteria?.incomplete) && <p role="status" className="rv-amber">{info}</p>}
+            <ReviewTopics sample={sample} topics={topics} count={changedFiles.length} stats={r.stats}
+              storageKey={exercise ? 'trace:review:topics:' + [r.taskId,run.revision,r.baseline.kind].join(':') : undefined}
+              open={(file, focus) => !focus && failed?.files[0] === file
+                ? openTest(file) : open(file, focus?.line ?? 0, focus?.name, focus?.before)}
+              all={() => document.getElementById('rv-evidence')?.focus()}
+              discuss={topic => {
+                const f = topic.focus;
+                return !updating && !run.stale && f?.name && !f.before &&
+                  r.graph.nodes.some(n => n.after && n.file === f.file && n.name === f.name)
+                  ? <button className="rt-ai" onClick={() => discussReview(r, topic)}>Обсудить в Studio</button> : null;
+              }}
+              footer={<>TRACE группирует правки по тестам, связям и файлам. Отметка темы не одобряет код.
+                {' '}{(exercise || r.mode === 'native') && <button className="rt-link" onClick={()=>document.getElementById('rv-decision')?.focus()}>К решению</button>}</>}
+            />
+            <div className="rt-back">
+              <strong>Код и результаты тестов</strong>
+              <button onClick={()=>overviewStart.current?.scrollIntoView()}>К темам ↑</button>
+              <button onClick={()=>toggle(false)}>Скрыть разбор</button>
+            </div>
+          </> : <button className="rt-open" onClick={()=>toggle(true)}>Разобрать по темам · {topics.length} <ArrowUpRight size={14}/></button>}
+        </div>
+      )}
+      <section id="rv-evidence" tabIndex={-1} className={'rv-panel rv-verdict ' + (risk ? 'rv-risk' : '')} aria-live="polite">
         <div className="rv-summary">
           {risk ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
           <div>
@@ -299,11 +353,11 @@ export function ReviewReport({
               : ''
           }
         />
-        {r.mode === 'native' && <Outcome title="Прежняя проверка на новом коде" status={replay?.status} />}
+        {r.mode === 'native' && <Outcome title="Прежняя проверка в восстановленном снимке" status={replay?.reason === 'no_accepted_baseline' ? 'first' : replay?.status} />}
       </section>
       <div className="rv-grid">
         <div className="rv-tree">
-          <section className="rv-panel rv-box">
+          <section ref={tree} className="rv-panel rv-box">
             <h2>
               <Files aria-hidden="true" /> Изменённые файлы{' '}
               <small>
@@ -339,7 +393,7 @@ export function ReviewReport({
             <h2><ListChecks aria-hidden="true" /> Тесты <small>{tests.length}</small></h2>
             <div className="rv-test-list">
               {tests.map((t, i) => (
-                <button className="rv-test" data-status={t.status} key={i} onClick={() => openTest(t.file)}>
+                <button className="rv-test" data-status={t.status} key={i} onClick={() => openTest(t.file, t)}>
                   {t.status === 'passed' ? <CircleCheck /> : t.status === 'failed' ? <CircleX /> : <CircleAlert />}
                   <span>{t.name}<small>{t.status === 'passed' ? 'Прошёл' : t.status === 'failed' ? 'Упал' : t.status}</small></span>
                 </button>
@@ -378,10 +432,15 @@ export function ReviewReport({
             <h2 className={criteria?.changed ? 'rv-amber' : undefined}>
               {criteria?.changed ? 'Условия изменены' : 'Условия проверки'}
             </h2>
+            {failed && <div className="rt-failure">
+              <button onClick={()=>openTest(failed.files[0])}>{failed.steps[0].value} <ArrowUpRight size={15}/></button>
+              <p>{sample ? 'Контрольный заказ на 2 000 ₽ при сборке демо обошёлся в ' + sample.after.toLocaleString('ru') + ' ₽.'
+                : 'Фактическое значение в отчёте отсутствует. Проверьте вывод Vitest в проекте.'}</p>
+            </div>}
             {criteria?.changed ? (
               <>
                 {removed && replay?.status === 'passed' &&
-                  <p>Старый тест проходит на этом коде. Где теперь проверяется прежнее условие?</p>}
+                  <p>Старый тест проходит в восстановленной копии. Где теперь проверяется прежнее условие?</p>}
                 {criteria.changes.map((c, i) => (
                   <div className="rv-criterion" key={i}>
                     {c.file ? (
@@ -419,7 +478,11 @@ export function ReviewReport({
             {replay?.status === 'unavailable' && replay.reason !== 'incomplete_snapshot' && (
               <p>
                 {replay.reason === 'no_accepted_baseline'
-                  ? 'Ещё нет принятой версии для повтора.'
+                  ? 'Для повтора нужна более ранняя принятая версия.'
+                  : replay.reason === 'config_dependency_conflict'
+                    ? 'Код использует изменённую конфигурацию. При восстановлении она могла бы изменить поведение приложения.'
+                  : replay.reason === 'resource_outside_snapshot'
+                    ? 'Проект обращается к данным за пределами снимка. Повтор в копии мог бы дать неверный результат.'
                   : replay.reason === 'expected_dependency_conflict'
                     ? 'Безопасно отделить данные ожидания от реализации не удалось. Вынесите ожидаемые значения в отдельный файл с константами.'
                     : replay.reason === 'incomplete_criteria'
@@ -446,7 +509,7 @@ export function ReviewReport({
               <details>
                 <summary>Результаты Vitest · {tests.length}</summary>
                 {tests.map((t, i) => (
-                  <button className="rv-test" data-status={t.status} key={i} onClick={() => openTest(t.file)}>
+                  <button className="rv-test" data-status={t.status} key={i} onClick={() => openTest(t.file, t)}>
                     {t.name} · {t.status}
                   </button>
                 ))}
@@ -572,7 +635,7 @@ export function ReviewReport({
               {r.observations.length
                 ? 'Наблюдение относится только к входам теста.'
                 : 'Вызовы при выполнении не записывались.'}{' '}
-              Стрелки показывают связи в коде. Влияние на соседей — гипотеза.
+              Стрелки показывают связи в коде. Влияние на соседей — гипотеза. Повтор учитывает доступные файлы снимка. Динамические пути и внешние сервисы могут изменить результат.
             </p>
             {(r.graph.incomplete || r.graph.truncated) && (
               <p>Карта неполная. Часть узлов или связей не показана.</p>

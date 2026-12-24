@@ -1,8 +1,10 @@
+import { releaseExample } from './release-example.js';
+import { orders } from './orders.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildGraph, type Graph } from '../src/graph.js';
@@ -18,6 +20,7 @@ type Comparison = {
 
 export type ShowcaseStep = Comparison & {
   project: string;
+  sample?: number;
   version: number;
   architecture: Graph;
   previous?: Comparison;
@@ -107,7 +110,10 @@ test('preserves trailing slash', () => {
       },
     ],
   );
-  return [...payment, ...identity, ...paths];
+  const delivery = await captureProject(
+    'orders', 'checkout', 'Бесплатная доставка от 2 000 ₽', orders.initial, orders.updates, 8,
+  );
+  return [...payment, ...identity, ...paths, ...delivery];
 }
 
 // Each project gets its own Git root and in-memory history. All comparisons
@@ -117,7 +123,8 @@ async function captureProject(
   taskId: string,
   title: string,
   initial: Record<string, string>,
-  updates: Stage[],
+  updates: readonly Stage[],
+  expectedTests = 1,
 ): Promise<ShowcaseStep[]> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'trace-showcase-')));
   let db: History | undefined;
@@ -141,6 +148,7 @@ async function captureProject(
     const stages = [{ files: initial, status: 'passed', replay: 'unavailable' }, ...updates];
     for (const [index, stage] of stages.entries()) {
       for (const [file, contents] of Object.entries(stage.files)) {
+        await mkdir(dirname(join(root, file)), { recursive: true });
         await writeFile(join(root, file), contents);
         sources[file] = contents;
       }
@@ -148,7 +156,7 @@ async function captureProject(
       if (
         run.status !== stage.status ||
         run.replay?.status !== stage.replay ||
-        run.tests.length !== 1 ||
+        run.tests.length !== expectedTests ||
         run.criteria?.changed !== (stage.replay === 'passed' || stage.replay === 'failed')
       ) {
         throw Error(
@@ -164,7 +172,19 @@ async function captureProject(
       const { report, files } = await comparison(root, db, { ...selection, base: 'accepted' }, paths);
       // Studio needs the complete current graph, not just impacted symbols.
       const architecture = buildGraph({ ...sources });
+      // Isolated, fixed demo probe. The snapshot is authored in scripts/orders.ts.
+      // Never import a user's project or read arbitrary Vitest output here.
+      let sample: number | undefined;
+      if (initial === orders.initial) {
+        const { stdout } = await promisify(execFile)(process.execPath, [
+          '--import', 'tsx', '--input-type=module', '-e',
+          "import {total} from './shipping/total.ts'; console.log(total(2000));",
+        ], { cwd: root, timeout: 15000 });
+        sample = Number(stdout.trim());
+        if (!stdout.trim() || !Number.isSafeInteger(sample)) throw Error('Invalid shipping probe');
+      }
       data.push({
+        sample,
         project: name,
         version: run.revision,
         report,
@@ -197,6 +217,7 @@ async function generate() {
   await mkdir(directory, { recursive: true });
   if (!(await lstat(directory)).isDirectory()) throw Error('Expected a local .trace directory');
   const data = await showcaseData();
+  await writeFile(join(directory, 'release-review.json'), JSON.stringify(releaseExample()) + '\n');
   const temp = join(directory, '.showcase-' + randomUUID() + '.tmp');
   try {
     await writeFile(temp, JSON.stringify(data) + '\n', { flag: 'wx', mode: 0o600 });

@@ -24,7 +24,8 @@ import { AgentAvatar as Avatar } from './AgentAvatar';
 import { Frame, Badge, Connector, ManageUsage, ModelSelect, Setup } from './Agent';
 import { connectWindow, execute, providers, isProvider } from './connection';
 import { attach, bindProfile, disconnect, restoreProfiles } from './profiles';
-import { reviewLink } from './exercise';
+import { localReviewLink, reviewLink } from './exercise';
+import { takeDiscussion } from '../../review-discuss';
 import { RequestDetails } from './RequestDetails';
 import { buildRequest } from './assistant';
 import { Discussion, Receipt } from './Discussion';
@@ -260,7 +261,7 @@ function App({ old, initial }) {
 
   const [ai, setAi] = useState(0),
     [sel, setSel] = useState(
-      plan.nodes.find((n) => n.id === 'signup' || n.name === 'charge')?.id ?? plan.nodes[0]?.id,
+      old.review?.target ?? plan.nodes.find((n) => n.id === 'signup' || n.name === 'charge')?.id ?? plan.nodes[0]?.id,
     );
   const [tab, setTab] = useState(old.transient ? 3 : 0),
     [panel, setPanel] = useState(old.boardId && !plan.nodes.length ? 'right' : ''),
@@ -435,7 +436,11 @@ function App({ old, initial }) {
   function changeThread(delta) {
     setThread((t) => t && { ...t, ...delta });
   }
-  function discuss({ from, to }) {
+  useEffect(() => {
+    if (old.review?.warning) inform(old.review.warning);
+    if (old.review?.target) discuss({ from: old.review.target, review: true });
+  }, []);
+  function discuss({ from, to, review = false }) {
     if (locked || actual) return;
     if (!manual && !mode) return setPop({ type: 'provider' });
     if (!manual && (!session || !model)) {
@@ -463,7 +468,9 @@ function App({ old, initial }) {
         open: true,
         include: false,
         wider: false,
-        question: '',
+        question: review
+          ? 'Какие сценарии стоит проверить после изменения «' + title(get(from)) + '»? Что нельзя определить по схеме?'
+          : '',
         turns: [],
         history: false,
       });
@@ -1069,12 +1076,7 @@ function App({ old, initial }) {
           )}
           <a
             className="back"
-            href={
-              showcase
-                ? reviewLink
-                : '?view=map&task=' +
-                  encodeURIComponent(new URLSearchParams(location.search).get('task') || 'default')
-            }
+            href={showcase ? reviewLink : localReviewLink}
           >
             <ArrowLeft />
             Ревью TRACE
@@ -1942,8 +1944,8 @@ function App({ old, initial }) {
                 />
               </label>
               <p>
-                Профили используют разные наборы узлов. В запрос не попадает история. Перед отправкой можно
-                проверить весь текст запроса.
+                У каждого профиля свой набор узлов. В обсуждении можно добавить до двух последних
+                вопросов и ответов с тем же контекстом. Проверьте текст перед отправкой.
               </p>
               <div className="line">
                 <button className="primary">Сохранить</button>
@@ -2241,6 +2243,11 @@ function launch(initial, task, folder) {
       // Only a freshly typed task belongs to the account just connected.
       // Saved drafts still go through the normal profile isolation checks.
       if (prompt) old.profiles[0].prompt = prompt;
+      old.review = takeDiscussion(
+        old.reviewSnapshot ?? old.live,
+        old.live?.rawGraph?.nodes ?? old.base.nodes,
+        old.plan.nodes,
+      );
       root.render(<App old={old} initial={initial} />);
     })
     .catch((e) =>

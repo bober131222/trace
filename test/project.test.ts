@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { resourceInputs } from '../src/resources.js';
 import { inspectProject, snapshotProject } from '../src/project.js';
 
 let temp: string;
@@ -162,4 +163,53 @@ test('includes modules inside TRACE directories but excludes exchange data', asy
     expect(changed.files).toEqual(first.files);
     await put(file, 'original');
   }
+});
+
+test('literal resources affect freshness but stay out of public sources and persisted path lists', async () => {
+  await put('src/pay.ts', "import value from '../data/rate.txt?raw'; export const pay = () => Number(value)");
+  await put('src/notes.ts', "const value = 'data/unused.txt';");
+  const original = await snapshot();
+  await put('data/rate.txt', 'hidden-value-50');
+  const first = await snapshot();
+  expect(first.watched).toContain('data/rate.txt');
+  expect(first.paths).not.toContain('data/rate.txt');
+  expect(first.files).not.toHaveProperty('data/rate.txt');
+  expect(JSON.stringify(first)).not.toContain('hidden-value-50');
+  expect(first.fingerprint).not.toBe(original.fingerprint);
+  await put('data/rate.txt', 'hidden-value-00');
+  const updated = await snapshot();
+  expect(updated.fingerprint).not.toBe(first.fingerprint);
+  await put('data/unused.txt', 'unused');
+  expect((await snapshot()).fingerprint).toBe(updated.fingerprint);
+});
+
+test('resource discovery distinguishes static data, Node aliases and dotted TS module names', () => {
+  const inputs = resourceInputs({
+    'src/pay.ts': `
+      import { readFile as read } from 'node:fs/promises';
+      import { price } from './price.service';
+      import asset from './fixture?raw';
+      read('data/rate.csv');
+      new URL('./data.bin', import.meta.url);
+    `,
+    'src/price.service.ts': 'export const price = 1',
+  });
+  expect([...inputs].sort()).toEqual(['data/rate.csv', 'src/data.bin', 'src/fixture']);
+});
+
+test('ignored readers and URL queries still invalidate removed assets without storing source text', async () => {
+  await put('.gitignore', 'pay.ts\n');
+  await put('pay.ts', `import {existsSync} from 'node:fs'; existsSync('fixture.txt');`);
+  await put('view.ts', "new URL('./image.bin?v=1#icon', import.meta.url)");
+  const absent = await snapshot();
+  expect(absent.referenced).toEqual(new Set(['fixture.txt', 'image.bin']));
+  expect(absent.files['pay.ts']).toBeUndefined();
+  await put('fixture.txt', 'input');
+  const present = await snapshot();
+  expect(present.fingerprint).not.toBe(absent.fingerprint);
+  await put('image.bin', Buffer.from([0, 1, 2]));
+  const both = await snapshot();
+  expect(both.watched).toContain('image.bin');
+  await rm(join(root, 'image.bin'));
+  expect((await snapshot()).fingerprint).toBe(present.fingerprint);
 });

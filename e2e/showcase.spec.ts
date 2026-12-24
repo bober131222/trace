@@ -21,7 +21,7 @@ test('the published exercise works without API requests or uploading code', asyn
     const title = (name: string) => page.getByRole('heading', { name, exact: true });
     const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
     await expect(title('Что изменил ИИ в коде?')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Разобрать изменения' })).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Разобрать демо' })).toBeInViewport();
     const before = page.locator('.storyComparison code');
     await press('Было');
     await expect(before).toHaveText('expect(charge(1000)).toBe(50)');
@@ -30,7 +30,7 @@ test('the published exercise works without API requests or uploading code', asyn
     await press('Стало');
     await expect(page.getByText('Прежний тест упал')).toHaveCount(0);
     await expect(before).toHaveText('expect(charge(1000)).toBe(0)');
-    await page.getByRole('link', { name: 'Разобрать изменения' }).click();
+    await page.getByRole('link', { name: 'Найти ошибку в коде' }).click();
     const code = page.locator('.rv-code');
     await expect(title('Новый тест прошёл, прежний упал')).toBeVisible();
     await expect(code).toContainText('n === 1000');

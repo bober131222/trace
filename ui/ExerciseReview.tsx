@@ -118,7 +118,11 @@ export function ExerciseReview({ index, show, records, report, entries, update }
             key={value}
             disabled={value === 'Одобрить' && !!blocked}
             aria-pressed={current.decision === value}
-            onClick={() => update(index, 'decision', current.decision === value ? undefined : value)}
+            onClick={e => {
+              const section = e.currentTarget.closest('section');
+              update(index, 'decision', current.decision === value ? undefined : value);
+              requestAnimationFrame(() => section?.querySelector('[role=status]')?.scrollIntoView({block:'nearest'}));
+            }}
           >
             {value}
           </button>
@@ -130,7 +134,7 @@ export function ExerciseReview({ index, show, records, report, entries, update }
           ? 'Сохранить не удалось. До обновления страницы заметка и решение останутся в этой вкладке.'
           : current.decision || current.note
             ? 'Сохранено в этом браузере. Агент ничего не получит.'
-            : 'Заметка и решение сохраняются только в этом браузере.'}
+            : 'Заметка и решение сохраняются только в этом браузере. В демо агент их не получит.'}
       </small>
       </>}
       {count > 0 && (

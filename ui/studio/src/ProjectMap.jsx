@@ -15,7 +15,7 @@ const limits = {
   graph_limit: 'достигнут лимит анализа',
   analysis_failed: 'анализ прерван',
   syntax_error: 'есть ошибки синтаксиса',
-  partial_config: 'часть настроек TypeScript недоступна',
+  partial_config: 'часть настроек TypeScript недоступна, локальные импорты могут выглядеть внешними',
   conflicting_exports: 'есть неоднозначные экспорты',
   unresolved_call: 'есть нераспознанные вызовы',
   unresolved_import: 'есть нераспознанные импорты',

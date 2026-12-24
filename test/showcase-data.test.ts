@@ -4,19 +4,20 @@ import { showcaseData } from '../scripts/showcase-data.js';
 import * as native from '../src/native.js';
 import * as reporting from '../src/report.js';
 
-test('showcase captures native reports for three independent projects, including previous-version diffs', async () => {
+test('showcase captures native reports for four independent projects, including previous-version diffs', async () => {
   const checks = vi.spyOn(native, 'checkProject');
   const reports = vi.spyOn(reporting, 'makeReport');
   const diffs = vi.spyOn(reporting, 'fileDiff');
   try {
     const steps = await showcaseData();
-    expect(checks).toHaveBeenCalledTimes(8);
-    expect(reports).toHaveBeenCalledTimes(13);
-    expect(diffs).toHaveBeenCalledTimes(33);
+    expect(checks).toHaveBeenCalledTimes(12);
+    expect(reports).toHaveBeenCalledTimes(20);
+    expect(diffs).toHaveBeenCalledTimes(201);
     expect(steps.map((s) => [s.project, s.version])).toEqual([
       ['cashback-service', 1], ['cashback-service', 2], ['cashback-service', 3], ['cashback-service', 4],
       ['id-format', 1], ['id-format', 2],
       ['path-utils', 1], ['path-utils', 2],
+      ['orders', 1], ['orders', 2], ['orders', 3], ['orders', 4],
     ]);
     const payment = steps.slice(0, 4);
     const [a, b, c, d] = payment.map((step) => step.report);
@@ -60,7 +61,7 @@ test('showcase captures native reports for three independent projects, including
     }
     const captured = await Promise.all(diffs.mock.results.map((row) => row.value));
     const rendered = await Promise.all(reports.mock.results.map((row) => row.value));
-    expect(new Set(steps.map((step) => step.report.projectId)).size).toBe(3);
+    expect(new Set(steps.map((step) => step.report.projectId)).size).toBe(4);
     for (const [index, step] of steps.entries()) {
       const { id } = await checks.mock.results[index].value;
       const first = steps[index + 1 - step.version].report;
@@ -107,6 +108,13 @@ test('showcase captures native reports for three independent projects, including
     expect(paths.criteria?.changed).toBe(false);
     expect(paths.replay?.status).toBe('unchanged');
     expect(paths.testRun.tests).toMatchObject([{ name: 'preserves trailing slash', status: 'failed' }]);
+    expect(steps.slice(8).map(s => s.sample)).toEqual([2000,2250,2250,2000]);
+    const delivery = steps[9].report;
+    expect(delivery.changedFiles).toHaveLength(21);
+    expect(delivery.testRun.tests).toHaveLength(8);
+    expect(delivery.topics[0]).toMatchObject({kind: 'failed', focus: {file: 'shipping/rules.ts', line: 2}});
+    expect(steps[10].report.replay?.status).toBe('failed');
+    expect(steps[11].report.testRun.status).toBe('passed');
     const raw = JSON.stringify(steps);
     expect(raw).not.toContain(tmpdir());
     expect(raw).not.toContain(process.cwd());
@@ -117,4 +125,4 @@ test('showcase captures native reports for three independent projects, including
     reports.mockRestore();
     diffs.mockRestore();
   }
-}, 90000);
+}, 150000);

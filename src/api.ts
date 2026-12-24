@@ -264,7 +264,7 @@ export async function server(options: Options) {
         { ...criteria, files: db.files(task.versions[0].fingerprint) },
         { ...criteria, files: initial.files, paths: initial.paths },
       );
-      watcher = (options.watch ?? watchSources)(root, initial.paths, initial.directories);
+      watcher = (options.watch ?? watchSources)(root, initial.watched, initial.directories);
       phase = 'vitest_failed';
       run.observations = await runTests(project, plan, {
         signal,
