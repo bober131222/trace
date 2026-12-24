@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import {
   BadgeCheck,
   CircleCheck,
@@ -24,18 +24,25 @@ type Location = { file: string; line: number; name?: string; before?: boolean };
 type Props = {
   report: Report;
   query: string;
+  files?: Record<string, Diff>;
+  exercise?: ReactNode;
   locked: boolean;
   updating: boolean;
   feedback?: string;
   act: (name: string, body: object) => Promise<boolean>;
 };
 const tail = (path: string) => path.split('/').at(-1);
-function Code({ pos, query }: { pos: Location; query: string }) {
+function Code({ pos, query, files }: { pos: Location; query: string; files?: Record<string, Diff> }) {
   const [reply, set] = useState<Diff>();
   const [error, warn] = useState('');
   const code = useRef<HTMLDivElement>(null);
   const [offset, slide] = useState<number>();
   useEffect(() => {
+    if (files) {
+      if (Object.hasOwn(files, pos.file)) set(files[pos.file]);
+      else warn('Файла нет в учебном снимке.');
+      return;
+    }
     let stale = false;
     request<Diff>('diff?' + query + '&file=' + encodeURIComponent(pos.file))
       .then((d) => {
@@ -47,7 +54,7 @@ function Code({ pos, query }: { pos: Location; query: string }) {
     return () => {
       stale = true;
     };
-  }, [pos.file, query]);
+  }, [pos.file, query, files]);
   const diff = useMemo(() => reply && changes(reply.before ?? '', reply.after ?? ''), [reply]);
   const index =
     diff?.rows.findIndex((r) =>
@@ -127,7 +134,7 @@ function Outcome({ title, status, extra }: { title: string; status?: string; ext
   );
 }
 
-export function ReviewReport({ report: r, query, locked, updating, feedback, act }: Props) {
+export function ReviewReport({ report: r, query, locked, updating, feedback, act, files, exercise }: Props) {
   const { run, criteria, replay, testRun, requirement, changedFiles } = r;
   const [loc, go] = useState<Location>();
   const [text, note] = useState('');
@@ -228,7 +235,7 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
             <ImpactMap report={r} open={open} selected={position?.file} />
           </section>
           <div ref={source}>
-            {position && <Code key={JSON.stringify(position)} pos={position} query={query} />}
+            {position && <Code key={JSON.stringify(position)} pos={position} query={query} files={files} />}
           </div>
           <section className="rv-panel rv-box">
             <h2>
@@ -331,7 +338,8 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
               <p key={i}>{s}</p>
             ))}
           </section>
-          {r.mode === 'native' && (
+          {exercise}
+          {!exercise && r.mode === 'native' && (
             <section className="rv-panel rv-box">
               <h2>
                 <MessageSquareText />

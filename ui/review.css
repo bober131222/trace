@@ -528,5 +528,22 @@
 .rv-criterion code {
   font-variant-ligatures: none;
 }
-.rv-file span {flex-shrink:0;white-space:nowrap}
-.rv-file code {min-width:0;overflow-wrap:anywhere}
+.rv-file span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.rv-file code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rv-demo .rv-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rv-demo .rv-tools {
+  max-width: 100%;
+}
+.rv-demo .rv-head {
+  flex-wrap: wrap;
+}

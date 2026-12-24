@@ -194,6 +194,7 @@ function App() {
               </select>
             </label>
           )}
+          {online && <a className="rv-switch" href="./">Карта изменений</a>}
           {!online && <a className="rv-switch" href="?view=map">Карта изменений</a>}
           {online ? (
             <a
@@ -540,5 +541,8 @@ function App() {
 }
 const view = new URLSearchParams(location.search).get('view');
 const root = createRoot(document.getElementById('root')!);
-if (online || view === 'plans' || (!view && location.hash)) root.render(<App/>);
+if (online && view !== 'plans') {
+  void import('./Exercise.js').then(({Exercise})=>root.render(<Exercise/>)).catch(()=>root.render(<p role="alert">Не удалось открыть учебный проект. Обновите страницу или <a href="?view=plans">откройте план</a>.</p>));
+}
+else if (online || view === 'plans' || (!view && location.hash)) root.render(<App/>);
 else root.render(<Review fallback={<App/>} explicit={view==='map'}/>);

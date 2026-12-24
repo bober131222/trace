@@ -1,6 +1,6 @@
 {
   "name": "trace-review-workspace",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,8 +15,8 @@
     "trace": "tsx scripts/trace.ts",
     "build": "vite build ui --outDir ../dist --emptyOutDir",
     "start": "npm run build && npm run trace",
-    "e2e": "npm run build && playwright test e2e --workers=1",
-    "showcase": "vite build ui --mode showcase --base ./ --outDir ../.trace/site --emptyOutDir"
+    "e2e": "npm run build && npm run showcase && playwright test e2e --workers=1",
+    "showcase": "tsx scripts/showcase-data.ts && vite build ui --mode showcase --base ./ --outDir ../.trace/site --emptyOutDir"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

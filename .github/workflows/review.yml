@@ -36,4 +36,5 @@ jobs:
           name: map-screens-${{ github.sha }}
           path: ${{ runner.temp }}/trace-screens/*.png
           if-no-files-found: error
-      - run: npm run showcase
+      - run: git fetch --no-tags origin refs/tags/v0.1.0:refs/tags/v0.1.0
+      - run: node scripts/upgrade.mjs HEAD
