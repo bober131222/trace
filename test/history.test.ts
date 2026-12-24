@@ -23,7 +23,9 @@ test('immutable approvals survive restart, edits and switching projects', () => 
     const edited = { ...plan, point: 'A.c' };
     expect(db.import(edited)).toBe(id);
     expect(() => db.approve(id, plan, snap)).toThrow(/Черновик/);
-    db.save({ ...plan, point: 'Manual.edit' }, id);
+    const { proposals, revision } = db.get(id);
+    db.resolve(id, proposals[0].id, 'apply', revision);
+    db.save({ ...plan, point: 'Manual.edit' }, id, { baseDraft: edited, baseRevision: 2 });
     db.close();
     db = new History(path, '/b/проект');
     expect(db.list()).toEqual([]);

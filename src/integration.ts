@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { parsePlan, type Plan } from './plan.js';
 
 // Keep the installed test adapter independent of TRACE and its dependencies.
@@ -95,7 +96,15 @@ export async function installAdapter(root: string): Promise<string[]> {
   return added;
 }
 
-export async function readDraft(root: string): Promise<Plan | null> {
+const addressed = z.strictObject({
+  taskId: z.string().uuid(),
+  baseRevision: z.number().int().positive(),
+  plan: z.unknown(),
+});
+
+export async function readIncoming(root: string): Promise<{
+  plan: Plan; taskId?: string; baseRevision?: number;
+} | null> {
   const dir = join(root, '.trace');
   if (!await directory(dir, false)) return null;
   const raw = await readLocal(join(dir, 'plan.json'));
@@ -106,7 +115,15 @@ export async function readDraft(root: string): Promise<Plan | null> {
   } catch {
     throw new Error('Invalid JSON in .trace/plan.json');
   }
-  return parsePlan(value);
+  if (value && typeof value === 'object' && 'plan' in value) {
+    const { taskId, baseRevision, plan } = addressed.parse(value);
+    return { taskId, baseRevision, plan: parsePlan(plan) };
+  }
+  return { plan: parsePlan(value) };
+}
+
+export async function readDraft(root: string): Promise<Plan | null> {
+  return (await readIncoming(root))?.plan ?? null;
 }
 
 export async function writeExchange(root: string, name: 'approved' | 'report', value: unknown): Promise<void> {

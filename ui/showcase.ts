@@ -1,5 +1,5 @@
 import type { Sources, State } from '../src/api.js';
-import type { Run, Task, Version } from '../src/history.js';
+import type { Run, Version } from '../src/history.js';
 import { compare } from '../src/compare.js';
 import { parsePlan } from '../src/plan.js';
 import fixture from '../examples/cashback/plan.json' with { type: 'json' };
@@ -29,7 +29,9 @@ function sources(variant: string) {
 // A closed set of three compiled files makes the variant a stable snapshot ID.
 // The entire session belongs to this page. Reloading starts with the draft.
 const plan = parsePlan(fixture);
-const task: Task = { id: 'cashback', draft: plan, versions: [], runs: [] };
+const task: NonNullable<State['task']> = {
+  id: 'cashback', draft: plan, versions: [], runs: [], revision: 1, draftSource: 'legacy', proposals: [],
+};
 let variant: Variant = 'correct';
 let running: AbortController | undefined;
 

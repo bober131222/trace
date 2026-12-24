@@ -9,6 +9,15 @@ import type { Observation } from './observation.js';
 import { parseObservation, parsePlan, type Plan } from './plan.js';
 import { resolveTestFile } from './test-file.js';
 
+export class RunnerError extends Error {
+  constructor(
+    readonly code: 'timeout' | 'cancelled' | 'vitest_failed',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 type Project = { root: string; vitest: string };
 type Options = { signal?: AbortSignal; timeoutMs?: number };
 
@@ -44,22 +53,32 @@ try {
 }
 `;
 
-function execute(root: string, args: string[], env: NodeJS.ProcessEnv, { signal, timeoutMs = 30_000 }: Options) {
+function execute(
+  root: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  { signal, timeoutMs = 30_000 }: Options,
+) {
   return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) throw new Error('Vitest cancelled');
+    if (signal?.aborted) throw new RunnerError('cancelled', 'Vitest cancelled');
     const group = process.platform !== 'win32';
     const child = spawn(process.execPath, args, {
-      cwd: root, env, detached: group, stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: root,
+      env,
+      detached: group,
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding('utf8').on('data', chunk => { output = (output + chunk).slice(-8192); });
+      stream.setEncoding('utf8').on('data', (chunk) => {
+        output = (output + chunk).slice(-8192);
+      });
     }
 
     let failure: Error | undefined;
-    function stop(message: string) {
+    function stop(code: 'cancelled' | 'timeout', message: string) {
       if (failure) return;
-      failure = new Error(message);
+      failure = new RunnerError(code, message);
       // Terminate workers too. Wait for close before removing their event directory.
       try {
         if (group && child.pid) process.kill(-child.pid, 'SIGKILL');
@@ -68,27 +87,44 @@ function execute(root: string, args: string[], env: NodeJS.ProcessEnv, { signal,
         child.kill('SIGKILL');
       }
     }
-    const cancel = () => stop('Vitest cancelled');
+    const cancel = () => stop('cancelled', 'Vitest cancelled');
     signal?.addEventListener('abort', cancel, { once: true });
-    const timer = setTimeout(() => stop(`Vitest timed out after ${timeoutMs} ms`), timeoutMs);
-    child.once('error', error => { failure ??= error; });
+    const timer = setTimeout(() => stop('timeout', `Vitest timed out after ${timeoutMs} ms`), timeoutMs);
+    child.once('error', () => {
+      failure ??= new RunnerError('vitest_failed', 'Не удалось запустить Vitest');
+    });
     child.once('close', (code, reason) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
       if (failure) reject(failure);
-      else if (code !== 0) reject(new Error(`Vitest failed (${reason ?? code}): ${stripVTControlCharacters(output).trim()}`));
-      else resolve();
+      else if (code !== 0) {
+        // Vitest renders code frames and arbitrary exception text. Only export
+        // fixed assertion identifiers, never its raw output or source excerpts.
+        const marker = stripVTControlCharacters(output).match(
+          /TRACE_ASSERT:(?:missing-send|outbox-state|registration-state)\b/,
+        )?.[0];
+        reject(
+          new RunnerError(
+            'vitest_failed',
+            `Vitest failed (${reason ?? code})` + (marker ? ' ' + marker : ''),
+          ),
+        );
+      } else resolve();
     });
   });
 }
 
-export async function runTests(project: Project, rawPlan: Plan, options: Options = {}): Promise<Observation[]> {
+export async function runTests(
+  project: Project,
+  rawPlan: Plan,
+  options: Options = {},
+): Promise<Observation[]> {
   const plan = parsePlan(rawPlan);
   if (plan.testFile.startsWith('-')) throw new Error('testFile cannot be a flag');
   if (!isAbsolute(project.vitest) || basename(project.vitest) !== 'vitest.mjs') {
     throw new Error('Expected absolute path to local vitest.mjs');
   }
-  if (options.signal?.aborted) throw new Error('Vitest cancelled');
+  if (options.signal?.aborted) throw new RunnerError('cancelled', 'Vitest cancelled');
   const target = await resolveTestFile(project.root, plan);
   const api = createRequire(project.vitest).resolve('vitest/node');
   const dir = await mkdtemp(join(tmpdir(), 'trace-run-'));
@@ -97,17 +133,27 @@ export async function runTests(project: Project, rawPlan: Plan, options: Options
     const script = join(dir, 'worker.mjs');
     await mkdir(events);
     await writeFile(script, worker, { flag: 'wx', mode: 0o600 });
-    await execute(project.root, [script, pathToFileURL(api).href, target], {
-      ...process.env,
-      TRACE_RUN_DIR: events,
-      TRACE_SCENARIOS_JSON: JSON.stringify(plan.scenarios.map(({ id, input }) => ({ id, input }))),
-    }, options);
+    await execute(
+      project.root,
+      [script, pathToFileURL(api).href, target],
+      {
+        ...process.env,
+        TRACE_RUN_DIR: events,
+        TRACE_SCENARIOS_JSON: JSON.stringify(plan.scenarios.map(({ id, input }) => ({ id, input }))),
+      },
+      options,
+    );
 
     const rows: Observation[] = [];
     for (const file of await readdir(events, { withFileTypes: true })) {
       if (!file.isFile() || !file.name.endsWith('.json')) throw new Error('Unexpected Vitest event file');
       try {
-        rows.push(parseObservation(JSON.parse(await readFile(join(events, file.name), 'utf8'))));
+        const row = parseObservation(JSON.parse(await readFile(join(events, file.name), 'utf8')));
+        if (row.status === 'unverified')
+          row.error = row.attached
+            ? 'Не удалось получить результат наблюдения'
+            : 'Наблюдатель не подключился к методу';
+        rows.push(row);
       } catch (cause) {
         throw new Error(`Invalid observation in ${file.name}`, { cause });
       }

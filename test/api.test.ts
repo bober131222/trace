@@ -30,7 +30,7 @@ test('loopback trust, exact approvals, persisted evidence, cancellation, stale r
     const plan = structuredClone(draft);
     plan.scenarios.push({ ...plan.scenarios[0], id: 'extra' });
     await act('save', { id, plan, baseDraft: draft });
-    await act('approve', { id, plan });
+    await act('approve', { id, plan, baseRevision: 2 });
     expect(JSON.parse(await readFile(join(project, '.trace/approved.json'), 'utf8'))).toEqual(plan);
     expect((await post('trust', {}, 'https://example.test')).status).toBe(403);
     await expect(act('run', scope)).rejects.toThrow(/доверие/);

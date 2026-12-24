@@ -24,11 +24,13 @@ for (const { id, input } of scenarios(fallback)) {
       id, input, point: 'Mailer.send', target: mailer, method: 'send',
       run: () => signup(email, users, mailer),
     });
+    // Both entry points must verify the effects, even when the return value is correct.
+    const first = !registered.includes(email);
+    if (row.status !== 'observed') throw new Error('Observation unavailable');
+    expect(row.result).toBe(first);
+    expect(users, 'TRACE_ASSERT:registration-state').toEqual(new Set([...registered, email]));
+    if (first && !row.calls.length) throw new Error('TRACE_ASSERT:missing-send');
+    expect(mailer.outbox, 'TRACE_ASSERT:outbox-state').toEqual(first ? [email] : []);
     record(context, row);
-    if (!process.env.TRACE_RUN_DIR) {
-      expect(row.status).toBe('observed');
-      expect(mailer.outbox).toEqual(registered.includes(email) ? [] : [email]);
-      expect(users.has(email)).toBe(true);
-    }
   });
 }

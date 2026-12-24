@@ -2,13 +2,13 @@ import Fastify from 'fastify';
 import serve from '@fastify/static';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { History, type Run, type Task } from './history.js';
+import { DraftConflict, History, type Run, type Task } from './history.js';
 import { inspectProject, snapshotProject } from './project.js';
-import { readDraft, writeExchange } from './integration.js';
+import { readIncoming, writeExchange } from './integration.js';
 import { compare } from './compare.js';
 import { parsePlan } from './plan.js';
-import { runTests } from './runner.js';
-import { watchSources } from './watch.js';
+import { RunnerError, runTests } from './runner.js';
+import { WatchError, watchSources } from './watch.js';
 import { setExample } from './demo.js';
 
 export type State = {
@@ -18,13 +18,21 @@ export type State = {
   trusted: boolean;
   busy: boolean;
   tasks: { id: string; title: string }[];
-  task?: Task;
+  task?: ReturnType<History['get']>;
   stale: boolean;
   warning?: string;
 };
 export type Sources = { before: Record<string, string>; after: Record<string, string> };
-type Options = { project: string; database: string; demo?: boolean; ui?: string; timeoutMs?: number };
+type Options = {
+  project: string;
+  database: string;
+  demo?: boolean;
+  ui?: string;
+  timeoutMs?: number;
+  watch?: typeof watchSources;
+};
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const revision = z.number().int().positive();
 const idSchema = z.string().uuid();
 const variant = z.enum(['boundary', 'double', 'correct']);
 
@@ -33,11 +41,39 @@ export async function server(options: Options) {
   const project = await inspectProject(options.project);
   const { root } = project;
   const db = new History(options.database, root);
+  const key = db.snapshotKey();
+  const snapshot = (testFile: string) => snapshotProject(root, testFile, key);
   let trusted = false;
   let active: AbortController | undefined;
   let locked = false;
   let warning: string | undefined;
+  let importWarning: string | undefined;
+  let queue = Promise.resolve();
+  function syncDraft() {
+    queue = queue.then(async () => {
+      try {
+        const incoming = await readIncoming(root);
+        if (incoming) db.import(incoming.plan, incoming);
+        importWarning = undefined;
+      } catch (e) {
+        importWarning = message(e);
+      }
+    });
+    return queue;
+  }
+  await syncDraft();
+  let ticking = false;
+  const timer = setInterval(() => {
+    if (locked || ticking) return;
+    ticking = true;
+    void syncDraft().finally(() => {
+      ticking = false;
+    });
+  }, 500);
+  timer.unref();
   app.addHook('onClose', async () => {
+    clearInterval(timer);
+    await queue;
     active?.abort();
     db.close();
   });
@@ -62,20 +98,13 @@ export async function server(options: Options) {
       return reply.code(403).send({ error: 'Откройте TRACE по локальной ссылке из терминала' });
     }
   });
-  app.setErrorHandler((e, req, reply) => reply.code(400).send({ error: message(e) }));
+  app.setErrorHandler((e, req, reply) =>
+    reply.code(e instanceof DraftConflict ? 409 : 400).send({ error: message(e) }),
+  );
   if (options.ui) await app.register(serve, { root: options.ui, dotfiles: 'deny' });
 
-  async function syncDraft() {
-    const plan = await readDraft(root);
-    if (plan) return db.import(plan);
-  }
   app.get<{ Querystring: { id?: string } }>('/api/state', async (req) => {
-    let notice = warning;
-    try {
-      await syncDraft();
-    } catch (e) {
-      notice = message(e);
-    }
+    let notice = importWarning ?? warning;
     const tasks = db.list();
     const id = req.query.id || tasks[0]?.id;
     const task = id ? db.get(id) : undefined;
@@ -84,7 +113,7 @@ export async function server(options: Options) {
     let stale = !!last;
     if (last && version && !last.invalidated && last.version === version.number) {
       try {
-        stale = (await snapshotProject(root, version.plan.testFile)).fingerprint !== last.fingerprint;
+        stale = (await snapshot(version.plan.testFile)).fingerprint !== last.fingerprint;
       } catch (e) {
         notice = message(e);
       }
@@ -105,46 +134,75 @@ export async function server(options: Options) {
     const task = db.get(req.query.id);
     const run = task.runs.find((r) => r.id === req.query.runId);
     if (!run) throw Error('Запуск не найден');
+    if (!run.fingerprint) throw Error('Для этой попытки нет снимка кода');
     const version = task.versions.find((v) => v.number === run.version)!;
     return { before: db.files(version.fingerprint), after: db.files(run.fingerprint) } satisfies Sources;
   });
 
   async function execute(task: Task, signal: AbortSignal) {
     const { plan, number } = task.versions[0];
-    const start = Date.now();
-    const initial = await snapshotProject(root, plan.testFile);
-    const watch = watchSources(root, Object.keys(initial.files));
+    const run: Run = {
+      id: randomUUID(),
+      created: Date.now(),
+      duration: 0,
+      version: number,
+      fingerprint: '',
+      observations: [],
+      report: compare(plan, []),
+      invalidated: true,
+      failure: 'running',
+    };
+    run.report.issues.unshift('Нет завершённого результата проверки.');
+    // Reserve chronological order even if another server finishes first.
+    db.begin(task.id, run);
+    let initial: Awaited<ReturnType<typeof snapshot>> | undefined;
+    let watcher: ReturnType<typeof watchSources> | undefined;
+    let phase: 'snapshot_failed' | 'watch_failed' | 'vitest_failed' = 'snapshot_failed';
+    let reason = '';
     try {
-      let observations: Run['observations'] = [];
-      let error = '';
-      let invalidated = false;
-      try {
-        observations = await runTests(project, plan, { signal, timeoutMs: options.timeoutMs });
-        const end = await snapshotProject(root, plan.testFile);
-        invalidated = watch.changed() || initial.fingerprint !== end.fingerprint;
-        if (invalidated) error = 'Исходники изменились во время проверки. Запустите ещё раз.';
-      } catch (e) {
-        error = message(e);
+      initial = await snapshot(plan.testFile);
+      run.fingerprint = initial.fingerprint;
+      phase = 'watch_failed';
+      watcher = (options.watch ?? watchSources)(root, initial.paths, initial.directories);
+      phase = 'vitest_failed';
+      run.observations = await runTests(project, plan, { signal, timeoutMs: options.timeoutMs });
+      phase = 'snapshot_failed';
+      const end = await snapshot(plan.testFile);
+      phase = 'watch_failed';
+      if (watcher.changed() || initial.fingerprint !== end.fingerprint) {
+        run.failure = 'changed';
+        reason = 'Исходники изменились во время проверки. Запустите ещё раз.';
+      } else {
+        delete run.failure;
       }
-      if (signal.aborted) error = 'Проверка отменена';
-      const report = compare(plan, error ? [] : observations);
-      if (error) report.issues.unshift(error);
-      const run: Run = {
-        id: randomUUID(),
-        created: start,
-        duration: Date.now() - start,
-        version: number,
-        fingerprint: initial.fingerprint,
-        invalidated,
-        observations,
-        report,
-      };
-      db.record(task.id, run, initial);
-      await publish('report', { ...run, plan });
-      return run;
+    } catch (e) {
+      if (e instanceof RunnerError) {
+        run.failure = e.code;
+        reason = e.message;
+      } else if (phase === 'watch_failed' || e instanceof WatchError) {
+        run.failure = 'watch_failed';
+        reason = (e instanceof WatchError ? e : new WatchError(e)).message;
+      } else {
+        run.failure = phase;
+        reason =
+          phase === 'snapshot_failed'
+            ? 'Не удалось получить полный снимок проекта. Проверьте файлы и доступ к ним.'
+            : 'Не удалось выполнить Vitest или прочитать наблюдения.';
+      }
     } finally {
-      watch.close();
+      watcher?.close();
     }
+    if (signal.aborted) {
+      run.failure = 'cancelled';
+      reason = 'Проверка отменена';
+    }
+    run.duration = Date.now() - run.created;
+    run.invalidated = !!run.failure;
+    if (run.failure) run.observations = [];
+    run.report = compare(plan, run.observations);
+    if (reason) run.report.issues.unshift(reason);
+    if (db.finish(task.id, run, initial)) await publish('report', { ...run, plan });
+    return run;
   }
   async function publish(name: 'approved' | 'report', value: unknown) {
     warning = undefined;
@@ -170,10 +228,23 @@ export async function server(options: Options) {
       }
       if (action === 'save') {
         await syncDraft();
-        const key = body.id ? idSchema.parse(body.id) : undefined;
-        if (key && JSON.stringify(db.get(key).draft) !== JSON.stringify(body.baseDraft))
-          throw Error('Черновик изменился. Откройте свежую версию перед сохранением');
-        return { id: db.save(parsePlan(body.plan), key) };
+        const id = body.id === undefined ? undefined : idSchema.parse(body.id);
+        const saved = db.save(parsePlan(body.plan), id, {
+          baseRevision: revision.optional().parse(body.baseRevision),
+          baseDraft: body.baseDraft === undefined ? undefined : parsePlan(body.baseDraft),
+        });
+        return { id: saved, revision: db.get(saved).revision };
+      }
+      if (action === 'resolve') {
+        await syncDraft();
+        return {
+          revision: db.resolve(
+            idSchema.parse(body.id),
+            idSchema.parse(body.proposalId),
+            z.enum(['keep', 'apply']).parse(body.decision),
+            revision.parse(body.baseRevision),
+          ),
+        };
       }
       if (action === 'example' && options.demo) {
         await setExample(root, variant.parse(body.variant));
@@ -183,8 +254,8 @@ export async function server(options: Options) {
       if (action === 'approve') {
         await syncDraft();
         const plan = parsePlan(body.plan);
-        const snapshot = await snapshotProject(root, plan.testFile);
-        const result = db.approve(id, plan, snapshot);
+        const baseline = await snapshot(plan.testFile);
+        const result = db.approve(id, plan, baseline, revision.optional().parse(body.baseRevision));
         await publish('approved', plan);
         return result;
       }
@@ -197,8 +268,8 @@ export async function server(options: Options) {
         return await execute(task, active.signal);
       }
       if (action === 'accept') {
-        const snapshot = await snapshotProject(root, version.plan.testFile);
-        db.accept(id, idSchema.parse(body.runId), snapshot.fingerprint);
+        const current = await snapshot(version.plan.testFile);
+        db.accept(id, idSchema.parse(body.runId), current);
         return { ok: true };
       }
       throw Error('Неизвестная операция');

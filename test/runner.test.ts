@@ -77,7 +77,7 @@ test('runs only the selected test, supplies inputs without expectations and isol
 
 test.each([
   ['writeFileSync(event, "{}")', /Invalid observation/],
-  ['writeFileSync(event, "{}"); throw Error("check failed")', /check failed/],
+  ['writeFileSync(event, "{}"); throw Error("check failed")', /^Vitest failed \(1\)$/],
 ] as const)('rejects invalid or incomplete runs (%s)', async (body, error) => {
   await fixture(body, async project => {
     await expect(runTests(project, plan)).rejects.toThrow(error);

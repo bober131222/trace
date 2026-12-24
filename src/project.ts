@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { lstat, open, readFile, realpath, stat } from 'node:fs/promises';
+import { createHmac, randomBytes } from 'node:crypto';
+import { constants, lstatSync, type BigIntStats } from 'node:fs';
+import { lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -18,7 +18,11 @@ async function git(root: string, ...args: string[]) {
   // A caller running in a Git hook may have inherited another repository's index.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   const { stdout } = await execute('git', ['--no-optional-locks', ...args], {
-    cwd: root, env, encoding: 'buffer', maxBuffer: 8 * 1024 * 1024, timeout: 15_000,
+    cwd: root,
+    env,
+    encoding: 'buffer',
+    maxBuffer: 8 * 1024 * 1024,
+    timeout: 15_000,
   });
   return utf8.decode(stdout);
 }
@@ -39,10 +43,10 @@ async function dependency(root: string, name: string, entry: string) {
 
 export async function inspectProject(path: string) {
   const root = await realpath(path);
-  const top = await git(root, 'rev-parse', '--show-toplevel').catch(cause => {
+  const top = await git(root, 'rev-parse', '--show-toplevel').catch((cause) => {
     throw new Error('Expected a Git working tree', { cause });
   });
-  if (await realpath(top.replace(/\r?\n$/, '')) !== root) {
+  if ((await realpath(top.replace(/\r?\n$/, ''))) !== root) {
     throw new Error('Select the root of the Git project');
   }
   await dependency(root, 'typescript', 'lib/typescript.js');
@@ -54,27 +58,50 @@ export async function inspectProject(path: string) {
 const script = /\.[cm]?[jt]sx?$/i;
 const config = /\.(?:jsonc?|ya?ml|lock)$/i;
 const excluded = /^(?:\.git|\.trace|node_modules|\.env(?:\..*)?|\.npmrc)$/i;
-const secret = /(?:^|[._-])(?:secrets?|credentials?|tokens?|passwords?|private[-_]?keys?|service[-_]?accounts?)(?:[._-]|$)/i;
+const secret =
+  /(?:^|[._-])(?:secrets?|credentials?|tokens?|passwords?|private[-_]?keys?|service[-_]?accounts?)(?:[._-]|$)/i;
 const maxFile = 2 * 1024 * 1024;
 const maxTotal = 16 * 1024 * 1024;
 
 export function selected(path: string) {
-  return (script.test(path) || config.test(path)) && !path.split('/').some(part =>
-    !part || part === '..' || part === '.' || excluded.test(part) || secret.test(part));
+  return (
+    (script.test(path) || config.test(path)) &&
+    !path
+      .split('/')
+      .some((part) => !part || part === '..' || part === '.' || excluded.test(part) || secret.test(part))
+  );
 }
 
-async function source(root: string, path: string, remaining: number) {
+// Detect edits to an earlier file while the remaining files or the SQLite lock
+// are still pending. Keep metadata in memory, separate from the durable digest.
+class Scan {
+  #entries = new Map<string, Pick<BigIntStats, 'dev' | 'ino' | 'ctimeNs'>>();
+  remember(path: string, { dev, ino, ctimeNs }: BigIntStats) {
+    this.#entries.set(path, { dev, ino, ctimeNs });
+  }
+  verify() {
+    for (const [path, before] of this.#entries) {
+      const now = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+      if (!now || now.dev !== before.dev || now.ino !== before.ino || now.ctimeNs !== before.ctimeNs)
+        throw Error('Проект изменился во время чтения. Повторите проверку.');
+    }
+  }
+}
+
+async function source(root: string, path: string, remaining: number, scan: Scan) {
   // A tracked directory can have been replaced by a link in the working tree.
   let dir = root;
   for (const part of path.split('/').slice(0, -1)) {
     dir = join(dir, part);
-    if (!(await lstat(dir)).isDirectory()) return;
+    if (!(await lstat(dir)).isDirectory()) throw Error('Snapshot path changed');
   }
   const target = join(root, path);
-  if (!(await lstat(target)).isFile()) return;
+  if (!(await lstat(target)).isFile()) throw Error('Snapshot path changed');
   const file = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    const { size } = await file.stat();
+    const start = await file.stat({ bigint: true });
+    scan.remember(target, start);
+    const size = Number(start.size);
     if (size > maxFile || size > remaining) throw new Error(`Snapshot size limit exceeded at ${path}`);
     const bytes = Buffer.alloc(size + 1);
     let offset = 0;
@@ -83,10 +110,11 @@ async function source(root: string, path: string, remaining: number) {
       if (!bytesRead) break;
       offset += bytesRead;
     }
-    if (offset !== size) throw new Error(`File changed during snapshot: ${path}`);
+    if (offset !== size || (await file.stat({ bigint: true })).ctimeNs !== start.ctimeNs)
+      throw new Error(`File changed during snapshot: ${path}`);
     const data = bytes.subarray(0, size);
     if (data.includes(0)) throw new Error(`Binary source file: ${path}`);
-    return { text: utf8.decode(data), size };
+    return data;
   } finally {
     await file.close();
   }
@@ -101,32 +129,71 @@ async function revision(root: string) {
   }
 }
 
-export async function snapshotProject(root: string, testFile: string): Promise<ProjectSnapshot> {
+// Git decides which text may be displayed. It cannot be the authority on
+// executable files: a test can import ignored or generated project modules.
+async function inventory(root: string, scan: Scan) {
+  const paths: string[] = [];
+  const directories: string[] = [];
+  async function visit(prefix: string) {
+    const location = join(root, prefix);
+    const stat = await lstat(location, { bigint: true });
+    if (!stat.isDirectory()) throw Error('Snapshot path changed');
+    scan.remember(location, stat);
+    directories.push(prefix || '.');
+    if (directories.length > 10000) throw Error('Too many directories for a snapshot');
+    for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
+      if (entry.name === '.git' || entry.name === 'node_modules') continue;
+      if (
+        prefix === '.trace/' &&
+        ['plan.json', 'approved.json', 'report.json'].includes(entry.name) &&
+        entry.isFile()
+      )
+        continue;
+      const path = prefix + entry.name;
+      if (entry.isSymbolicLink()) {
+        throw Error('Неполный снимок проекта. Уберите символическую ссылку ' + path);
+      }
+      if (entry.isDirectory()) {
+        await visit(path + '/');
+      } else if (script.test(path) || config.test(path) || /^\.env(?:\.|$)/i.test(entry.name)) {
+        if (!entry.isFile()) throw Error('Неполный снимок проекта. Нестандартный файл ' + path);
+        if (paths.push(path) > 10_000) throw Error('Too many source files for a snapshot');
+      }
+    }
+  }
+  await visit('');
+  return { paths: paths.sort(), directories: directories.sort() };
+}
+
+// Standalone callers can compare snapshots inside one process. The server
+// supplies the local database key to keep checks valid across restarts.
+const processKey = randomBytes(32);
+export async function snapshotProject(root: string, testFile: string, key: Uint8Array = processKey) {
+  const scan = new Scan();
   const exclusions = ['--', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)**/.trace/**'];
-  const [head, listed, ignored] = await Promise.all([
+  const [head, listed, ignored, { paths, directories }] = await Promise.all([
     revision(root),
     git(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', ...exclusions),
     git(root, 'ls-files', '-z', '--cached', '--ignored', '--exclude-standard', ...exclusions),
+    inventory(root, scan),
   ]);
-  const skip = new Set(ignored.split('\0'));
-  const paths = [...new Set(listed.split('\0'))].filter(path => !skip.has(path) && selected(path)).sort();
-  if (paths.length > 10_000) throw new Error('Too many source files for a snapshot');
+  const visible = new Set(listed.split('\0'));
+  for (const path of ignored.split('\0')) visible.delete(path);
   const files: Record<string, string> = {};
+  const digest = createHmac('sha256', key).update(JSON.stringify(['trace-snapshot-v2', head, testFile]));
   let remaining = maxTotal;
   for (const path of paths) {
-    try {
-      const value = await source(root, path, remaining);
-      if (!value) continue;
-      files[path] = value.text;
-      remaining -= value.size;
-    } catch (error) {
-      // ls-files includes tracked deletions. Other read errors must block acceptance.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
+    const bytes = await source(root, path, remaining, scan);
+    remaining -= bytes.length;
+    const show = visible.has(path) && selected(path);
+    digest.update(JSON.stringify([path, bytes.length, show])).update(bytes);
+    if (show) files[path] = utf8.decode(bytes);
   }
   if (!script.test(testFile) || !Object.hasOwn(files, testFile)) {
-    throw new Error('testFile must be a non-ignored JS/TS file in the project');
+    throw Error('testFile must be a non-ignored JS/TS file in the project');
   }
-  const fingerprint = createHash('sha256').update(JSON.stringify([head, testFile, files])).digest('hex');
-  return { head, fingerprint, files };
+  // History stores only files and the aggregate fingerprint. Keep the complete
+  // watch list in memory for detecting temporary edits between snapshots.
+  scan.verify();
+  return { head, fingerprint: digest.digest('hex'), files, paths, directories, scan };
 }

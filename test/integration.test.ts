@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { installAdapter, readDraft, writeExchange } from '../src/integration.js';
+import { installAdapter, readDraft, readIncoming, writeExchange } from '../src/integration.js';
 import { runTests } from '../src/runner.js';
 import { compare } from '../src/compare.js';
 
@@ -127,3 +127,19 @@ test('the installed Codex instructions produce a working Vitest test with a user
   expect(rows).toHaveLength(4);
   expect(compare(approved, rows).status).toBe('matched');
 }, 15_000);
+
+test('accepts addressed drafts and rejects partial or malformed envelopes', async () => {
+  await mkdir(path('.trace'));
+  const write = (value: unknown) => writeFile(path('.trace/plan.json'), JSON.stringify(value));
+  const taskId = 'c01354af-f3e0-4b6c-a5c5-c3755834fe0a';
+  await write(plan);
+  expect(await readIncoming(root)).toEqual({ plan });
+  const envelope = { taskId, baseRevision: 2, plan };
+  await write(envelope);
+  expect(await readIncoming(root)).toEqual(envelope);
+  for (const invalid of [{ plan, taskId }, { plan, baseRevision: 1 }, { ...envelope, taskId: '../' },
+    { ...envelope, baseRevision: 0 }, { ...envelope, plan: {} }, { ...envelope, approve: true }]) {
+    await write(invalid);
+    await expect(readIncoming(root)).rejects.toThrow();
+  }
+});

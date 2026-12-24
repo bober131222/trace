@@ -135,12 +135,9 @@ test('empty repository receives a signup plan and detects a missing email with t
     await button(page, 'Запустить проверку').click();
     await trust(page, project);
     const summary = page.getByRole('heading', { name: /из \d/ });
-    await check(summary).toContainText('1 из 3');
-    await button(page, 'Замечание агенту').click();
-    await expect(page.getByLabel('Текст замечания')).toHaveValue(
-      /Ожидалось Mailer.send × 1.*результат true.*Получено Mailer.send × 0.*результат true/s,
-    );
-    await button(page, 'Закрыть').click();
+    await check(summary).toContainText('Не проверено');
+    await expect(page.getByText(/TRACE_ASSERT:missing-send/)).toBeVisible();
+    await expect(button(page, 'Принять результат')).toHaveCount(0);
     await writeFile(source, correct);
     await button(page, 'Повторить проверку').click();
     await check(summary).toContainText('3 из 3');
