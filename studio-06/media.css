@@ -1,0 +1,112 @@
+@font-face {
+  font-family: Manrope;
+  src: url(../assets/manrope-latin-wght-normal-B6Sd7_ZV.woff2);
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url(../assets/manrope-cyrillic-wght-normal-DfGDO6bq.woff2);
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #fffbf6;
+  background: #100f0f;
+  font:
+    16px/1.5 Manrope,
+    system-ui,
+    sans-serif;
+}
+main {
+  width: min(1360px, 92%);
+  margin: 0 auto 60px;
+}
+nav {
+  display: flex;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  padding: 22px 0;
+  border-bottom: 1px solid #34312f;
+  font-size: 14px;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+a:hover {
+  color: #ff9775;
+}
+nav a {
+  text-decoration: none;
+  font-weight: 650;
+}
+nav a:first-child {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  letter-spacing: -0.05em;
+  font-size: 20px;
+  font-weight: 800;
+}
+nav a:last-child {
+  padding: 10px 16px;
+  background: #ff8359;
+  color: #17100d;
+  border-radius: 12px;
+}
+nav a:last-child:hover {
+  background: #ff9978;
+}
+:focus-visible {
+  outline: 3px solid #ffc8a8;
+  outline-offset: 3px;
+}
+footer {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+p {
+  color: #c6c1be;
+  line-height: 1.6;
+  margin: 0;
+}
+button {
+  color: inherit;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: transparent;
+  font: inherit;
+}
+@media (max-width: 850px) {
+  nav {
+    gap: 14px;
+    font-size: 14px;
+    padding: 16px 0;
+  }
+  nav a:last-child {
+    padding: 9px 13px;
+  }
+}
+@media (max-width: 380px) {
+  nav {
+    gap: 10px;
+    font-size: 13px;
+  }
+  nav a:last-child {
+    padding: 9px;
+  }
+  nav a:first-child {
+    font-size: 17px;
+  }
+}

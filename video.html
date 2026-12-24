@@ -1,30 +1,196 @@
 <!doctype html>
-<html lang="ru"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRACE 0.2 · Почему зелёного теста недостаточно</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#f5f5ff;background:#16192b;font:16px/1.5 system-ui,sans-serif}
-main{width:min(1360px,92%);margin:0 auto 60px}nav{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;padding:24px 0;border-bottom:1px solid #343953;font-size:14px}
-nav strong{margin-right:auto;letter-spacing:1.6px;font-size:20px}a{color:#c6beff;text-underline-offset:4px}h1{font-size:clamp(23px,3vw,34px);line-height:1.18;margin:28px 0 15px;letter-spacing:-.03em}p{color:#c6cce3;margin:8px 0 20px}
-article{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px}video{display:block;width:100%;border-radius:15px;background:#0f1120;max-height:76vh}section{display:flex;flex-direction:column;gap:8px}button{cursor:pointer;display:flex;align-items:baseline;gap:14px;padding:13px;border:1px solid #3c4261;border-radius:10px;text-align:left;background:#232741;color:#f6f7ff;font:600 14px/1.5 system-ui}button:hover,button[aria-current=true]{border-color:#a89eff;background:#3a3278}time{font:13px monospace;color:#c3baff}button:focus-visible,video:focus-visible{outline:3px solid #accfff}section p,footer{font-size:14px;line-height:1.6}footer{margin-top:24px;display:flex;gap:20px;flex-wrap:wrap}
-@media(max-width:900px){article{display:block}section{margin-top:16px}nav{gap:12px;font-size:13px}nav strong{width:100%}}
-</style></head>
-<body><main><nav><strong>TRACE</strong><a href="./">Открыть упражнение</a><a href="https://github.com/bober131222/trace">GitHub</a><a download href="trace-02.mp4">Скачать MP4</a></nav>
-<h1>Тест прошёл. Что изменилось?</h1>
-<p>2 мин 16 с · Русские подписи, без звука · Локальная проверка учебного проекта с Codex и Vitest</p>
-<article><video controls playsinline preload="metadata" poster="review-02.png" src="trace-02.mp4" aria-label="Сеанс TRACE и Codex с поясняющими титрами"></video>
-<section aria-label="Главы записи">
-<button data-start="0"><time>00:00</time>Запрос агенту</button>
-<button data-start="11"><time>00:11</time>Принятая проверка на 50 ₽</button>
-<button data-start="18"><time>00:18</time>Новый отказ на карте</button>
-<button data-start="43"><time>00:43</time>Ожидание изменено на 0 ₽</button>
-<button data-start="68"><time>01:08</time>Возврат теста и замечание</button>
-<button data-start="84"><time>01:24</time>Исправление только кода</button>
-<button data-start="112"><time>01:52</time>История и решение</button>
-<p>Текст первого титра взят из запроса агенту. Для проверки детектора агент по заданию внёс ошибку и изменил тест. Действия рецензента автоматизированы. В кадре экран TRACE и настоящие результаты проверок.</p></section></article>
-<footer><a href="https://github.com/bober131222/trace/blob/v0.2.0/docs/release-02.md">Протокол сеанса</a><a href="trace.mp4">Скринкаст 0.1 с озвучкой</a></footer>
-</main><script>
-const video=document.querySelector('video'), chapters=[...document.querySelectorAll('button')];
-for(const el of chapters)el.onclick=()=>{video.currentTime=+el.dataset.start;video.play().catch(()=>video.focus())};
-video.ontimeupdate=()=>{const active=chapters.filter(x=>+x.dataset.start<=video.currentTime).at(-1);for(const x of chapters)x.setAttribute('aria-current',String(active===x))};
-</script></body></html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TRACE · Демонстрации</title>
+    <link rel="icon" href="assets/trace-CjZ8JJFS.svg" />
+    <link rel="stylesheet" href="studio-06/media.css" />
+    <style>
+      header {
+        margin-top: 32px;
+        display: inline-flex;
+        gap: 3px;
+        padding: 4px;
+        border-radius: 13px;
+        background: #201e1e;
+      }
+      header a {
+        padding: 8px 14px;
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 700;
+        color: #c5c0bf;
+        border-radius: 10px;
+      }
+      header a[aria-current] {
+        background: #3a3736;
+        color: white;
+      }
+      h1 {
+        font-size: clamp(28px, 3.8vw, 56px);
+        font-weight: 800;
+        line-height: 1.13;
+        margin: 22px 0 12px;
+        letter-spacing: -0.055em;
+        max-width: 22em;
+        text-wrap: balance;
+      }
+      p {
+        margin: 8px 0 24px;
+      }
+      article {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 310px;
+        gap: 24px;
+      }
+      video {
+        display: block;
+        width: 100%;
+        border-radius: 16px;
+        background: #0d0c0c;
+        max-height: 76vh;
+        border: 1px solid #383333;
+      }
+      section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      button {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        padding: 13px;
+        border: 1px solid #332f2e;
+        border-radius: 12px;
+        text-align: left;
+        background: #1a1818;
+        font:
+          650 14px/1.5 Manrope,
+          system-ui;
+      }
+      button:hover,
+      button[aria-current='true'] {
+        border-color: #ff9775;
+        background: #33231d;
+      }
+      time {
+        font: 13px monospace;
+        color: #ff9b7a;
+      }
+      section p {
+        font-size: 14px;
+        padding: 6px;
+      }
+      @media (max-width: 900px) {
+        article {
+          display: block;
+        }
+        section {
+          margin-top: 16px;
+        }
+        header {
+          margin-top: 20px;
+        }
+        main {
+          max-width: 720px;
+        }
+      }
+      @media (max-width: 380px) {
+        header a {
+          padding: 8px 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href="./"><img src="assets/trace-CjZ8JJFS.svg" width="30" height="26" alt="" />TRACE</a
+        ><a href="changes.html">До и после</a><a id="open" href="./?exercise=2">К упражнению</a>
+      </nav>
+      <header><a href="?view=studio">Мастерская 0.6</a><a href="video.html">Ревью 0.2</a></header>
+      <h1></h1>
+      <p id="subtitle"></p>
+      <article>
+        <video controls playsinline preload="metadata"></video>
+        <section aria-label="Главы записи"></section>
+      </article>
+      <footer>
+        <a id="download" download>Скачать MP4</a><a href="https://github.com/bober131222/trace">GitHub</a
+        ><a href="https://github.com/bober131222/trace/blob/v0.2.0/docs/release-02.md">Протокол ревью 0.2</a
+        ><a href="trace.mp4">Скринкаст 0.1 с озвучкой</a>
+      </footer>
+    </main>
+    <script>
+      const studio = new URLSearchParams(location.search).get('view') === 'studio';
+      const recording = studio
+        ? {
+            title: 'Как устроена мастерская TRACE',
+            info: '32 с · Без звука · Интерактивные примеры и выбор агента',
+            file: 'studio-06.mp4',
+            poster: 'studio-06.jpg',
+            chapters: [
+              [0, 'Знакомство с командой'],
+              [6.5, 'Два письма вместо одного'],
+              [14.2, 'Проверка кешбэка'],
+              [18.4, 'Контекст для каждой роли'],
+              [25.4, 'Выбор агента'],
+            ],
+            note: 'В записи использованы учебные данные. Попробуйте перетащить очередь и добавить второй путь к отправке письма. Упражнения работают без подключения к модели.',
+          }
+        : {
+            title: 'Тест прошёл. Что изменилось?',
+            info: '2 мин 16 с · Русские подписи, без звука · Локальная проверка учебного проекта с Codex и Vitest',
+            file: 'trace-02.mp4',
+            poster: 'review-02.png',
+            chapters: [
+              [0, 'Запрос агенту'],
+              [11, 'Принятая проверка на 50 ₽'],
+              [18, 'Новый отказ на карте'],
+              [43, 'Ожидание изменено на 0 ₽'],
+              [68, 'Возврат теста и замечание'],
+              [84, 'Исправление только кода'],
+              [112, 'История и решение'],
+            ],
+            note: 'Текст первого титра взят из запроса агенту. Для проверки детектора агент по заданию внёс ошибку и изменил тест. Действия рецензента автоматизированы. В кадре экран TRACE и настоящие результаты проверок.',
+          };
+      const get = (s) => document.querySelector(s);
+      document.title = 'TRACE · ' + recording.title;
+      document.querySelectorAll('header a')[studio ? 0 : 1].setAttribute('aria-current', 'page');
+      if (studio) {
+        get('#open').href = './#playground';
+        get('#open').textContent = 'Попробовать';
+      }
+      get('h1').textContent = recording.title;
+      get('#subtitle').textContent = recording.info;
+      get('#download').href = recording.file;
+      const video = get('video');
+      video.setAttribute('aria-label', recording.title);
+      video.poster = recording.poster;
+      video.src = recording.file;
+      const chapters = recording.chapters.map(([start, title]) => {
+        const el = document.createElement('button');
+        const time = document.createElement('time');
+        time.textContent = new Date(start * 1000).toISOString().slice(14, 19);
+        el.append(time, title);
+        el.onclick = () => {
+          video.currentTime = start;
+          video.play().catch(() => video.focus());
+        };
+        get('section').append(el);
+        return el;
+      });
+      const note = document.createElement('p');
+      note.textContent = recording.note;
+      get('section').append(note);
+      function update() {
+        const active = recording.chapters.findLastIndex(([start]) => video.currentTime >= start);
+        chapters.forEach((button, index) => button.setAttribute('aria-current', String(index === active)));
+      }
+      video.ontimeupdate = update;
+      update();
+    </script>
+  </body>
+</html>

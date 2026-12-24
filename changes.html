@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TRACE 0.6 · До и после</title>
+    <link rel="icon" href="assets/trace-CjZ8JJFS.svg" />
+    <link rel="stylesheet" href="studio-06/media.css" />
+    <style>
+      main {
+        width: min(1240px, 93%);
+      }
+      h1,
+      h2 {
+        letter-spacing: -0.05em;
+        line-height: 1.04;
+        font-weight: 800;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(34px, 5vw, 62px);
+        margin: 10px 0 24px;
+      }
+      h2 {
+        font-size: clamp(27px, 3vw, 39px);
+        margin: 0 0 20px;
+      }
+      em {
+        font-style: normal;
+        color: #ff9067;
+      }
+      article {
+        display: grid;
+        grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr);
+        gap: clamp(20px, 4vw, 70px);
+        min-height: 570px;
+        padding: 38px 0 46px;
+        align-items: start;
+      }
+      small {
+        display: block;
+        color: #ff956c;
+        font-size: 13px;
+        font-weight: 750;
+      }
+      #views {
+        display: grid;
+        gap: 4px;
+      }
+      #views button {
+        display: flex;
+        align-items: center;
+        text-align: left;
+        gap: 18px;
+        font-size: 16px;
+        min-height: 48px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        font-weight: 700;
+      }
+      #views span {
+        font: 13px monospace;
+        color: #aa9f96;
+      }
+      #views button:hover {
+        background: #211e1d;
+      }
+      #views button[aria-pressed='true'] {
+        background: #34241d;
+        border-color: #805038;
+      }
+      #views button[aria-pressed='true'] span {
+        color: #ff996d;
+      }
+      #caption {
+        margin-top: 22px;
+        font-size: 15px;
+      }
+      #pair {
+        display: flex;
+        justify-content: center;
+        align-items: start;
+        gap: 22px;
+      }
+      figure {
+        margin: 0;
+        max-width: 100%;
+        min-width: 0;
+      }
+      figure img {
+        display: block;
+        max-width: 100%;
+        width: auto;
+        height: auto;
+        max-height: 70vh;
+        margin: 0 auto;
+        border-radius: 16px;
+        border: 1px solid #383231;
+      }
+      figure a {
+        display: block;
+        cursor: zoom-in;
+      }
+      figcaption {
+        font-size: 14px;
+        color: #b9afaa;
+        margin: 0 0 10px 5px;
+        font-weight: 650;
+      }
+      figure:last-child figcaption {
+        color: #ff956c;
+      }
+      #switch {
+        display: none;
+        margin: 0 auto 18px;
+        width: max-content;
+        padding: 4px;
+        background: #231f1e;
+        border-radius: 13px;
+      }
+      #switch button {
+        padding: 9px 22px;
+        font-weight: 750;
+        font-size: 14px;
+        border-radius: 10px;
+        color: #c5c0bf;
+      }
+      #switch button[aria-pressed='true'] {
+        background: #433b38;
+        color: white;
+      }
+      .wide #switch {
+        display: flex;
+      }
+      .wide figcaption,
+      .wide figure[aria-hidden='true'] {
+        display: none;
+      }
+      section {
+        padding: 36px 0;
+        border-block: 1px solid #34312f;
+        display: grid;
+        grid-template-columns: minmax(230px, 1fr) minmax(0, 2.2fr);
+        gap: 40px;
+      }
+      section p + p {
+        margin-top: 16px;
+      }
+      strong {
+        color: #fffbf6;
+      }
+      @media (max-width: 850px) {
+        article,
+        section {
+          display: block;
+        }
+        #views {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        #views button {
+          font-size: 14px;
+          padding: 7px 10px;
+          min-height: 42px;
+          border-color: #353332;
+        }
+        #views span {
+          display: none;
+        }
+        #caption {
+          margin: 16px 0 20px;
+        }
+        article {
+          padding: 20px 0 36px;
+        }
+        h1 {
+          margin-bottom: 18px;
+        }
+        figure img {
+          max-height: 95vh;
+        }
+      }
+      @media (max-width: 620px) {
+        #switch {
+          display: flex;
+        }
+        figcaption,
+        figure[aria-hidden='true'] {
+          display: none;
+        }
+        #pair {
+          gap: 0;
+        }
+        #switch button {
+          padding: 9px 18px;
+        }
+        #views button {
+          padding: 6px 9px;
+        }
+        figure img {
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href="./"><img src="assets/trace-CjZ8JJFS.svg" width="30" height="26" alt="" />TRACE</a
+        ><a href="video.html?view=studio">Видео</a><a href="./#playground">Попробовать</a>
+      </nav>
+      <article>
+        <div>
+          <small>TRACE 0.5 → 0.6</small>
+          <h1>До и после<em>.</em></h1>
+          <div id="views" role="group" aria-label="Сравнить экраны"></div>
+          <p id="caption" aria-live="polite"></p>
+        </div>
+        <div id="comparison">
+          <div id="switch" role="group" aria-label="Версия интерфейса">
+            <button>До · 0.5</button><button>После · 0.6</button>
+          </div>
+          <div id="pair">
+            <figure>
+              <figcaption>До · 0.5</figcaption>
+              <a><img /></a>
+            </figure>
+            <figure>
+              <figcaption>После · 0.6</figcaption>
+              <a><img /></a>
+            </figure>
+          </div>
+        </div>
+      </article>
+      <section>
+        <h2>Что проверил аудитор</h2>
+        <div>
+          <p>
+            <strong>8 сценариев и 62 состояния интерфейса.</strong> Снимки сделаны в Chromium на учебных
+            данных. Проверены управление мышью, клавиатурой и касаниями, экраны от 320 пикселей, режим
+            уменьшенного движения и работа без WebGL.
+          </p>
+          <p>
+            <strong>Контекст и лимиты запросов.</strong> Три роли работают с общей схемой. У каждой свой
+            выбор узлов, задание и счётчик токенов. Текст перед отправкой совпал с тем, что получил тестовый
+            агент. Отмена не вызвала модель. Ограничения на 4 000 знаков и один запуск сработали. Списание
+            по реальной подписке не проверялось.
+          </p>
+          <p>
+            <strong>Правки в двух вкладках.</strong> При конфликте личной схемы сохранились оба черновика.
+            После удаления схемы во второй вкладке новая правка получила отдельный адрес. Личные схемы
+            сохраняются только в текущем браузере.
+          </p>
+          <p>
+            <strong>Границы проверки.</strong> Ответы моделей имитировались. Вход под личными аккаунтами и
+            работа в Safari на iPhone требуют отдельной проверки.
+            <a href="https://github.com/bober131222/trace/issues/12"
+              >Исследование с независимым разработчиком</a
+            >
+            покажет, помогает ли схема быстрее разбираться в изменениях.
+          </p>
+        </div>
+      </section>
+      <footer>
+        <a href="https://github.com/bober131222/trace/pull/48">Изменения на GitHub</a
+        ><a href="./?exercise=2">Проверить кешбэк</a
+        ><a href="studio-06/icons-license.txt">Лицензия на логотипы сервисов</a>
+      </footer>
+    </main>
+    <script>
+      const views = [
+        [
+          'phone',
+          'Подключение',
+          'На телефоне сразу видны способ оплаты, кнопка подключения и ссылка для перехода на компьютер. В ссылке нет текста задачи и ключей.',
+        ],
+        [
+          'canvas',
+          'Холст',
+          'У каждой роли свой персонаж. Выбранные связи на схеме и включённые узлы контекста выделены одним цветом.',
+        ],
+        [
+          'context',
+          'Контекст',
+          'На мобильном экране поместились переключатели функций, счётчик запусков и кнопка проверки запроса.',
+        ],
+        [
+          'review',
+          'Ревью',
+          'В ревью рядом с картой видно, как ожидаемый кешбэк поменялся с 50 ₽ на 0 ₽. Соседние результаты показывают, что прежний тест не прошёл.',
+        ],
+        [
+          'plan',
+          'План',
+          'Выбранный сценарий, его входные данные и ожидаемый результат теперь выделены тем же цветом, что узлы на холсте.',
+        ],
+      ];
+      const versions = [...document.querySelectorAll('#switch button')];
+      const figures = [...document.querySelectorAll('figure')];
+      const comparison = document.getElementById('comparison');
+      const single = matchMedia('(max-width:620px)');
+      let version = 1;
+      function show(v) {
+        version = v;
+        const one = single.matches || comparison.classList.contains('wide');
+        versions.forEach((button, i) => {
+          button.setAttribute('aria-pressed', String(i === v));
+          figures[i].setAttribute('aria-hidden', String(one && i !== v));
+        });
+      }
+      versions.forEach((el, i) => (el.onclick = () => show(i)));
+      single.addEventListener('change', () => show(version));
+      const buttons = views.map(([name, title, caption], index) => {
+        const button = document.createElement('button');
+        const num = document.createElement('span');
+        num.textContent = '0' + (index + 1);
+        button.append(num, title);
+        document.getElementById('views').append(button);
+        button.onclick = () => {
+          buttons.forEach((el) => el.setAttribute('aria-pressed', String(el === button)));
+          comparison.classList.toggle('wide', index !== 0 && index !== 2);
+          document.getElementById('caption').textContent = caption;
+          figures.forEach((figure, i) => {
+            const img = figure.querySelector('img');
+            img.src = 'studio-06/' + name + (i ? '-after.png' : '-before.png');
+            img.alt = title + ' в TRACE ' + (i ? '0.6' : '0.5') + '. Открыть в полном размере';
+            figure.querySelector('a').href = img.src;
+          });
+          show(version);
+        };
+        return button;
+      });
+      buttons[0].click();
+    </script>
+  </body>
+</html>
