@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createTwoFilesPatch } from 'diff';
 import { z } from 'zod';
 import { fileRole } from './criteria.js';
@@ -149,6 +150,7 @@ async function view(root: string, db: History, query: Selection) {
 
 export async function makeReport(root: string, db: History, input: unknown) {
   const query = reportQuery.parse(input);
+  const review = await view(root, db, query);
   const {
     current: run,
     before,
@@ -159,11 +161,28 @@ export async function makeReport(root: string, db: History, input: unknown) {
     accepted,
     stale,
     criteriaApproved,
-  } = await view(root, db, query);
+  } = review;
   const complete = !!(baseline.fingerprint && run.fingerprint);
   const current = buildGraph(after);
-  const origin = complete && baseline.fingerprint !== run.fingerprint ? buildGraph(before) : current;
-  // A first run has no changed symbols. Start at the discovered test module
+  const origin =
+    complete && baseline.fingerprint !== run.fingerprint && !isDeepStrictEqual(before, after)
+      ? buildGraph(before)
+      : current;
+  const noBaseline = 'noBaseline' in review && review.noBaseline;
+  const criteriaBase = 'criteriaBase' in review ? review.criteriaBase : baseline.kind;
+  const tests = new Set([...run.tests.map((t) => t.file), ...(run.setup ?? [])]);
+  const priority = new Set<string>();
+  for (const change of run.criteria?.changes ?? []) {
+    if (!change.file || change.kind !== 'test') continue;
+    tests.add(change.file);
+    if (baseline.kind !== 'previous') priority.add(change.file);
+  }
+  const changedFiles = complete
+    ? revisions(before, after, tests).sort(
+        (a, b) => Number(priority.has(b.file)) - Number(priority.has(a.file)),
+      )
+    : [];
+  // Without a source diff, start at the discovered test module
   // so its direct imports are still explorable without inventing a change.
   const testFile = run.tests[0]?.file ?? run.plan?.testFile;
   const seed =
@@ -171,8 +190,10 @@ export async function makeReport(root: string, db: History, input: unknown) {
     (origin === current
       ? current.nodes.find((n) => n.kind === 'module' && n.file === testFile)?.id
       : undefined);
-  const graph = impact(origin, current, { ...query, focus: seed });
+  const graph = impact(origin, current, { ...query, focus: seed, priority });
   const limitations = new Set(graph.limitations);
+  if (noBaseline) limitations.add('no_baseline');
+  if ('gitBaseUnavailable' in run && run.gitBaseUnavailable) limitations.add('git_unavailable');
   if (!complete) {
     limitations.add('missing_snapshot');
     graph.incomplete = true;
@@ -189,13 +210,19 @@ export async function makeReport(root: string, db: History, input: unknown) {
     ? 'Этот отчёт не подтверждает текущее состояние проекта.'
     : replay?.status === 'failed' && run.status === 'passed'
       ? 'Текущая проверка проходит. Прежняя проверка на этой реализации упала.'
-      : run.criteria?.changed
-        ? 'Изменились условия проверки. Сверьте их с принятым вариантом.'
-        : run.status !== 'passed'
-          ? 'Не все проверки пройдены. См. результаты Vitest.'
-          : 'report' in run && run.report.status !== 'matched'
-            ? 'Результат наблюдения расходится с планом или данных недостаточно.'
-            : 'Тесты в выбранной области прошли.';
+      : run.criteria?.incomplete
+        ? 'Не все источники условий доступны для сравнения. Проверьте импорты и исключённые файлы.'
+        : run.criteria?.changed
+          ? criteriaBase === 'head'
+            ? 'Условия проверки отличаются от Git HEAD. Сверьте изменения до первой приёмки.'
+            : 'Изменились условия проверки. Сверьте их с исходной версией.'
+          : run.status !== 'passed'
+            ? 'Не все проверки пройдены. См. результаты Vitest.'
+            : 'report' in run && run.report.status !== 'matched'
+              ? 'Результат наблюдения расходится с планом или данных недостаточно.'
+              : noBaseline
+                ? 'Тесты прошли. Сохранён первый снимок, более ранней версии для сравнения нет.'
+                : 'Тесты в выбранной области прошли.';
   return {
     version: 1,
     projectId,
@@ -215,10 +242,9 @@ export async function makeReport(root: string, db: History, input: unknown) {
       criteriaApproved,
       previousId: 'previousId' in run ? run.previousId : undefined,
       acceptedId: 'acceptedId' in run ? run.acceptedId : undefined,
+      criteriaBase,
     },
-    changedFiles: complete
-      ? revisions(before, after, new Set([...run.tests.map((t) => t.file), ...(run.setup ?? [])]))
-      : [],
+    changedFiles,
     requirement: plan
       ? {
           source: 'plan',
@@ -260,6 +286,7 @@ export async function fileDiff(root: string, db: History, input: unknown) {
     before: before[file] ?? null,
     after: after[file] ?? null,
     patch:
-      createTwoFilesPatch(file, file, old, next, undefined, undefined, { context: 3, timeout: 500 }) ?? null,
+      createTwoFilesPatch(file, file, old, next, undefined, undefined, { context: 3, timeout: 500 }) ??
+      null,
   };
 }

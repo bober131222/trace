@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { buildGraph, type Graph } from './graph.js';
+import { buildGraph, type Graph, type SymbolSpan } from './graph.js';
 import { snapshotProject } from './project.js';
 
 const identifier = z.string().regex(/^[\w.-]{1,1024}$/);
@@ -63,6 +63,7 @@ const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 const readGraph = z.strictObject({ fingerprint: z.union([z.literal(''), fingerprint]).optional() });
 const range = z
   .strictObject({
+    id: fingerprint.optional(),
     file: z.string().min(1).max(4096),
     line: positive,
     end: positive,
@@ -106,6 +107,20 @@ function fragment(text: string, lines: ReturnType<typeof offsets>, line: number,
   if (end === undefined) return text;
   const last = lines.get(end);
   if (last) return text.slice(start[0], last[1]);
+}
+
+// TypeScript and String.slice both count UTF-16 code units. Never expand a
+// selected symbol to whole lines or implicitly include a child declaration.
+function symbolCode(text: string, span: SymbolSpan) {
+  let cursor = span.start;
+  const chunks: string[] = [];
+  for (const [start, end] of span.children) {
+    if (start < cursor || end < start || end > span.end) return;
+    chunks.push(text.slice(cursor, start), '/* … */');
+    cursor = end;
+  }
+  chunks.push(text.slice(cursor, span.end));
+  return chunks.join('');
 }
 
 // Register after the local Host/Origin checks in api.ts. The project is always
@@ -184,22 +199,27 @@ export function registerStudio(
 
   const snapshot = () => snapshotProject(root, null, key);
   // Only cache static analysis. Each request still checks the current files.
-  let previous: { fingerprint: string; graph: Graph } | undefined;
-  app.get('/api/studio/graph', async (req, reply) => {
-    const query = readGraph.safeParse(req.query);
-    if (!query.success) return reply.code(400).send({ error: 'Неверный отпечаток проекта.' });
-    const { files, paths, fingerprint, scan } = await snapshot();
-    if (query.data.fingerprint === fingerprint) return { projectId, fingerprint };
+  let previous: { fingerprint: string; graph: Graph; spans: Map<string, SymbolSpan> } | undefined;
+  function analyze({ files, paths, fingerprint, scan }: Awaited<ReturnType<typeof snapshot>>) {
     if (previous?.fingerprint !== fingerprint) {
-      const graph = buildGraph(files);
+      const spans = new Map<string, SymbolSpan>();
+      const graph = buildGraph(files, spans);
       if (paths.some((path) => /\.[cm]?[jt]sx?$/i.test(path) && !Object.hasOwn(files, path))) {
         graph.incomplete = true;
         graph.limitations.push('excluded_files');
       }
       scan.verify();
-      previous = { fingerprint, graph };
+      previous = { fingerprint, graph, spans };
     }
-    return { projectId, ...previous };
+    return previous;
+  }
+  app.get('/api/studio/graph', async (req, reply) => {
+    const query = readGraph.safeParse(req.query);
+    if (!query.success) return reply.code(400).send({ error: 'Неверный отпечаток проекта.' });
+    const fresh = await snapshot();
+    const { fingerprint } = fresh;
+    if (query.data.fingerprint === fingerprint) return { projectId, fingerprint };
+    return { projectId, fingerprint, graph: analyze(fresh).graph };
   });
 
   app.get('/api/studio/code', async (req, reply) => {
@@ -225,9 +245,23 @@ export function registerStudio(
     const fresh = await snapshot();
     if (fresh.fingerprint !== fingerprint)
       return reply.code(409).send({ error: 'Код изменился. Обновите карту.' });
+    const { graph, spans } = analyze(fresh);
     const needed = new Map<string, Set<number>>();
-    for (const { file, line, end } of ranges) {
+    for (const { id, file, line, end } of ranges) {
       if (!Object.hasOwn(fresh.files, file)) return reply.code(404).send({ error: 'Файл недоступен.' });
+      if (id) {
+        const node = spans.get(id)?.node;
+        if (!node || node.file !== file || node.start !== line || node.end !== end)
+          return reply.code(400).send({ error: 'Не удалось определить границы символа. Обновите карту.' });
+        continue;
+      }
+      // Older clients request arbitrary lines. Reject overlapping symbols
+      // rather than guessing which declaration the user selected.
+      const matches = graph.nodes.filter(
+        (n) => n.file === file && n.kind !== 'module' && n.start <= end && n.end >= line,
+      );
+      if (matches.length > 1 || matches.some((node) => !spans.has(node.id)))
+        return reply.code(400).send({ error: 'Неоднозначный диапазон кода. Обновите Studio.' });
       if (!needed.has(file)) needed.set(file, new Set());
       needed.get(file)!.add(line).add(end);
     }
@@ -235,8 +269,10 @@ export function registerStudio(
     for (const [file, lines] of needed) byFile.set(file, offsets(fresh.files[file], lines));
     const codes: string[] = [];
     let size = 0;
-    for (const { file, line, end } of ranges) {
-      const code = fragment(fresh.files[file], byFile.get(file)!, line, end);
+    for (const { id, file, line, end } of ranges) {
+      const code = id
+        ? symbolCode(fresh.files[file], spans.get(id)!)
+        : fragment(fresh.files[file], byFile.get(file)!, line, end);
       if (code === undefined) return reply.code(400).send({ error: 'В файле нет указанных строк.' });
       size += code.length;
       if (size > 128_000)

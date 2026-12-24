@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { exercise, paymentMap } from './exercise';
 import { fromReport } from './trace';
 import { agents, demo, id } from './state';
 
 export const showcase = import.meta.env.MODE === 'showcase';
-export async function api(path, body, signal) {
+export async function api(path, body, signal, onReceipt) {
   if (showcase) throw Error('Для этой операции нужен локальный TRACE.');
   const r = await fetch('/api/' + path, {
     signal,
@@ -16,6 +17,14 @@ export async function api(path, body, signal) {
         }),
   });
   const v = await r.json();
+  if (onReceipt) {
+    try {
+      const receipt = r.headers.get('X-Trace-Usage');
+      if (receipt) onReceipt(JSON.parse(receipt));
+    } catch {
+      // A malformed usage header must not hide the agent's response.
+    }
+  }
   if (!r.ok) throw Object.assign(Error(v.error || 'Ошибка сервера'), { status: r.status });
   return v;
 }
@@ -26,15 +35,24 @@ function belongs(project, v) {
 function mapOf(data, ws) {
   belongs(ws.projectId, data);
   const graph = data.graph;
-  const plan = graph.nodes.length ? fromReport(data) : { nodes: [], edges: [], partial: true };
+  const view = (layer) => ({
+    ...(graph.nodes.length ? fromReport(data, layer) : { nodes: [], edges: [], partial: true }),
+    title: 'Архитектура',
+    source: ws.project,
+  });
+  const plan = view('auto');
+  const imports = plan.nodes.some((n) => n.kind !== 'module') ? view('imports') : plan;
+  const calls = plan === imports ? view('calls') : plan;
   const callSites = {};
-  const chosen = new Set(plan.edges.map((e) => e.from + '>' + e.to));
+  const chosen = new Set([...calls.edges, ...imports.edges].map((e) => e.from + '>' + e.to));
   for (const e of graph.edges) {
     const k = e.from + '>' + e.to;
     if (chosen.has(k) && e.resolution === 'resolved') callSites[k] ??= e.line;
   }
   return {
-    plan: { ...plan, title: 'Архитектура', source: ws.project },
+    plan,
+    calls,
+    imports,
     callSites,
     fingerprint: data.fingerprint,
     projectId: data.projectId,
@@ -42,7 +60,11 @@ function mapOf(data, ws) {
 }
 export function lookup(live, node) {
   if (!live || !node) return;
-  const matches = live.plan.nodes.filter((n) => n.name === node.name && n.file === node.file);
+  const layer = node.kind === 'module' ? live.imports : live.calls;
+  const matches = (layer ?? live.plan).nodes.filter(
+    (n) =>
+      n.name === node.name && n.file === node.file && (n.kind === 'module') === (node.kind === 'module'),
+  );
   if (matches.length === 1) return matches[0];
 }
 export async function codeAt(live, n, end, signal) {
@@ -55,7 +77,7 @@ export async function contextOf(live, nodes, signal) {
   const positions = nodes.map((n) => {
     const item = lookup(live, n);
     if (n.code || !item) return -1;
-    return ranges.push({ file: item.file, line: item.line, end: item.end ?? item.line }) - 1;
+    return ranges.push({ id: item.id, file: item.file, line: item.line, end: item.end ?? item.line }) - 1;
   });
   if (!ranges.length) return nodes;
   const { codes } = belongs(
@@ -71,14 +93,15 @@ export async function contextOf(live, nodes, signal) {
   );
 }
 export async function start() {
-  const ws = showcase ? { projectId: 'demo' } : await api('workspace');
+  const lesson = showcase && exercise !== null ? await paymentMap() : null;
+  const ws = showcase ? { projectId: lesson ? 'payment-' + exercise : 'demo' } : await api('workspace');
   const key = 'trace-studio.2.' + ws.projectId;
   let saved;
   try {
     saved = JSON.parse(localStorage.getItem(key));
   } catch {}
   const board = showcase
-    ? { revision: 0, plan: saved?.plan ?? demo }
+    ? { revision: 0, plan: saved?.plan ?? lesson?.plan ?? demo }
     : belongs(ws.projectId, await api('studio/board'));
   let live, warning;
   if (!showcase) {
@@ -95,7 +118,7 @@ export async function start() {
     : agents.map((a) => ({ ...a, id: id(), ids: plan.sample ? a.ids : [] }));
   return {
     plan,
-    base: showcase ? (saved?.base ?? demo) : plan,
+    base: showcase ? (saved?.base ?? lesson?.base ?? demo) : plan,
     profiles,
     ws,
     key,

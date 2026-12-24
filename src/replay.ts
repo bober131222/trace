@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { compareCriteria, fileRole, type Evidence } from './criteria.js';
+import { literalData } from './expectations.js';
+import { compareCriteria, expectationInputs, fileRole, type Evidence } from './criteria.js';
 import { selected } from './project.js';
 import { RunnerError, runNativeTests, type Suite } from './runner.js';
 
@@ -77,14 +78,37 @@ export async function replay(
   if (!before?.tests.length) return unavailable('missing_baseline');
   if (before.tests.some((t) => t.status !== 'passed')) return unavailable('invalid_baseline');
   if (!complete(before) || !complete(after)) return unavailable('incomplete_snapshot');
-  if (!compareCriteria(before, after).changed) return { status: 'unchanged', tests: [], issues: [] };
+  const criteria = compareCriteria(before, after);
+  if (criteria.incomplete) return unavailable('incomplete_criteria');
+  if (!criteria.changed) return { status: 'unchanged', tests: [], issues: [] };
   if (before.plan != null || after.plan != null) return unavailable('adapter_unsupported');
   const oldTests = new Set([...before.tests.map((t) => t.file), ...(before.setup ?? [])]);
   const newTests = new Set([...after.tests.map((t) => t.file), ...(after.setup ?? [])]);
+  const oldInputs = expectationInputs(before.files, oldTests, true);
+  const newInputs = expectationInputs(after.files, newTests, true);
+  // Restore accepted expectations only where the data is independent of
+  // both implementations. Mixed modules cannot establish a valid result.
+  for (const path of new Set([...oldInputs.expected, ...newInputs.expected])) {
+    const old = before.files[path],
+      next = after.files[path];
+    if (old === next) continue;
+    if (
+      oldInputs.actualIncomplete ||
+      newInputs.actualIncomplete ||
+      oldInputs.actual.has(path) ||
+      newInputs.actual.has(path) ||
+      (old !== undefined && !literalData(path, old)) ||
+      (next !== undefined && !literalData(path, next))
+    )
+      return unavailable('expected_dependency_conflict');
+    oldTests.add(path);
+    newTests.add(path);
+  }
   // Restoring an includeSource test also restores the implementation under
   // test. A pass in that mixed file says nothing about the new implementation.
   for (const path of new Set([...oldTests, ...newTests])) {
-    const old = before.files[path], next = after.files[path];
+    const old = before.files[path],
+      next = after.files[path];
     if (old !== next && [old, next].some((text) => /\bimport\s*\.\s*meta\s*\.\s*vitest\b/.test(text ?? '')))
       return unavailable('in_source_test');
   }

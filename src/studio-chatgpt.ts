@@ -1,3 +1,4 @@
+import { quota } from './studio-usage.js';
 import type { FastifyInstance } from 'fastify';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -166,12 +167,7 @@ export function registerChatGPT(
   auth: Auth,
   http = fetch,
 ) {
-  const record = db.prepare(
-    'INSERT INTO studio_usage(project,agent,model,input,output,at,status) VALUES(?,?,?,?,?,?,?)',
-  );
-  const recent = db.prepare(
-    "SELECT COUNT(*) AS used FROM studio_usage WHERE project=? AND agent=? AND model GLOB 'chatgpt/*' AND at>?",
-  );
+  const budget = quota(db, projectId, 'chatgpt');
   let cache: { active?: string; revision?: number; at: number; models: Model[] } | undefined;
   let running: AbortController | undefined;
   app.addHook('preClose', async () => running?.abort());
@@ -214,7 +210,7 @@ export function registerChatGPT(
     const parsed = task.safeParse(req.body);
     if (!parsed.success || parsed.data.projectId !== projectId)
       return reply.code(400).send({ error: 'Проверьте проект и параметры запроса.' });
-    const { agentId, model, prompt, requestLimit } = parsed.data;
+    const { model, prompt } = parsed.data;
     const account = auth.status();
     if (!account.ready || account.pending) return reply.code(403).send({ error: reasons.login });
     if (parsed.data.revision !== account.revision)
@@ -222,10 +218,7 @@ export function registerChatGPT(
         .code(409)
         .send({ error: 'Сессия ChatGPT изменилась. Подключите агента и выберите модель заново.' });
     if (running) return reply.code(429).send({ error: 'Подождите завершения текущего запроса.' });
-    if (
-      Number(recent.get(projectId, agentId, new Date(Date.now() - 86400000).toISOString())?.used) >=
-      requestLimit
-    )
+    if (budget.exhausted(parsed.data))
       return reply
         .code(429)
         .send({ error: 'Достигнут предел запросов этого агента к ChatGPT за 24 часа.' });
@@ -235,8 +228,8 @@ export function registerChatGPT(
     const timeout = AbortSignal.timeout(120000);
     const signal = AbortSignal.any([ctrl.signal, timeout]);
     const usage: Counts = { input: null, output: null };
-    let sent = false,
-      outcome: Status | 'ok' = 'error';
+    let complete: ReturnType<typeof budget.reserve>;
+    let outcome: Status | 'ok' = 'error';
     try {
       const token = await access();
       if (!(await list(token, account.active, account.revision)).some((m) => m.id === model))
@@ -250,7 +243,11 @@ export function registerChatGPT(
       )
         throw new Failure('login');
       if (reply.raw.destroyed || signal.aborted) throw new Failure('cancelled');
-      sent = true;
+      complete = budget.reserve(parsed.data, reply);
+      if (!complete)
+        return reply
+          .code(429)
+          .send({ error: 'Достигнут предел запросов этого агента к ChatGPT за 24 часа.' });
       const stream = await request(http, 'responses', token, signal, {
         model,
         store: false,
@@ -269,20 +266,12 @@ export function registerChatGPT(
             ? error.status
             : 'error';
       if (outcome === 'login' || outcome === 'model') cache = undefined;
-      return reply.code(code(outcome)).send({ error: reasons[outcome] });
+      reply.code(code(outcome));
+      return { error: reasons[outcome] };
     } finally {
       running = undefined;
       reply.raw.off('close', cancel);
-      if (sent)
-        record.run(
-          projectId,
-          agentId,
-          'chatgpt/' + model,
-          usage.input,
-          usage.output,
-          new Date().toISOString(),
-          outcome,
-        );
+      complete?.(outcome, usage.input, usage.output);
     }
   });
 }

@@ -31,7 +31,8 @@ Example: insert validation validate (id v) between A and B.
 
 const invalid = () => new Error('Проверьте модель, запрос и выбранные узлы.');
 const badReply = () => new Error('Модель вернула некорректное предложение для схемы.');
-const valid = (value, limit) => typeof value === 'string' && value.length <= limit && value.trim().length > 0;
+const valid = (value, limit) =>
+  typeof value === 'string' && value.length <= limit && value.trim().length > 0;
 const validModel = (name) =>
   valid(name, 256) && /^[a-z0-9][a-z0-9._:/-]*$/i.test(name) && !/[:.-]cloud(?:$|[:.-])/i.test(name);
 
@@ -137,7 +138,8 @@ export async function models(signal, port) {
     ...new Set(
       data.models
         .filter(
-          (m) => !m?.remote_host && !m?.remote_model && !m?.details?.remote_host && !m?.details?.remote_model,
+          (m) =>
+            !m?.remote_host && !m?.remote_model && !m?.details?.remote_host && !m?.details?.remote_model,
         )
         .map((m) => m?.name)
         .filter(validModel),
@@ -155,6 +157,7 @@ export function proposal(content, selected) {
   }
   if (
     !valid(result?.message, 2400) ||
+    Object.keys(result).some((k) => !['message', 'nodes', 'edges', 'removeEdges'].includes(k)) ||
     !Array.isArray(result.nodes) ||
     result.nodes.length > 8 ||
     !Array.isArray(result.edges) ||
@@ -220,7 +223,12 @@ export async function ask(request, signal, { port, onUsage } = {}) {
   // before validating its completion and the JSON inside message.content.
   const usage = { input: count(data?.prompt_eval_count), output: count(data?.eval_count) };
   onUsage?.(usage);
-  if (data?.done !== true || data.done_reason === 'length' || data.error || data.message?.tool_calls?.length)
+  if (
+    data?.done !== true ||
+    data.done_reason === 'length' ||
+    data.error ||
+    data.message?.tool_calls?.length
+  )
     throw badReply();
   return {
     ...proposal(data.message?.content, selected),

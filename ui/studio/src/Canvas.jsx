@@ -1,5 +1,6 @@
 import React, { useRef, useState, useLayoutEffect } from 'react';
 import {
+  Search,
   MousePointer2,
   MousePointerSquareDashed,
   StickyNote,
@@ -83,6 +84,7 @@ export function Canvas({
   fitKey,
   inspect,
   onContext,
+  navigate,
   onEditing,
   readOnly = false,
 }) {
@@ -132,7 +134,7 @@ export function Canvas({
     setMove(null);
     setMarquee(null);
   }
-  function fit(list = all) {
+  function fit(list = all, automatic = false) {
     const { clientWidth: w, clientHeight: h } = area.current;
     const box = bounds(list);
     const top = h < 400 ? 48 : 85;
@@ -140,6 +142,16 @@ export function Canvas({
     const z = list.length
       ? Math.max(0.001, Math.min(1.13, (w - 44) / box.w, Math.max(70, h - top - bottom) / box.h))
       : 1;
+    if (automatic && z < 0.6 && (list.length > 8 || z < 0.26)) {
+      const focus = node(proposal?.fresh[0]) ?? node(sel) ?? list[0];
+      const zoom = Math.min(1, Math.max(0.65, (w - 54) / 450));
+      setView({
+        x: w / 2 - zoom * (focus.x + 96),
+        y: (h + top - bottom) / 2 - zoom * (focus.y + 44),
+        z: zoom,
+      });
+      return;
+    }
     setView({
       x: w / 2 - z * (box.x + box.w / 2),
       y: (h + top - bottom) / 2 - z * (box.y + box.h / 2),
@@ -148,7 +160,7 @@ export function Canvas({
   }
   const latestFit = useRef(fit);
   useLayoutEffect(() => {
-    latestFit.current = fit;
+    latestFit.current = () => fit(all, true);
   });
   useLayoutEffect(() => {
     const ob = new ResizeObserver(() => {
@@ -184,11 +196,7 @@ export function Canvas({
       e.preventDefault();
       if (drag.current) return;
       const b = element.getBoundingClientRect();
-      zoom(
-        Math.exp(Math.max(-0.25, Math.min(0.25, -e.deltaY * 0.002))),
-        e.clientX - b.x,
-        e.clientY - b.y,
-      );
+      zoom(Math.exp(Math.max(-0.25, Math.min(0.25, -e.deltaY * 0.002))), e.clientX - b.x, e.clientY - b.y);
     }
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
@@ -474,12 +482,7 @@ export function Canvas({
                   strokeWidth="17"
                   fill="none"
                   onPointerDown={(e) => {
-                    if (
-                      tool === 'select' &&
-                      !space.current &&
-                      e.button === 0 &&
-                      e.pointerType !== 'touch'
-                    )
+                    if (tool === 'select' && !space.current && e.button === 0 && e.pointerType !== 'touch')
                       stop(e);
                   }}
                   onClick={() => !locked && tool === 'select' && modal({ type: 'edge', l })}
@@ -580,22 +583,35 @@ export function Canvas({
           {graph.sample ? ' · Пример' : graph.partial ? ' · Частичная карта' : ''}
         </small>
       </div>
-      {!proposal && !inspecting && (
+      {!proposal && (
         <div className="float history" onPointerDown={(e) => e.stopPropagation()}>
           <IconBtn
-            icon={Keyboard}
-            label="Клавиши холста"
-            disabled={locked}
-            onClick={() => setDraft({ help: true })}
+            icon={Search}
+            label="Найти узел или связь"
+            disabled={locked && !inspecting}
+            onClick={() => navigate()}
           />
-          <IconBtn icon={Undo2} label="Отменить" disabled={locked || !canUndo} onClick={undo} />
-          <IconBtn icon={Redo2} label="Повторить" disabled={locked || !canRedo} onClick={redo} />
+          {!inspecting && (
+            <>
+              <IconBtn
+                icon={Keyboard}
+                label="Клавиши холста"
+                disabled={locked}
+                onClick={() => setDraft({ help: true })}
+              />
+              <IconBtn icon={Undo2} label="Отменить" disabled={locked || !canUndo} onClick={undo} />
+              <IconBtn icon={Redo2} label="Повторить" disabled={locked || !canRedo} onClick={redo} />
+            </>
+          )}
         </div>
       )}
       {proposal ? (
         <div className="proposal" onPointerDown={(e) => e.stopPropagation()}>
           <b>Предложение · {proposal.author}</b>
           <p>{proposal.message}</p>
+          <small>
+            Новых узлов · {proposal.fresh.length}　Связи · +{proposal.added.length} / −{proposal.removed}
+          </small>
           <div className="line">
             <button className="soft" onClick={() => answer(false)}>
               <X />

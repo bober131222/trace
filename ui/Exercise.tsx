@@ -18,7 +18,10 @@ const guidance = [
   'Снова ожидаем 50 ₽. Отказ срабатывает только при сумме ниже порога. Прежнее условие сохранилось.',
 ];
 export function Exercise() {
-  const [index, show] = useState(2);
+  const [index, show] = useState(() => {
+    const value = new URLSearchParams(location.search).get('exercise');
+    return value && /^[0-3]$/.test(value) ? Number(value) : 2;
+  });
   const { report, files } = steps[index];
   return (
     <div className="rv rv-demo">
@@ -33,7 +36,7 @@ export function Exercise() {
             cashback-service
           </div>
           <div className="live">Учебный проект</div>
-          <a className="rv-switch" href="?view=studio">Studio</a>
+          <a className="rv-switch" href={'?view=studio&exercise=' + index}>Studio</a>
           <a className="rv-switch" href="?view=plans">
             План и вызовы
           </a>

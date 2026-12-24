@@ -86,6 +86,7 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
     ws?.generation,
   ]);
   const report = query === result?.query ? result.report : undefined;
+  const criteriaBase = report?.run.criteriaBase ?? report?.baseline.kind;
   useEffect(() => {
     if (!ws || !runId || fetching || offline) return;
     let finished = false;
@@ -175,7 +176,9 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
               <Square />
             </button>
           )}
-          <a className="rv-switch" href={'?view=studio&task='+encodeURIComponent(taskId)}>Studio</a>
+          <a className="rv-switch" href={'?view=studio&task=' + encodeURIComponent(taskId)}>
+            Studio
+          </a>
           <a className="rv-switch" href={'?view=plans' + (adapter ? '#' + adapter : '')}>
             Планы и наблюдения
           </a>
@@ -281,7 +284,13 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
             {runId && (
               <select aria-label="С чем сравнить" value={base} onChange={(e) => compare(e.target.value)}>
                 <option value="accepted">
-                  {report?.baseline.kind === 'initial' ? 'С первым снимком' : 'С последней приёмкой'}
+                  {criteriaBase === 'head'
+                    ? 'С Git HEAD'
+                    : criteriaBase === 'initial'
+                      ? 'С первым снимком'
+                      : criteriaBase
+                        ? 'С последней приёмкой'
+                        : 'Загружаем версию…'}
                 </option>
                 <option value="previous" disabled={!!task && task.history.at(-1)?.id === runId}>
                   С прошлой попыткой

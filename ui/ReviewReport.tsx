@@ -32,7 +32,17 @@ type Props = {
   act: (name: string, body: object) => Promise<boolean>;
 };
 const tail = (path: string) => path.split('/').at(-1);
-function Code({ pos, query, files }: { pos: Location; query: string; files?: Record<string, Diff> }) {
+function Code({
+  pos,
+  query,
+  files,
+  noBaseline,
+}: {
+  pos: Location;
+  query: string;
+  files?: Record<string, Diff>;
+  noBaseline: boolean;
+}) {
   const [reply, set] = useState<Diff>();
   const [error, warn] = useState('');
   const code = useRef<HTMLDivElement>(null);
@@ -75,7 +85,7 @@ function Code({ pos, query, files }: { pos: Location; query: string; files?: Rec
           {pos.line ? ':' + pos.line : ''}
           {pos.name ? ' · ' + pos.name : ''}
         </code>
-        {diff && (
+        {diff && !noBaseline && (
           <span>
             +{diff.added}　−{diff.removed}
           </span>
@@ -134,8 +144,19 @@ function Outcome({ title, status, extra }: { title: string; status?: string; ext
   );
 }
 
-export function ReviewReport({ report: r, query, locked, updating, feedback, act, files, exercise }: Props) {
+export function ReviewReport({
+  report: r,
+  query,
+  locked,
+  updating,
+  feedback,
+  act,
+  files,
+  exercise,
+}: Props) {
   const { run, criteria, replay, testRun, requirement, changedFiles } = r;
+  const noBaseline = r.limitations.includes('no_baseline');
+  const gitUnavailable = r.limitations.includes('git_unavailable');
   const [loc, go] = useState<Location>();
   const [text, note] = useState('');
   const [confirm, ask] = useState(false);
@@ -211,11 +232,19 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
           <div>
             <h2>{info}</h2>
             <p>
-              {r.baseline.kind === 'initial'
-                ? 'Первый снимок, без приёмки'
-                : r.baseline.kind === 'previous'
-                  ? 'Карта относительно прошлой попытки'
-                  : 'Сравнение с принятой версией'}
+              {r.baseline.kind === 'head'
+                ? 'Git HEAD ' +
+                  ('head' in r.baseline ? r.baseline.head?.slice(0, 8) : '') +
+                  ' · без приёмки'
+                : noBaseline
+                  ? gitUnavailable
+                    ? 'Git HEAD недоступен · первый снимок'
+                    : 'Первый снимок · без базы сравнения'
+                  : r.baseline.kind === 'initial'
+                    ? 'Сравнение с первым снимком'
+                    : r.baseline.kind === 'previous'
+                      ? 'Карта относительно прошлой попытки'
+                      : 'Сравнение с принятой версией'}
               {run.scope ? ' · ' + run.scope : ''}
             </p>
           </div>
@@ -224,7 +253,9 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
           title="Текущая проверка"
           status={testRun.status}
           extra={
-            tests.length ? ' · ' + tests.filter((t) => t.status === 'passed').length + '/' + tests.length : ''
+            tests.length
+              ? ' · ' + tests.filter((t) => t.status === 'passed').length + '/' + tests.length
+              : ''
           }
         />
         {r.mode === 'native' && <Outcome title="Прежняя проверка" status={replay?.status} />}
@@ -235,11 +266,22 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
             <ImpactMap report={r} open={open} selected={position?.file} />
           </section>
           <div ref={source}>
-            {position && <Code key={JSON.stringify(position)} pos={position} query={query} files={files} />}
+            {position && (
+              <Code
+                key={JSON.stringify(position)}
+                pos={position}
+                query={query}
+                files={files}
+                noBaseline={noBaseline}
+              />
+            )}
           </div>
           <section className="rv-panel rv-box">
             <h2>
-              Изменённые файлы <small>{changedFiles.length}</small>
+              Изменённые файлы{' '}
+              <small>
+                {noBaseline || r.limitations.includes('missing_snapshot') ? '—' : changedFiles.length}
+              </small>
             </h2>
             {changedFiles.map((f) => (
               <button
@@ -250,7 +292,9 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
               >
                 {f.kind === 'test' ? <FlaskConical /> : <FileCode2 />}
                 <code>{f.file}</code>
-                <span>{f.state === 'removed' ? 'Удалён' : f.state === 'added' ? 'Добавлен' : 'Изменён'}</span>
+                <span>
+                  {f.state === 'removed' ? 'Удалён' : f.state === 'added' ? 'Добавлен' : 'Изменён'}
+                </span>
                 <ChevronRight />
               </button>
             ))}
@@ -258,7 +302,9 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
               <p>
                 {r.limitations.includes('missing_snapshot')
                   ? 'Недостаточно данных снимка.'
-                  : 'Изменений в доступных файлах нет.'}
+                  : noBaseline
+                    ? 'Сравнение будет доступно после следующей проверки. Изменения до первого снимка неизвестны.'
+                    : 'Изменений в доступных файлах нет.'}
               </p>
             )}
           </section>
@@ -287,9 +333,8 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
                         </code>
                         <ArrowUpRight />
                       </button>
-                    ) : (
-                      <p>{c.reason}</p>
-                    )}
+                    ) : null}
+                    <p>{c.reason}</p>
                     <span>Было</span>
                     <code>{c.before ?? 'Нет условия'}</code>
                     <span>Стало</span>
@@ -307,15 +352,29 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
               <p>
                 {replay.reason === 'no_accepted_baseline'
                   ? 'Ещё нет принятой версии для повтора.'
-                  : replay.reason === 'in_source_test'
-                    ? 'Тест находится в изменённом файле реализации. Для независимого повтора вынесите тест в отдельный файл.'
-                    : replay.reason === 'incomplete_snapshot'
-                      ? 'Повтор недоступен. В снимок попали не все файлы. TRACE исключает, например, .env с секретами.'
-                      : 'Повтор недоступен. ' + replay.reason}
+                  : replay.reason === 'expected_dependency_conflict'
+                    ? 'Безопасно отделить данные ожидания от реализации не удалось. Вынесите ожидаемые значения в отдельный файл с константами.'
+                    : replay.reason === 'incomplete_criteria'
+                      ? 'Для повтора нужны все источники ожидаемых значений.'
+                      : replay.reason === 'in_source_test'
+                        ? 'Тест находится в изменённом файле реализации. Для независимого повтора вынесите тест в отдельный файл.'
+                        : replay.reason === 'incomplete_snapshot'
+                          ? 'Повтор недоступен. В снимок попали не все файлы. TRACE исключает, например, .env с секретами.'
+                          : 'Повтор недоступен. ' + replay.reason}
               </p>
             )}
-            {r.baseline.kind === 'previous' && (
-              <p>Проверки сравниваются с принятой версией, даже если карта показывает последнюю правку.</p>
+            {run.criteriaBase === 'head' && (
+              <p>
+                Условия сравниваются с исходниками Git HEAD на момент первого запуска. Код из Git не
+                запускался.
+              </p>
+            )}
+            {r.baseline.kind === 'previous' && run.criteriaBase !== 'head' && (
+              <p>
+                Проверки сравниваются{' '}
+                {run.criteriaBase === 'accepted' ? 'с принятой версией' : 'с первым снимком'}, даже если
+                карта показывает последнюю правку.
+              </p>
             )}
             {!!tests.length && (
               <details>
@@ -367,7 +426,9 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
                   <button
                     disabled={!text.trim() || locked || run.stale}
                     onClick={async () => {
-                      if (await act('feedback', { ...identity, projectId: r.projectId, text: text.trim() })) {
+                      if (
+                        await act('feedback', { ...identity, projectId: r.projectId, text: text.trim() })
+                      ) {
                         note('');
                         mark(true);
                       }
@@ -379,7 +440,8 @@ export function ReviewReport({ report: r, query, locked, updating, feedback, act
                   {needs && (
                     <>
                       <p>
-                        Чтобы принять результат, верните исходный тест или отдельно согласуйте новые условия.
+                        Чтобы принять результат, верните исходный тест или отдельно согласуйте новые
+                        условия.
                       </p>
                       {!confirm ? (
                         <button disabled={!allowed} onClick={() => ask(true)}>

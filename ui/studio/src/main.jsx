@@ -27,9 +27,12 @@ import { Canvas, Glyph, IconBtn, types } from './Canvas';
 import { id, title, agents, demo, restore, compare, additions, same, vacant } from './state';
 import { packet, readReply, usageTotal } from './personal';
 import { Connector, ManageUsage, ModelSelect, Setup } from './Agent';
-import { connectWindow, execute, providers } from './connection';
+import { connectWindow, execute, providers, isProvider } from './connection';
+import { attach, bindProfile, disconnect, restoreProfiles } from './profiles';
+import { reviewLink } from './exercise';
+import { RequestDetails } from './RequestDetails';
 import { buildRequest } from './assistant';
-import { fromReport, toExpected } from './trace';
+import { baselineFor, fromReport, toExpected } from './trace';
 import samples from './iterations.json';
 import './style.css';
 
@@ -57,6 +60,43 @@ function Avatar({ i }) {
         <path d="M6 10h3v5H6zm9 0h3v5h-3z" fill="var(--avatar)" />
       </svg>
     </span>
+  );
+}
+function Navigator({ graph, labels, focus, openEdge }) {
+  const [query, search] = useState('');
+  const input = useRef();
+  useEffect(() => {
+    input.current.focus();
+  }, []);
+  const matches = (s) => s.toLowerCase().includes(query.trim().toLowerCase());
+  const nodes = graph.nodes.filter((n) => matches(title(n) + ' ' + n.file));
+  const links = graph.edges.filter((e) => matches(labels(e)));
+  return (
+    <>
+      <input
+        ref={input}
+        type="search"
+        aria-label="Поиск по схеме"
+        placeholder="Имя узла или файл"
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="findResults">
+        <h3>Узлы · {nodes.length}</h3>
+        {nodes.map((n) => (
+          <button key={n.id} onClick={() => focus(n.id)}>
+            <span>{title(n)}</span>
+            <small>{n.file}</small>
+          </button>
+        ))}
+        <h3>Связи · {links.length}</h3>
+        {links.map((l) => (
+          <button key={l.from + '>' + l.to} onClick={() => (openEdge ? openEdge(l) : focus(l.from))}>
+            {labels(l)}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 function Modal({ name, close, children }) {
@@ -152,12 +192,16 @@ function Edit({ n, submit, remove }) {
   );
 }
 function App({ old, initial }) {
-  const [accounts, storeAccounts] = useState({ [initial.provider]: initial });
-  const [bindings, storeBindings] = useState({});
+  const [accounts, storeAccounts] = useState(old.accounts);
+  function invalidateSession() {
+    storeAccounts((prev) => disconnect(prev, account));
+    setProfiles((prev) => prev.map((a) => ({ ...a, include: false })));
+  }
   function connected(session) {
-    storeAccounts((prev) => ({ ...prev, [session.provider]: session }));
-    storeBindings((prev) => ({ ...prev, [actor.id]: session.provider }));
-    update({ include: false, models: { ...actor.models, [session.provider]: session.model } });
+    storeAccounts((prev) => attach(prev, actor.id, session));
+    setProfiles((prev) =>
+      prev.map((a) => (a.id === actor.id ? bindProfile(a, session) : { ...a, include: false })),
+    );
     close();
   }
   const { key, ws } = old;
@@ -192,9 +236,12 @@ function App({ old, initial }) {
 
   const [plan, setPlan] = useState(old.plan),
     [reference, changeBase] = useState(old.base);
+  const [layer, chooseLayer] = useState(null);
+  const fact = live?.[layer] ?? live?.plan;
+  const baseline = live && baselineFor(plan, live);
   const base =
     following && live
-      ? { ...live.plan, callSites: live.callSites, live: true, partial: !!sourceError || live.plan.partial }
+      ? { ...baseline, callSites: live.callSites, live: true, partial: !!sourceError || baseline.partial }
       : reference;
   function setBase(next) {
     follow(false);
@@ -202,7 +249,9 @@ function App({ old, initial }) {
   }
 
   const [ai, setAi] = useState(0),
-    [sel, setSel] = useState(plan.nodes.find((n) => n.id === 'signup')?.id ?? plan.nodes[0]?.id);
+    [sel, setSel] = useState(
+      plan.nodes.find((n) => n.id === 'signup' || n.name === 'charge')?.id ?? plan.nodes[0]?.id,
+    );
   const [tab, setTab] = useState(0),
     [panel, setPanel] = useState(''),
     [pop, setPop] = useState(),
@@ -211,26 +260,28 @@ function App({ old, initial }) {
   const [past, setPast] = useState([]),
     [future, setFuture] = useState([]),
     [fitKey, fit] = useState(0);
+  const [suggestion, suggest] = useState(null);
   const [proposal, setProposal] = useState();
   const [busy, setBusy] = useState(false),
     controller = useRef();
   const actor = profiles[ai],
-    mode = bindings[actor.id] ?? initial.provider,
-    account = accounts[mode],
+    session = accounts[actor.id],
+    mode = isProvider(actor.binding?.provider) ? actor.binding.provider : initial.provider,
+    account = session ?? { provider: mode, port: actor.binding?.port, models: [], model: '' },
     localModel = actor.models?.[mode],
     model = account.models.some((m) => m.id === localModel) ? localModel : account.model,
     cloud = mode !== 'ollama',
-    nodes = actual && live ? live.plan.nodes : plan.nodes,
+    nodes = actual && live ? fact.nodes : plan.nodes,
     selected = nodes.find((n) => n.id === sel);
   const scope = nodes
     .filter((n) => actor.ids.includes(n.id))
     .map((n) => ({ ...n, code: actor.include ? n.code : undefined }));
-  const edges = (actual ? live.plan : plan).edges.filter(
+  const edges = (actual ? fact : plan).edges.filter(
     (l) => actor.ids.includes(l.from) && actor.ids.includes(l.to),
   );
   const get = (k) => nodes.find((n) => n.id === k);
   const labels = (e) => title(get(e.from)) + ' → ' + title(get(e.to));
-  const graph = proposal?.graph ?? (actual && live ? live.plan : plan);
+  const graph = proposal?.graph ?? (actual && live ? fact : plan);
   const board = useBoard(old, plan, !!(pop || busy || proposal || editingCanvas), (next) => {
     setPlan(next);
     setPast([]);
@@ -304,6 +355,7 @@ function App({ old, initial }) {
     setTab(0);
   }
   function switchAgent(i) {
+    if (i !== ai) setProfiles((prev) => prev.map((a) => ({ ...a, include: false })));
     setAi(i);
     setPanel('right');
   }
@@ -332,6 +384,7 @@ function App({ old, initial }) {
   function preview(data) {
     setProposal({
       author: actor.name,
+      removed: plan.edges.filter((l) => !data.graph.edges.some((e) => same(l, e))).length,
       ...data,
       added: data.graph.edges.filter((e) => !plan.edges.some((l) => same(e, l))),
       fresh: data.graph.nodes.filter((n) => !get(n.id)).map((n) => n.id),
@@ -343,12 +396,16 @@ function App({ old, initial }) {
     if (yes) {
       save(proposal.graph);
       const added = proposal.graph.nodes.find((n) => !get(n.id));
-      if (added) setSel(added.id);
+      if (added) {
+        setSel(added.id);
+        suggest({ agentId: actor.id, ids: proposal.fresh });
+      }
     }
     setProposal(null);
     resetView();
   }
   function importGraph(g) {
+    suggest(null);
     setPlan(g);
     setBase(g);
     setPast([]);
@@ -404,6 +461,7 @@ function App({ old, initial }) {
     }
   }
   function request() {
+    if (!session || !model) return;
     run(async (signal) => {
       if (actor.include && following && sourceError) throw Error('Обновите снимок перед отправкой кода');
       const input = {
@@ -418,6 +476,8 @@ function App({ old, initial }) {
     });
   }
   function previewReply(data) {
+    if (!data.nodes.length && !data.edges.length && !data.removeEdges?.length)
+      throw Error('Агент не предложил изменений. Уточните задачу или выберите другие узлы.');
     const removed = (data.removeEdges ?? []).map(labels);
     preview({
       graph: additions(plan, data),
@@ -425,6 +485,7 @@ function App({ old, initial }) {
     });
   }
   function send(req) {
+    if (full || over || (cloud && used >= allowed)) return;
     close();
     run(async (signal) => {
       const job = {
@@ -437,26 +498,39 @@ function App({ old, initial }) {
         ...(cloud ? { prompt: req.text } : { request: req }),
       };
       try {
-        const result = showcase
-          ? (await connectWindow(job, account.port, signal)).result
-          : await execute(job, ws.projectId, signal);
-        if (signal.aborted) return;
-        if (!result) throw Error('Агент не вернул ответ.');
-        if (showcase)
-          setLedger((previous) =>
+        let counted = false;
+        function register({ at, status, input, output }) {
+          if (!showcase || counted) return;
+          counted = true;
+          setLedger((prev) =>
             [
               {
                 model: cloud ? mode + '/' + model : model,
                 agentId: actor.id,
-                at: new Date().toISOString(),
-                status: 'ok',
-                input: result.input,
-                output: result.output,
+                at,
+                status,
+                input: input ?? null,
+                output: output ?? null,
               },
-              ...previous,
+              ...prev,
             ].slice(0, 1000),
           );
+        }
+        const result = showcase
+          ? (await connectWindow(job, account.port, signal, register)).result
+          : await execute(job, ws.projectId, signal);
+        if (signal.aborted) return;
+        if (!result) throw Error('Агент не вернул ответ.');
+        register({
+          at: new Date().toISOString(),
+          status: 'ok',
+          input: result.input,
+          output: result.output,
+        });
         previewReply(cloud ? readReply(result.content, req) : result);
+      } catch (e) {
+        if (e.status === 409 && mode === 'chatgpt') invalidateSession();
+        throw e;
       } finally {
         void reloadUsage().catch((e) => inform(e.message));
       }
@@ -508,9 +582,24 @@ function App({ old, initial }) {
   const used = usage.filter(
     (u) => u.model.startsWith(mode + '/') && Date.parse(u.at) > Date.now() - 86400000,
   ).length;
+  const full = plan.nodes.length >= 60 || plan.edges.length >= 100;
+  const fresh =
+    !actual && suggestion?.agentId === actor.id
+      ? nodes.filter((n) => suggestion.ids.includes(n.id) && !actor.ids.includes(n.id))
+      : [];
+  function includeFresh() {
+    update({ ids: [...new Set([...actor.ids, ...fresh.map((n) => n.id)])] });
+    suggest(null);
+    close();
+  }
+  const offer = !!fresh.length && (
+    <button className="offerContext" disabled={locked} onClick={includeFresh}>
+      Включить в контекст · {fresh.length === 1 ? title(fresh[0]) : fresh.length + ' узл.'}
+    </button>
+  );
   const allowed = actor.requestLimit ?? 3;
   const over = pop?.type === 'request' && cloud && pop.data.text.length > (actor.limit || 4000);
-  const changeModel = (model) => update({ models: { ...actor.models, [mode]: model } });
+  const changeModel = (model) => update({ include: false, models: { ...actor.models, [mode]: model } });
 
   const total = (field) => usageTotal(usage, field);
   function editNode(data) {
@@ -544,7 +633,7 @@ function App({ old, initial }) {
     <div className={'app ' + (panel ? 'open-' + panel : '')}>
       <header>
         <div className="brand">
-          <a className="mark" aria-label="Вернуться в TRACE" href="./">
+          <a className="mark" aria-label="Вернуться в TRACE" href={reviewLink}>
             <WorkflowIcon />
           </a>
           <b>TRACE</b>
@@ -655,17 +744,38 @@ function App({ old, initial }) {
               </button>
             </div>
             {actual && (
-              <button
-                className="link"
-                onClick={() => {
-                  if (confirm('Заменить план текущей схемой кода?')) {
-                    importGraph(live.plan);
-                    follow(true);
-                  }
-                }}
-              >
-                Взять за основу
-              </button>
+              <>
+                <div className="switcher">
+                  {['calls', 'imports'].map((k) => (
+                    <button
+                      key={k}
+                      className={fact === live[k] ? 'here' : ''}
+                      aria-pressed={fact === live[k]}
+                      onClick={() => {
+                        chooseLayer(k);
+                        setTab(0);
+                        setPanel('');
+                        setSel(live[k].nodes[0]?.id);
+                        fit((v) => v + 1);
+                      }}
+                    >
+                      {k === 'calls' ? 'Вызовы' : 'Импорты'}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  disabled={!fact.nodes.length || !!sourceError}
+                  className="link"
+                  onClick={() => {
+                    if (confirm('Заменить план текущей схемой кода?')) {
+                      importGraph(fact);
+                      follow(true);
+                    }
+                  }}
+                >
+                  Взять за основу
+                </button>
+              </>
             )}
           </div>
         )}
@@ -681,7 +791,7 @@ function App({ old, initial }) {
         </div>
         {profiles.map((a, i) => (
           <button
-            key={i}
+            key={a.id}
             className={'agent ' + (i === ai ? 'picked' : '')}
             disabled={locked}
             onClick={() => switchAgent(i)}
@@ -725,7 +835,7 @@ function App({ old, initial }) {
             className="back"
             href={
               showcase
-                ? './'
+                ? reviewLink
                 : '?view=map&task=' +
                   encodeURIComponent(new URLSearchParams(location.search).get('task') || 'default')
             }
@@ -787,6 +897,7 @@ function App({ old, initial }) {
           <Canvas
             {...{ graph, sel, setSel, proposal, answer, fitKey, inform }}
             onEditing={setEditingCanvas}
+            navigate={() => setPop({ type: 'navigator' })}
             readOnly={locked || !!pop || actual}
             inspect={actual ? showNode : undefined}
             onContext={(ids) => {
@@ -978,6 +1089,7 @@ function App({ old, initial }) {
             {active === all ? 'Снять все' : 'Выбрать все'}
           </button>
         </div>
+        {offer}
         <div className="contexts">
           {nodes.map((n) => {
             const checked = actor.ids.includes(n.id);
@@ -1056,16 +1168,36 @@ function App({ old, initial }) {
               Сменить агента
             </button>
           </div>
-          <ModelSelect models={account.models} value={model} change={changeModel} disabled={locked} />
+          {!session && (
+            <small role="alert">
+              Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в браузере.
+            </small>
+          )}
+          {account.accountLabel && <small>{account.accountLabel}</small>}
+          <ModelSelect
+            models={account.models}
+            value={model}
+            change={changeModel}
+            disabled={locked || !session}
+          />
           {mode === 'chatgpt' && (
             <small>
               План ChatGPT · <ManageUsage />
             </small>
           )}
           {mode === 'claude' && <small>Платный API Anthropic</small>}
+          {actor.privateDraft && (
+            <details>
+              <summary>Прежний черновик · не отправляется</summary>
+              <textarea aria-label="Прежний черновик" readOnly value={actor.privateDraft} />
+              <button className="link" disabled={locked} onClick={() => update({ privateDraft: '' })}>
+                Удалить черновик
+              </button>
+            </details>
+          )}
           <textarea
             placeholder="Что изменить в архитектуре?"
-            disabled={locked}
+            disabled={locked || !session}
             rows="2"
             maxLength={8192}
             value={actor.prompt ?? ''}
@@ -1074,7 +1206,7 @@ function App({ old, initial }) {
           <label className="check">
             <input
               type="checkbox"
-              disabled={locked}
+              disabled={locked || !session}
               checked={!!actor.include}
               onChange={(e) => update({ include: e.target.checked })}
             />
@@ -1148,6 +1280,7 @@ function App({ old, initial }) {
               site: 'Место вызова',
               edit: pop.n ? 'Свойства узла' : 'Новый узел',
               edge: 'Связь',
+              navigator: 'Найти узел или связь',
               project: 'Проект',
               help: 'Trace Studio',
               context: 'Контекст · ' + actor.name,
@@ -1197,6 +1330,19 @@ function App({ old, initial }) {
             </>
           )}
           {pop.type === 'edit' && <Edit n={pop.n} submit={editNode} remove={removeNode} />}
+          {pop.type === 'navigator' && (
+            <Navigator
+              graph={graph}
+              labels={labels}
+              focus={(key) => {
+                setSel(key);
+                fit((v) => v + 1);
+                setPanel('');
+                close();
+              }}
+              openEdge={actual ? undefined : (l) => setPop({ type: 'edge', l })}
+            />
+          )}
           {pop.type === 'edge' && (
             <>
               <h3>{labels(pop.l)}</h3>
@@ -1291,7 +1437,12 @@ function App({ old, initial }) {
                 if (!data.name.trim() || !data.role.trim()) return;
                 if (pop.edit) update(data);
                 else {
-                  setProfiles([...profileList, { ...data, id: id(), ids: [] }]);
+                  const profile = { ...data, id: id(), ids: [] };
+                  if (session) storeAccounts((prev) => attach(prev, profile.id, session));
+                  setProfiles([
+                    ...profileList,
+                    session ? bindProfile(profile, { ...session, model }) : profile,
+                  ]);
                   switchAgent(profiles.length);
                 }
                 close();
@@ -1323,6 +1474,7 @@ function App({ old, initial }) {
                     className="danger"
                     onClick={() => {
                       if (confirm('Удалить профиль? Записи расхода останутся в базе.')) {
+                        storeAccounts(({ [actor.id]: removed, ...rest }) => rest);
                         setProfiles(profileList.filter((_, i) => i !== ai));
                         setAi(0);
                         close();
@@ -1338,11 +1490,11 @@ function App({ old, initial }) {
           {pop.type === 'usage' && (
             <>
               <h3>{actor.name}</h3>
-              <ManageUsage />
+              {(mode === 'chatgpt' || mode === 'codex') && <ManageUsage />}
               <p>
                 Счётчики входа и выхода из ответов агентов.{' '}
                 {showcase
-                  ? 'На сайте показаны только полученные ответы на этом устройстве. Сервер также учитывает неудачные попытки.'
+                  ? 'Здесь видны полученные в этом браузере данные, включая ошибки. При закрытии окна до ответа расход может остаться только в локальном журнале. '
                   : ''}
                 Прочерк означает отсутствие данных, «+ ?» — неполную сумму.
               </p>
@@ -1424,13 +1576,47 @@ function App({ old, initial }) {
                   24 ч
                 </small>
               )}
-              <textarea
-                className="mono"
-                aria-label="Текст запроса"
-                rows="9"
-                readOnly
-                value={cloud ? pop.data.text : JSON.stringify(pop.data, null, 2)}
+              {account.accountLabel && <b>{account.accountLabel}</b>}
+              <RequestDetails
+                request={cloud ? undefined : pop.data}
+                prompt={cloud ? pop.data.text : undefined}
               />
+              {offer}
+              {full && (
+                <>
+                  <p role="alert">
+                    Холст заполнен · {plan.nodes.length}/60 узлов, {plan.edges.length}/100 связей.
+                    Освободите место перед отправкой или оставьте в плане только узлы контекста.
+                  </p>
+                  {active > 0 && active < all && (
+                    <button
+                      className="soft"
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            'Оставить в плане только выбранные узлы (' +
+                              active +
+                              ') и связи между ними? Действие можно отменить. Исходные файлы останутся прежними.',
+                          )
+                        )
+                          return;
+                        const filtered = plan.nodes.filter((n) => actor.ids.includes(n.id));
+                        save({ ...plan, nodes: filtered, edges, partial: true }, true);
+                        setSel(filtered[0]?.id);
+                        close();
+                      }}
+                    >
+                      Оставить в плане выбранные узлы · {active}
+                    </button>
+                  )}
+                </>
+              )}
+              {!full && (all > 52 || plan.edges.length > 84) && (
+                <small>
+                  Осталось места для {60 - all} узл. и {100 - plan.edges.length} связ. Более крупное
+                  предложение будет отклонено.
+                </small>
+              )}
               {over && (
                 <p role="alert">
                   Превышен предел. Уберите часть узлов, выключите код или измените предел запроса.
@@ -1443,7 +1629,7 @@ function App({ old, initial }) {
               )}
               <button
                 className="accent"
-                disabled={over || (cloud && used >= allowed)}
+                disabled={full || over || (cloud && used >= allowed)}
                 onClick={() => send(pop.data)}
               >
                 {showcase ? 'Подтвердить в TRACE' : 'Отправить агенту'}
@@ -1548,12 +1734,7 @@ function launch(initial) {
   root.render(<p className="loader">Открываем TRACE Studio…</p>);
   start()
     .then((old) => {
-      // Source sharing is always opt-in again when starting a session.
-      old.profiles = old.profiles.map(({ include, mode, codexModel, model, ...a }) => ({
-        ...a,
-        include: false,
-      }));
-      old.profiles[0].models = { ...old.profiles[0].models, [initial.provider]: initial.model };
+      Object.assign(old, restoreProfiles(old.profiles, initial));
       root.render(<App old={old} initial={initial} />);
     })
     .catch((e) =>

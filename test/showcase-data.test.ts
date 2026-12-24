@@ -39,11 +39,20 @@ test('showcase captures four native checks and exact report/diff payloads, with 
       expect(report.baseline.runId).toBe(a.run.id);
       const decline = report.graph.nodes.find((n) => n.name === 'decline')!;
       expect(report.graph.edges).toContainEqual(
-        expect.objectContaining({ state: 'added', kind: 'call', file: 'entry.ts', line: 3, to: decline.id }),
+        expect.objectContaining({
+          state: 'added',
+          kind: 'call',
+          file: 'entry.ts',
+          line: 3,
+          to: decline.id,
+        }),
       );
     }
     const captured = await Promise.all(diffs.mock.results.map((row) => row.value));
     for (const [index, step] of steps.entries()) {
+      const charge = step.architecture.nodes.find((n) => n.name === 'charge')!;
+      const calls = step.architecture.edges.filter((e) => e.from === charge.id && e.kind === 'call');
+      expect(calls).toHaveLength(index === 0 ? 1 : 2);
       const { id } = await checks.mock.results[index].value;
       expect(step.report).toStrictEqual(await reports.mock.results[index].value);
       expect(step.report.run).toMatchObject({ id, revision: index + 1, stale: false });

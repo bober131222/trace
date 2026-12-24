@@ -81,6 +81,87 @@ export function selected(path: string) {
   );
 }
 
+// Feed Git object IDs and filenames over stdin. No checkout, filters, diff
+// drivers or execution of the objects being reviewed. Keep blob output binary
+// until Git's byte counts have been checked.
+async function gitInput(root: string, args: string[], input: string) {
+  const request = execute(
+    'git',
+    ['--no-optional-locks', '--no-replace-objects', '-c', 'core.fsmonitor=false', ...args],
+    {
+      cwd: root,
+      env: { ...projectEnvironment(true), GIT_NO_LAZY_FETCH: '1' },
+      encoding: 'buffer',
+      timeout: 15_000,
+      maxBuffer: maxTotal + 2 * 1024 * 1024,
+    },
+  );
+  // An early Git error can close stdin. The command result below is authoritative.
+  request.child.stdin!.on('error', () => {}).end(input);
+  return (await request).stdout;
+}
+
+export async function gitHeadSnapshot(
+  root: string,
+  head: string,
+  key: Uint8Array,
+): Promise<ProjectSnapshot> {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) throw Error('Unknown Git revision');
+  const tree = utf8.decode(await gitInput(root, ['ls-tree', '-lrz', '--full-tree', head], ''));
+  const entries = [];
+  for (const row of tree.split('\0')) {
+    if (!row) continue;
+    const match = /^(100644|100755) blob ([a-f0-9]+) +(\d+)\t([\s\S]+)$/.exec(row);
+    if (!match) {
+      if (/^(120000 blob|160000 commit) /.test(row)) continue;
+      throw Error('Incomplete Git tree');
+    }
+    const [, , id, size, path] = match;
+    if (!selected(path)) continue;
+    if (path.startsWith(':') || entries.length >= 10_000) throw Error('Unsupported Git tree');
+    entries.push({ id, size: Number(size), path });
+  }
+  // Apply current ignore rules even to deleted or tracked paths. Never put
+  // correctly ignored content in the database, report, or comparison graph.
+  const ignored = new Set<string>();
+  if (entries.length) {
+    try {
+      const result = await gitInput(
+        root,
+        ['check-ignore', '--no-index', '-z', '--stdin'],
+        entries.map((e) => e.path + '\0').join(''),
+      );
+      for (const path of utf8.decode(result).split('\0')) ignored.add(path);
+    } catch (error) {
+      if ((error as { code?: number }).code !== 1) throw error;
+    }
+  }
+  const visible = entries.filter((entry) => !ignored.has(entry.path));
+  let remaining = maxTotal;
+  for (const { size } of visible) {
+    if (size > maxFile || size > remaining) throw Error('Git snapshot size limit exceeded');
+    remaining -= size;
+  }
+  const files: Record<string, string> = {};
+  const data = visible.length
+    ? await gitInput(root, ['cat-file', '--batch'], visible.map((e) => e.id + '\n').join(''))
+    : Buffer.alloc(0);
+  let offset = 0;
+  const digest = createHmac('sha256', key).update(JSON.stringify(['trace-git-v1', head]));
+  for (const { id, size, path } of visible) {
+    const header = Buffer.from(id + ' blob ' + size + '\n');
+    if (!header.equals(data.subarray(offset, offset + header.length))) throw Error('Unexpected Git object');
+    offset += header.length;
+    const bytes = data.subarray(offset, offset + size);
+    offset += size;
+    if (bytes.includes(0) || data[offset++] !== 10) throw Error('Invalid Git source');
+    files[path] = utf8.decode(bytes);
+    digest.update(JSON.stringify([path, size])).update(bytes);
+  }
+  if (offset !== data.length) throw Error('Unexpected bytes from Git');
+  return { head, files, fingerprint: digest.digest('hex') };
+}
+
 // Detect edits to an earlier file while the remaining files or the SQLite lock
 // are still pending. Keep metadata in memory, separate from the durable digest.
 class Scan {

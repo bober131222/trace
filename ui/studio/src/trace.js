@@ -27,7 +27,7 @@ function layout(nodes, edges) {
   );
 }
 
-export function fromReport(raw) {
+export function fromReport(raw, layer = 'auto') {
   const report = raw?.report ?? raw;
   const graph = report?.graph;
   if (
@@ -92,7 +92,9 @@ export function fromReport(raw) {
   }
   // Prefer connected nodes when the report exceeds the canvas limit.
   const all = [...inventory.values()];
-  const modules = !calls.size && (imports.size > 0 || !all.some((n) => n.kind !== 'module'));
+  const modules =
+    layer === 'imports' ||
+    (layer === 'auto' && !calls.size && (imports.size > 0 || !all.some((n) => n.kind !== 'module')));
   const links = [...(modules ? imports : calls).values()];
   const ids = new Set(links.flatMap((link) => [link.from, link.to]));
   for (const node of all) if ((node.kind === 'module') === modules) ids.add(node.id);
@@ -130,4 +132,19 @@ export function toExpected(nodes, edges) {
   }
   if (unique.size > 100) throw Error('Один план TRACE поддерживает до 100 связей.');
   return { expectedEdges: [...unique.values()] };
+}
+
+// An import stays comparable after the first call appears in the project.
+// The reference is read-only and can span both layers of a mixed plan.
+export function baselineFor(plan, live) {
+  if (!plan.nodes.some((n) => n.kind === 'module')) return live.plan;
+  if (plan.nodes.every((n) => n.kind === 'module')) return live.imports;
+  const { imports, calls } = live;
+  const union = (a, b, key) => [...new Map([...a, ...b].map((x) => [key(x), x])).values()];
+  return {
+    ...calls,
+    nodes: union(imports.nodes, calls.nodes, (n) => n.id),
+    edges: union(imports.edges, calls.edges, (e) => e.from + '>' + e.to),
+    partial: imports.partial || calls.partial,
+  };
 }

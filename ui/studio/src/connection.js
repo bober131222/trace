@@ -42,10 +42,11 @@ export async function inspect(provider, signal) {
   }
   return api('studio/' + provider + '/session', undefined, signal);
 }
-export async function execute(job, projectId, signal) {
+export async function execute(job, projectId, signal, onReceipt) {
   const { provider, model, agentId, requestLimit } = job;
   if (!isProvider(provider)) throw Error('Выберите агента.');
-  if (provider === 'ollama') return api('studio/ask', { projectId, agentId, request: job.request }, signal);
+  if (provider === 'ollama')
+    return api('studio/ask', { projectId, agentId, request: job.request }, signal, onReceipt);
   return api(
     'studio/' + provider,
     {
@@ -57,6 +58,7 @@ export async function execute(job, projectId, signal) {
       prompt: job.prompt,
     },
     signal,
+    onReceipt,
   );
 }
 
@@ -64,7 +66,7 @@ export async function execute(job, projectId, signal) {
 // Each popup exchanges one message over a dedicated channel and then closes.
 const website = 'https://bober131222.github.io';
 const hello = 'trace-studio-connect-v1';
-export function connectWindow(job, port, signal) {
+export function connectWindow(job, port, signal, onReceipt) {
   return new Promise((resolve, reject) => {
     if (!/^\d{1,5}$/.test(String(port)) || +port < 1 || +port > 65535)
       return reject(Error('Проверьте порт TRACE.'));
@@ -81,7 +83,7 @@ export function connectWindow(job, port, signal) {
       clearTimeout(handshake);
       window.removeEventListener('message', receive);
       signal?.removeEventListener('abort', cancel);
-      if (error) channel?.postMessage({ cancel: true });
+      channel?.postMessage({ cancel: true });
       channel?.close();
       if (!popup.closed) popup.close();
       if (error) reject(Error(error));
@@ -94,9 +96,21 @@ export function connectWindow(job, port, signal) {
       channel = e.ports[0];
       channel.onmessage = ({ data }) => {
         if (!data || typeof data !== 'object') return;
+        if (job.type === 'ask' && data.receipt) {
+          const { at, status, input, output } = data.receipt;
+          if (
+            typeof status === 'string' &&
+            typeof at === 'string' &&
+            Number.isFinite(Date.parse(at)) &&
+            [input, output].every((n) => n === null || (Number.isSafeInteger(n) && n >= 0))
+          ) {
+            onReceipt?.({ at, status, input, output });
+          }
+          return;
+        }
         finish(data, data.error);
       };
-      channel.postMessage(job);
+      channel.postMessage({ ...job, receipts: true });
     };
     window.addEventListener('message', receive);
     signal?.addEventListener('abort', cancel, { once: true });
@@ -149,7 +163,9 @@ export function receiveWebsite(accept, signal) {
       return;
     accept({
       job: { type, provider, agentId, request, requestLimit, prompt, model, revision },
-      send: (value) => port1.postMessage(value),
+      send: (value) => {
+        if (!value.receipt || data.receipts === true) port1.postMessage(value);
+      },
       signal: controller.signal,
     });
   };

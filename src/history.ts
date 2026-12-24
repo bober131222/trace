@@ -297,8 +297,13 @@ export class History {
         .run(run.id, this.root, run.taskId, run.revision, JSON.stringify(run));
     });
   }
-  captureNative(run: NativeRun, snapshot: ProjectSnapshot & { paths: string[] }) {
+  captureNative(
+    run: NativeRun,
+    snapshot: ProjectSnapshot & { paths: string[] },
+    gitBase?: ProjectSnapshot,
+  ) {
     this.transaction(() => {
+      if (gitBase) this.snapshot(gitBase);
       this.snapshot(snapshot);
       this.db
         .prepare(

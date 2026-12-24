@@ -147,7 +147,8 @@ function declaration(node: ts.Node) {
       value &&
       ts.isObjectLiteralExpression(value) &&
       value.properties.some(
-        (p) => ts.isMethodDeclaration(p) || (ts.isPropertyAssignment(p) && ts.isArrowFunction(p.initializer)),
+        (p) =>
+          ts.isMethodDeclaration(p) || (ts.isPropertyAssignment(p) && ts.isArrowFunction(p.initializer)),
       )
     )
       return { kind: 'object', name: label(node.name) ?? '<object>' };
@@ -172,7 +173,16 @@ function dependency(path: string) {
 
 type Link = { from: GraphNode; node: ts.Node; kind: GraphEdge['kind']; target: ts.Expression };
 
-export function buildGraph(files: Record<string, string>): Graph {
+// Source offsets are local to a single snapshot. Keep them out of saved reports.
+export type SymbolSpan = {
+  node: GraphNode;
+  start: number;
+  end: number;
+  children: [number, number][];
+};
+
+export function buildGraph(files: Record<string, string>, spans?: Map<string, SymbolSpan>): Graph {
+  spans?.clear();
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
   const limits = new Set<string>();
@@ -203,19 +213,33 @@ export function buildGraph(files: Record<string, string>): Graph {
       .slice()
       .sort((a, b) => a.fileName.localeCompare(b.fileName))) {
       if (!isCode.test(source.fileName)) continue;
-      if (program.getSyntacticDiagnostics(source).length) limits.add('syntax_error');
+      const invalid = program.getSyntacticDiagnostics(source).length > 0;
+      if (invalid) limits.add('syntax_error');
       const file = source.fileName.slice(root.length);
       const line = (offset: number) => source.getLineAndCharacterOfPosition(offset).line + 1;
-      function register(node: ts.Node, kind: string, name: string) {
+      const names = spans && !invalid ? new Map<string, string>() : undefined;
+      function register(node: ts.Node, kind: string, name: string, owner?: GraphNode) {
+        const start = ts.isSourceFile(node) ? 0 : node.getStart(source);
         const entry = {
           id: id(file, kind, name),
           kind,
           file,
           name,
-          start: ts.isSourceFile(node) ? 1 : line(node.getStart(source)),
+          start: line(start),
           end: line(Math.max(0, node.end - 1)),
           digest: hash(node.getText(source)),
         };
+        if (spans && names) {
+          // A plan identifies declarations by file and name. Even when the
+          // canvas hides a duplicate, neither occurrence is safe to infer.
+          const prior = names.get(name);
+          if (prior) spans.delete(prior);
+          else {
+            names.set(name, entry.id);
+            spans.set(entry.id, { node: entry, start, end: node.end, children: [] });
+          }
+          if (owner) spans.get(owner.id)?.children.push([start, node.end]);
+        }
         nodes.push(entry);
         symbols.set(node, entry);
         return entry;
@@ -235,7 +259,7 @@ export function buildGraph(files: Record<string, string>): Graph {
         const symbol = declaration(node);
         if (symbol) {
           const prefix = owner === module ? '' : owner.name + '.';
-          owner = register(node, symbol.kind, prefix + symbol.name);
+          owner = register(node, symbol.kind, prefix + symbol.name, owner);
         }
         if (
           ts.isBinaryExpression(node) &&
@@ -337,5 +361,7 @@ export function buildGraph(files: Record<string, string>): Graph {
     // Invalid configurations and pathological syntax must not break review.
     limits.add('analysis_failed');
   }
+  // Partial traversal could leave an unselected child inside its parent's span.
+  if (limits.has('graph_limit') || limits.has('analysis_failed')) spans?.clear();
   return { version: 1, nodes, edges, incomplete: limits.size > 0, limitations: [...limits].sort() };
 }

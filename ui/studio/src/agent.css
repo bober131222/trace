@@ -274,3 +274,77 @@ dialog a:hover,
     padding: 11px;
   }
 }
+.outgoing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: #18181c;
+  border: 1px solid #39383f;
+  border-radius: 13px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.outgoing details,
+.sendFacts {
+  padding: 10px 14px;
+}
+.sendFacts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  max-height: 230px;
+  overflow: auto;
+}
+.sendFacts strong {
+  font-size: 15px;
+  white-space: pre-wrap;
+}
+.sendFacts b {
+  color: #93e5c4;
+  font-size: 12px;
+}
+.sendFacts b.withCode {
+  color: #ffc690;
+}
+.outgoing details {
+  border-top: 1px solid #323238;
+}
+.outgoing summary {
+  cursor: pointer;
+  color: var(--violet);
+  font-size: 13px;
+}
+.outgoing small {
+  color: #c3becb;
+  white-space: pre-wrap;
+}
+.outgoing pre {
+  margin: 5px 0;
+  white-space: pre-wrap;
+  background: #101014;
+  border-radius: 7px;
+  padding: 8px;
+  font: 12px/1.6 var(--mono);
+  overflow: auto;
+}
+.fragments {
+  max-height: 220px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.outgoing textarea {
+  margin-top: 8px;
+}
+.nodeTags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nodeTags span {
+  padding: 4px 8px;
+  max-width: 100%;
+  border-radius: 7px;
+  font: 12px var(--mono);
+  color: #e4d4ff;
+  background: #352d42;
+}
