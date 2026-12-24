@@ -127,7 +127,7 @@ test('review follows evidence across three projects, isolated notes and comparis
   await expect(page.getByLabel('С чем сравнить')).toHaveValue('previous');
   await expect(code.locator('.rv-minus')).toContainText('toBe(0)');
   await expect(code.locator('.rv-plus')).toContainText('toBe(50)');
-  await expect(page.locator('.rv-outcome').last()).toContainText('Повтор не нужен');
+  await expect(page.locator('.rv-outcome').last()).toContainText('Без повтора');
   await expect(page.locator('.rv-side')).toContainText('с принятой версией');
   await project.selectOption('id-format');
   await expect(page).toHaveURL(origin + '/?exercise=5');

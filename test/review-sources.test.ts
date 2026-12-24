@@ -295,3 +295,118 @@ test('replay rejects shared filesystem or raw JSON inputs before starting a work
   next.files['src/pay.test.ts'] = next.files['src/pay.test.ts'].replace('toBe(50)', 'toBe(0)');
   expect((await replay(project, manifest, next)).reason).toBe('config_dependency_conflict');
 });
+
+test.each([
+  'expect(pay(amount)).toBe(true)',
+  'const price = amount; const result = pay(price); expect(result).toBe(true)',
+  'assert.equal(pay(amount), true)',
+  'expect(pay(Number(amount))).toBe(true)',
+])('tracks imported arguments independently of the function under test in %s', (assertion) => {
+  const base = evidence("import {limit as amount} from '../fixtures/expected'", assertion);
+  const next = structuredClone(base);
+  next.files['src/pay.ts'] = 'export const pay = (n: number) => n > 50';
+  expect(compareCriteria(base, next)).toMatchObject({ changed: false, incomplete: false });
+  next.files['fixtures/expected.ts'] = 'export const limit = 51';
+  expect(compareCriteria(base, next)).toMatchObject({
+    changed: true,
+    incomplete: false,
+    changes: [{
+      file: 'fixtures/expected.ts',
+      kind: 'test',
+      reason: 'Изменились входные данные теста',
+      possibleWeakening: true,
+    }],
+  });
+});
+
+test('missing input data blocks acceptance and shared arguments cannot revert production rules', async () => {
+  const hidden = evidence("import data from '../private-key'", 'expect(pay(data)).toBe(0)');
+  const diff = compareCriteria(hidden, hidden);
+  expect(diff.incomplete).toBe(true);
+  expect(JSON.stringify(diff)).not.toContain('private-key');
+  const shared = evidence("import data from '../rates.json'", 'expect(pay(data.rate)).toBe(true)', {
+    'src/pay.ts': "import data from '../rates.json'; export const pay = n => n >= data.rate",
+    'rates.json': '{"rate":50}',
+  });
+  const next = structuredClone(shared);
+  next.files['rates.json'] = '{"rate":51}';
+  expect(await replay({ root: 'unused', vitest: 'unused' }, shared, next)).toMatchObject({
+    status: 'unavailable',
+    reason: 'expected_dependency_conflict',
+  });
+});
+
+test('moving an imported test input past a broken boundary reruns the original case and blocks acceptance', async () => {
+  const { project, write, call } = await fixture();
+  await mkdir(join(project, 'fixtures'));
+  await write('fixtures/input.ts', 'export const amount = 2000;');
+  await write('pay.ts', 'export const pay = (n: number) => n >= 2000 ? 0 : 250');
+  await write('pay.test.ts', `import {it, expect} from 'vitest';
+    import {amount} from './fixtures/input';
+    import {pay} from './pay';
+    it('boundary', () => expect(pay(amount)).toBe(0));`);
+  const first = await call('check', {});
+  await call('accept-check', { taskId: first.taskId, runId: first.id, revision: first.revision });
+  await write('pay.ts', 'export const pay = (n: number) => n > 2000 ? 0 : 250');
+  await write('fixtures/input.ts', 'export const amount = 2001;');
+  const next = await call('check', {});
+  expect(next).toMatchObject({
+    status: 'passed',
+    criteria: { changed: true, incomplete: false },
+    replay: { status: 'failed', tests: [{ name: 'boundary', status: 'failed' }] },
+  });
+  await call('accept-check', { taskId: next.taskId, runId: next.id, revision: next.revision }, false);
+  expect(await readFile(join(project, 'fixtures/input.ts'), 'utf8')).toContain('2001');
+}, 60_000);
+
+test('a function passed into a wrapper and its production imports remain implementation', () => {
+  const base = evidence("import {run} from './run'", 'expect(run(pay)).toBe(50)', {
+    'src/run.ts': 'export const run = fn => fn()',
+    'src/pay.ts': "import {rate} from './rates'; const fee = 5; export const pay = () => rate + fee",
+    'src/rates.ts': 'export const rate = 50',
+  });
+  const next = structuredClone(base);
+  next.files['src/pay.ts'] = "import {rate} from './rates'; const fee = 5; export const pay = () => rate + fee * 2";
+  next.files['src/rates.ts'] = 'export const rate = 25';
+  expect(compareCriteria(base, next)).toMatchObject({ changed: false, incomplete: false });
+});
+
+test.each([
+  'expect(Object.keys(roles)).toEqual(["read"])',
+  'expect(Number(roles.read)).toBe(1)',
+  'const keys = obj => Object.keys(obj); expect(keys(roles)).toEqual(["read"])',
+  'expect(externalKeys(roles)).toEqual(["read"])',
+])('a wrapper around the production value keeps that value in the implementation for %s', (assertion) => {
+  const base = evidence("import {roles} from './roles'; import externalKeys from 'external-keys'", assertion, {
+    'src/roles.ts': 'export const roles = {read:true}',
+  });
+  const next = structuredClone(base);
+  next.files['src/roles.ts'] = 'export const roles = {admin:true}';
+  expect(compareCriteria(base, next)).toMatchObject({changed: false, incomplete: false});
+});
+
+test('replay checks the old expectation against the new role object, not the old object', async () => {
+  const { project } = await fixture();
+  const version = (role: string) => evidence(
+    "import {roles} from './roles'",
+    `expect(Object.keys(roles)).toEqual(['${role}'])`,
+    { 'src/roles.ts': `export const roles = {${role}:true}` },
+  );
+  expect(await replay({ root: project, vitest: resolve('node_modules/vitest/vitest.mjs') },
+    version('read'), version('admin'))).toMatchObject({
+    status: 'failed',
+    tests: [{ name: 'price', status: 'failed' }],
+  });
+}, 30_000);
+
+test('ambiguous production arguments cannot be restored as test data', async () => {
+  const base = evidence("import {roles} from './roles'", 'expect(pay(roles)).toBe(true)', {
+    'src/pay.ts': 'export const pay = roles => roles.read',
+    'src/roles.ts': 'export const roles = {read:true}',
+  });
+  const next = structuredClone(base);
+  next.files['src/roles.ts'] = 'export const roles = {admin:true}';
+  expect(await replay({ root: 'unused', vitest: 'unused' }, base, next)).toMatchObject({
+    status: 'unavailable', reason: 'expected_dependency_conflict',
+  });
+});

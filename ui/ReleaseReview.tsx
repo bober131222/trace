@@ -1,5 +1,6 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
+import { PatchExcerpt } from './ChangeExcerpt.js';
 import { TraceBrand } from './TraceBrand.js';
 import { ReviewTopics } from './ReviewTopics.js';
 import type { releaseExample } from '../scripts/release-example.js';
@@ -29,7 +30,12 @@ export function ReleaseReview() {
     <main className="wrap">
       <div className="rv-context">bober131222/trace · {tags.join(' → ')}</div>
       <h1>Что изменилось в TRACE</h1>
-      <ReviewTopics patch topics={topics} stats={stats} count={files.length} storageKey={'trace:topics:'+tags.join('-')}
+      <ReviewTopics patch topics={topics} stats={stats} count={files.length} storageKey={'trace:topics:v2:'+tags.join('-')}
+        status="Сравнение версий · без запуска тестов"
+        evidence={topic => {
+          const file = files.find(f=>f.file === (topic.focus?.file ?? topic.files[0]));
+          return file && <PatchExcerpt lines={file.lines} line={topic.focus?.line} />;
+        }}
         open={(file,focus)=>open(file,focus?.line)} all={() => open(files[0].file)}
         footer={<>Авторазбор <a href={'https://github.com/bober131222/trace/compare/'+tags.join('...')}>разницы двух релизов</a> по строкам и путям файлов.
           Тесты здесь не запускаются. Отметки хранятся в этом браузере.</>} />

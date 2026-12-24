@@ -181,7 +181,7 @@ function prepare(input: Evidence) {
     input.scope && input.paths?.includes(input.scope) && unseen(input.scope)
       ? 'Недоступный путь'
       : input.scope;
-  return { id, files, inventory, plan, incomplete, scope, expected: inputs.expected };
+  return { id, files, inventory, plan, incomplete, scope, expected: inputs.expected, samples: inputs.samples };
 }
 
 // Pair only removed/inserted spans. Inserting a stricter assertion before an
@@ -292,7 +292,9 @@ export function compareCriteria(before: Evidence, after: Evidence) {
         kind,
         file,
         ...excerpt(before.files[file] ?? null, after.files[file] ?? null),
-        reason: 'Изменился источник ожидаемого значения',
+        reason: a.samples.has(file) || b.samples.has(file)
+          ? 'Изменились входные данные теста'
+          : 'Изменился источник ожидаемого значения',
         possibleWeakening: !!old,
       });
       continue;

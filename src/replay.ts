@@ -114,7 +114,12 @@ export async function replay(
     const old = before.files[path],
       next = after.files[path];
     if (old === next) continue;
+    // A literal passed to a helper can itself be the product under test.
+    // Outside dedicated test data, restoring it could hide a regression.
+    const sample = oldInputs.samples.has(path) || newInputs.samples.has(path);
+    const fixture = /(?:^|\/)(?:__fixtures__|fixtures?|test[-_]?data)\/|\.fixtures?\.[^.]+$/i.test(path);
     if (
+      (sample && !fixture && fileRole(path, oldTests) !== 'test' && fileRole(path, newTests) !== 'test') ||
       oldInputs.actualIncomplete ||
       newInputs.actualIncomplete ||
       resources.has(path) ||

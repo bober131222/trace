@@ -77,7 +77,7 @@ function invoked(node: ts.Expression): boolean {
 // Collect roots on the two sides of an assertion separately. In particular,
 // expect(pay()).toBe(limit) must not turn pay.ts into a test just because it
 // shares an import site with limit. Follow local aliases and destructuring.
-function assertionInputs(source: ts.SourceFile) {
+function assertionInputs(source: ts.SourceFile, local: (spec: string) => boolean) {
   const bindings = new Map<string, ts.Node[]>();
   const expected: ts.Node[] = [],
     actual: ts.Node[] = [];
@@ -147,14 +147,48 @@ function assertionInputs(source: ts.SourceFile) {
     ts.forEachChild(node, visit);
   }
   visit(source);
-  function collect(queue: ts.Node[]) {
-    const imports = new Set<string | null>();
+  // Object.keys(roles) inspects the production object itself. Only a
+  // locally imported callee introduces new test inputs. Other wrappers
+  // preserve their argument role, including nested pay(Number(amount)).
+  function productCall(expr: ts.Expression) {
+    let node: ts.Node = expr;
     const seen = new Set<ts.Node>();
+    while (!seen.has(node)) {
+      seen.add(node);
+      if (ts.isIdentifier(node)) {
+        const values = bindings.get(node.text);
+        if (values?.length !== 1) return false;
+        node = values[0];
+      } else if (ts.isPropertyAccessExpression(node) || ts.isParenthesizedExpression(node)) {
+        node = node.expression;
+      } else {
+        const spec = ts.isImportDeclaration(node) ? node.moduleSpecifier : loader(node) ? node.arguments[0] : null;
+        return !!spec && ts.isStringLiteralLike(spec) && local(spec.text);
+      }
+    }
+    return false;
+  }
+  const samples: ts.Node[] = [];
+  function collector(queue: ts.Node[]) {
+    return { queue, imports: new Set<string | null>(), seen: new Set<ts.Node>() };
+  }
+  const product = collector(actual), data = collector(samples), oracle = collector(expected);
+  // Aliases can lead from a result to an argument and back to a nested call.
+  // Visit each node at most once per role, even for cyclic bindings.
+  while (actual.length || samples.length || expected.length) {
+    const { queue, imports, seen } = actual.length ? product : samples.length ? data : oracle;
     while (queue.length) {
       const node = queue.pop()!;
       if (seen.has(node)) continue;
       seen.add(node);
-      if (queue === actual && ts.isBinaryExpression(node) && comparison.has(node.operatorToken.kind)) {
+      const isLoader: boolean = loader(node);
+      if (queue !== expected && (ts.isCallExpression(node) || ts.isNewExpression(node)) && !isLoader) {
+        // In expect(pay(amount)).toBe(0) the argument belongs to the test.
+        // Keep pay (and any nested callees) on the current implementation.
+        actual.push(node.expression);
+        const args = queue === samples || productCall(node.expression) ? samples : actual;
+        args.push(...(node.arguments ?? []));
+      } else if (queue === actual && ts.isBinaryExpression(node) && comparison.has(node.operatorToken.kind)) {
         // expect(pay() === limit).toBe(true) hides the oracle inside the
         // assertion argument. A call compared with data has a clear split.
         // On ambiguity keep both sides in both sets: never restore one side
@@ -179,37 +213,55 @@ function assertionInputs(source: ts.SourceFile) {
           queue.push(child);
         });
     }
-    return imports;
   }
-  // Discover inner comparisons before walking their expected operands.
-  const inputs = collect(actual);
-  return { expected: collect(expected), actual: inputs };
+  return { expected: oracle.imports, actual: product.imports, samples: data.imports };
+}
+
+// A function can itself be passed to a wrapper, e.g. expect(run(pay)).
+// Keep it and its dependencies on the implementation side of the replay.
+function callbacksOnly(source: ts.SourceFile) {
+  const callable = (node?: ts.Expression) => node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+  return source.statements.every((statement) =>
+    ts.isImportDeclaration(statement) || ts.isFunctionDeclaration(statement) ||
+    ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement) ||
+    (ts.isExportAssignment(statement) && callable(statement.expression)) ||
+    (ts.isVariableStatement(statement) &&
+      (!statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) ||
+        statement.declarationList.declarations.every(d => callable(d.initializer)))),
+  );
 }
 
 export function expectationSources(files: Files, tests: string[], checkOverlap = false) {
   const resolve = resolver(files);
   const expected = new Set<string>(),
-    actual = new Set<string>();
+    actual = new Set<string>(),
+    samples = new Set<string>();
   let incomplete = false,
     actualIncomplete = false;
   function follow(set: Set<string>, from: string, spec: string | null) {
     const path = spec === null ? null : resolve(from, spec);
-    if (path === null && set === expected) incomplete = true;
+    if (path === null && set !== actual) incomplete = true;
     if (path === null && set === actual) actualIncomplete = true;
     if (path) set.add(path);
   }
   for (const file of tests) {
     if (!code.test(file)) continue;
     const source = ts.createSourceFile(file, files[file], ts.ScriptTarget.Latest, true);
-    const inputs = assertionInputs(source);
+    const inputs = assertionInputs(source, (spec) => !!resolve(file, spec));
     for (const spec of inputs.expected) follow(expected, file, spec);
+    for (const spec of inputs.samples) follow(samples, file, spec);
     if (checkOverlap) for (const spec of inputs.actual) follow(actual, file, spec);
   }
   // Iterating a Set visits new entries once, even through re-export cycles.
-  for (const set of [expected, actual])
+  for (const set of [expected, samples, actual])
     for (const file of set) {
       if (!code.test(file)) continue;
       const source = ts.createSourceFile(file, files[file], ts.ScriptTarget.Latest, true);
+      if (set === samples && callbacksOnly(source)) {
+        samples.delete(file);
+        if (checkOverlap) actual.add(file);
+        continue;
+      }
       function visit(node: ts.Node) {
         if (
           (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) ||
@@ -224,7 +276,8 @@ export function expectationSources(files: Files, tests: string[], checkOverlap =
       }
       visit(source);
     }
-  return { expected, actual, incomplete, actualIncomplete };
+  for (const file of samples) expected.add(file);
+  return { expected, actual, samples, incomplete, actualIncomplete };
 }
 
 // Restoring executable helpers could also restore the implementation under

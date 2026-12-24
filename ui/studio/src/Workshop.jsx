@@ -15,7 +15,7 @@ export function useStory() {
 }
 
 export function Workshop({ review }) {
-  const blocks = review ? ['тест', 'charge', 'cashback'] : ['signup', 'queue', 'sendEmail'];
+  const blocks = review ? ['тест', 'total', 'доставка'] : ['signup', 'queue', 'sendEmail'];
   const stage = useRef(null);
   useEffect(() => {
     const view = watch(stage.current);

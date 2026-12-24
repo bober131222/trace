@@ -3,6 +3,7 @@ import { diffLines } from 'diff';
 import ts from 'typescript';
 import type { CriteriaChange, Evidence } from './criteria.js';
 import type { Graph, GraphNode } from './graph.js';
+import { script } from './project-paths.js';
 
 export type ReviewTopic = {
   title: string;
@@ -20,11 +21,11 @@ const unique = (values: string[]) => [...new Set(values)];
 const basename = (file: string) => file.split('/').at(-1)!;
 const short = (s: string) => s.length > 80 ? s.slice(0, 77) + '…' : s;
 const groups = {
-  module: ['Код', 'Какие функции используют изменённые модули? Проверьте их входные данные и результат.'],
-  test: ['Тесты', 'Какие сценарии эти проверки покрывают теперь? Сверьте ожидания с требованиями.'],
-  docs: ['Документация', 'Сверьте команды и ограничения с новой версией кода.'],
-  config: ['Конфигурация', 'Проверьте версии зависимостей и параметры запуска на чистой установке.'],
-  styles: ['Стили', 'Проверьте изменённые компоненты на узком экране и с клавиатуры.'],
+  module: ['Код', 'Пройдите один и тот же сценарий до и после правки. Изменился ли результат?'],
+  test: ['Тесты', 'Сравните, какие данные подают на вход и какой ответ ждут. Не исчез ли случай, который раньше проверяли?'],
+  docs: ['Документация', 'Выполните обновлённые команды с нуля. Получится ли результат, который обещает инструкция?'],
+  config: ['Конфигурация', 'Проверьте установку зависимостей и запуск в чистой папке. Не понадобились ли новые настройки?'],
+  styles: ['Стили', 'Откройте страницу на телефоне. Видны ли подписи и можно ли нажать каждую кнопку?'],
 } as const;
 
 function group(file: string) {
@@ -56,7 +57,9 @@ export function moduleTopics(files: string[]): ReviewTopic[] {
   for (const topic of buckets.values()) {
     const list = topic.files;
     topic.headline = list.length === 1 ? 'Правки в ' + basename(list[0]) : topic.title + ' · файлов в группе ' + list.length;
-    topic.detail = 'Откройте изменения в файлах этой группы. Связь между ними определена по путям и типам файлов.';
+    topic.detail = list.length === 1
+      ? (topic.kind === 'test' ? 'Проверьте, как изменился сценарий теста.' : 'Сверьте изменённые строки с задачей.')
+      : 'В одной группе собраны файлы со схожими путями или назначением.';
     topic.steps = list.slice(0, 3).map((file, i) => ({ label: 'Файл ' + (i + 1), value: basename(file) }));
   }
   return [...buckets.values()];
@@ -80,14 +83,29 @@ type Range = { start: number; end: number; before: boolean };
 // arbitrarily large patches to every report. A budget miss is not a zero.
 function positions({ before, after, files }: Input) {
   const ranges = new Map<string, Range[]>();
+  const replacements = new Map<string, string[]>();
   const stats = { added: 0, removed: 0 };
   const deadline = Date.now() + 450;
-  for (const { file } of files) {
+  for (const { file, kind, state } of files) {
     const remaining = deadline - Date.now();
     const parts = remaining > 0 && diffLines(before[file] ?? '', after[file] ?? '', {
       timeout: remaining, maxEditLength: 4000,
     });
-    if (!parts) return { ranges, stats: null };
+    if (!parts) return { ranges, stats: null, replacements };
+    // Only collapse a single short, consecutive replacement. Hash the exact
+    // removed/added lines without their unchanged surroundings. A comparison
+    // might be a separate behaviour change even in otherwise identical edits.
+    if (kind === 'implementation' && state === 'changed' && script.test(file) && group(file) === 'module') {
+      const i = parts.findIndex(p => p.removed || p.added);
+      const a = parts[i], b = parts[i + 1];
+      if (a?.removed && b?.added && !parts.slice(i + 2).some(p => p.added || p.removed) &&
+          a.count <= 4 && b.count <= 4 && a.value.length + b.value.length <= 512 &&
+          !/[<>]|[!=]=/.test(a.value + b.value)) {
+        const key = createHash('sha256').update(JSON.stringify([a.value, b.value])).digest('hex');
+        if (!replacements.has(key)) replacements.set(key, []);
+        replacements.get(key)!.push(file);
+      }
+    }
     const hunks: Range[] = [];
     let left = 1, right = 1;
     for (const part of parts) {
@@ -102,7 +120,7 @@ function positions({ before, after, files }: Input) {
     }
     ranges.set(file, hunks);
   }
-  return { ranges, stats };
+  return { ranges, stats, replacements };
 }
 
 // Only follow the callback whose literal title matches the failed case. A
@@ -187,46 +205,88 @@ function fileFocus(file: string, ranges: Map<string, Range[]>) {
 
 // Report the written comparison, never a runtime value or inferred business
 // rule. Accept only paired, direct numeric guards on the same identifier.
-function guard(source: string, node: GraphNode, changes: Range[], before: boolean) {
-  const relevant = changes.filter(r => r.before === before && r.end >= node.start && r.start <= node.end);
-  if (relevant.length !== 1 || relevant[0].start !== relevant[0].end) return;
-  const line = relevant[0].start;
-  const ast = ts.createSourceFile(node.file, source, ts.ScriptTarget.Latest, true);
-  const hits: { variable: string; condition: string }[] = [];
+type Guard = { variable: string; op: string; value: string; condition: string };
+function guards(source: string, file: string) {
+  const hits = new Map<string, Guard | null>();
+  const digests = new Map<ts.Node, string>();
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   function visit(n: ts.Node) {
     if (ts.isBinaryExpression(n) && (ts.isReturnStatement(n.parent) || ts.isIfStatement(n.parent) ||
-        ts.isArrowFunction(n.parent)) && ts.isIdentifier(n.left) && ts.isNumericLiteral(n.right) &&
-        ast.getLineAndCharacterOfPosition(n.getStart(ast)).line + 1 === line &&
-        ast.getLineAndCharacterOfPosition(n.end - 1).line + 1 === line) {
-      // A single changed line can contain several declarations or a
-      // nested callback. Match the exact owning declaration from the graph.
+        ts.isArrowFunction(n.parent) || (ts.isConditionalExpression(n.parent) && n.parent.condition === n)) &&
+        ts.isIdentifier(n.left) && ts.isNumericLiteral(n.right)) {
+      const line = ast.getLineAndCharacterOfPosition(n.getStart(ast)).line + 1;
+      if (ast.getLineAndCharacterOfPosition(n.end - 1).line + 1 !== line) return;
       let owner: ts.Node | undefined = ts.findAncestor(n, ts.isFunctionLike);
       if (!owner) return;
       if ((ts.isFunctionExpression(owner) || ts.isArrowFunction(owner)) &&
           (ts.isVariableDeclaration(owner.parent) || ts.isPropertyAssignment(owner.parent) ||
             ts.isPropertyDeclaration(owner.parent))) owner = owner.parent;
-      if (createHash('sha256').update(owner.getText(ast)).digest('hex') !== node.digest) return;
       const op = n.operatorToken.getText(ast), value = n.right.getText(ast);
-      if (/^(?:>|<)=?$/.test(op) && /^\d{1,7}(?:\.\d{1,2})?$/.test(value))
-        hits.push({ variable: n.left.text, condition: op.replace('>=', '≥').replace('<=', '≤') + ' ' + value });
+      if (/^(?:>|<)=?$/.test(op) && /^\d{1,7}(?:\.\d{1,2})?$/.test(value)) {
+        // A single changed line can contain several declarations or a
+        // nested callback. Match the exact owning declaration from the graph.
+        if (!digests.has(owner)) digests.set(owner, createHash('sha256').update(owner.getText(ast)).digest('hex'));
+        const key = line + ':' + digests.get(owner);
+        const condition = op.replace('>=', '≥').replace('<=', '≤') + ' ' + value;
+        hits.set(key, hits.has(key) ? null : { variable: n.left.text, op, value, condition });
+      }
     }
     ts.forEachChild(n, visit);
   }
   visit(ast);
-  if (hits.length === 1) return hits[0];
+  return hits;
 }
 
-function boundary(input: Input, node: GraphNode, old: GraphNode | undefined, changes: Range[] = []) {
-  if (!old || node.name.includes('<')) return;
-  const a = guard(input.before[node.file], old, changes, true);
-  const b = guard(input.after[node.file], node, changes, false);
-  if (a && b && a.variable === b.variable && a.condition !== b.condition)
-    return 'Условие в ' + node.name + '() изменилось с ' + a.condition + ' на ' + b.condition;
+// Parse each candidate file once per side, even for large modules. Skip
+// expensive optional hints rather than slowing down the whole report.
+function boundaryReader(input: Input, ranges: Map<string, Range[]>) {
+  const cache = new Map<string, ReturnType<typeof guards>>();
+  let budget = 2_000_000;
+  function read(node: GraphNode, before: boolean) {
+    const relevant = ranges.get(node.file)?.filter(r =>
+      r.before === before && r.end >= node.start && r.start <= node.end);
+    if (relevant?.length !== 1 || relevant[0].start !== relevant[0].end) return;
+    const key = (before ? 'old:' : 'new:') + node.file;
+    if (!cache.has(key)) {
+      const source = (before ? input.before : input.after)[node.file];
+      if (source.length > budget) return;
+      budget -= source.length;
+      cache.set(key, /[<>]=?\s*\d/.test(source) ? guards(source, node.file) : new Map());
+    }
+    return cache.get(key)!.get(relevant[0].start + ':' + node.digest);
+  }
+  return (node: GraphNode, old: GraphNode | undefined) => {
+    if (!old || node.name.includes('<')) return;
+    const a = read(old, true), b = a && read(node, false);
+    if (!a || !b || a.variable !== b.variable || a.condition === b.condition) return;
+    const equality = a.value === b.value && a.op[0] === b.op[0];
+    const detail = equality
+      ? 'Если значение равно ' + b.value + ', условие ' +
+        (b.op.endsWith('=') ? 'теперь выполняется.' : 'больше не выполняется.')
+      : 'Изменилось сравнение с числом. От этого может зависеть результат функции.';
+    const targets = unique([a.value, b.value]).join(' и ');
+    return {
+      headline: 'Условие в ' + node.name + '() изменилось с ' + a.condition + ' на ' + b.condition,
+      detail, check: 'Сверьте результат для ' + targets + ', а также для значений чуть ниже и выше.',
+      steps: [{ label: 'Было', value: a.condition }, { label: 'Стало', value: b.condition },
+        { label: 'Проверить при', value: targets }],
+    };
+  };
+}
+
+function callerHint(graph: Graph, node: GraphNode) {
+  const edge = graph.edges.find(e => e.to === node.id && e.kind === 'call' && e.resolution === 'resolved' &&
+    e.from !== node.id && group(e.file) === 'module');
+  const from = edge && graph.nodes.find(n => n.id === edge.from);
+  if (!from) return '';
+  const owner = from.kind === 'module' || from.name.includes('<') ? basename(from.file) : from.name + '()';
+  return 'В коде ' + owner + ' есть вызов ' + node.name + '().';
 }
 
 export function reviewTopics(input: Input) {
   const { files, current, origin, tests, changes, after } = input;
-  const { ranges, stats } = positions(input);
+  const { ranges, stats, replacements } = positions(input);
+  const boundary = boundaryReader(input, ranges);
   const topics: ReviewTopic[] = [];
   const previous = new Map(origin.nodes.map(n => [n.id, n]));
   const revised = new Map(files.map(f => [f.file, f.kind]));
@@ -247,17 +307,19 @@ export function reviewTopics(input: Input) {
       steps.push({ label: 'Вызывает', value: parent.name + '()' });
     if (node) steps.push({ label: 'Изменена функция', value: node.name + '()' });
     else if (matches.length) steps.push({ label: 'Кандидатов', value: String(matches.length) });
+    const guard = node && boundary(node, previous.get(node.id));
     topics.push({
       title: 'Падение теста', kind: 'failed', focus, steps, testLine: pos.line,
       headline: node
-        ? boundary(input, node, previous.get(node.id), ranges.get(node.file)) ?? 'Проверьте изменение в ' + node.name + '()'
+        ? guard?.headline ?? 'Проверьте изменение в ' + node.name + '()'
         : 'Не прошёл тест «' + short(test.name) + '»',
       detail: node
-        ? 'На карте вызовов это ближайшая изменённая функция к упавшему тесту. Статическая связь не доказывает причину сбоя.'
+        ? (guard ? guard.detail + ' ' : '') +
+          'Это ближайшая изменённая функция на пути от теста. Связь в коде сама по себе не доказывает причину сбоя.'
         : matches.length
           ? 'На одинаковом расстоянии несколько изменённых функций. Сначала сверьте условие теста, затем проверьте каждый путь.'
           : 'Не удалось однозначно связать тест с правкой. Начните со сценария и входных данных.',
-      check: 'Сверьте ожидаемый результат с фактическим в локальном Vitest. Значение результата не записано в отчёте.',
+      check: guard?.check ?? 'Сверьте ожидаемый результат с фактическим в локальном Vitest. Значение результата не записано в отчёте.',
       files: unique([test.file, ...matches.map(n => n.file), ...failed.map(t => t.file)]),
     });
   }
@@ -284,26 +346,57 @@ export function reviewTopics(input: Input) {
   }
 
   const covered = new Set(topics.flatMap(t => t.files));
+  const repeated: ReviewTopic[] = [];
+  for (const list of [...replacements.values()].sort((a, b) => b.length - a.length)) {
+    const members = list.filter(file => !covered.has(file));
+    if (repeated.length >= 5) break;
+    if (members.length < 3) continue;
+    members.forEach(file => covered.add(file));
+    repeated.push({
+      title: 'Повторяющаяся правка' + (repeated.length ? ' · ' + (repeated.length + 1) : ''),
+      kind: 'module', files: members,
+      focus: fileFocus(members[0], ranges),
+      headline: 'Одна замена в ' + members.length +
+        (members.length % 10 === 1 && members.length % 100 !== 11 ? ' файле' : ' файлах'),
+      detail: 'Удалённые и добавленные строки одинаковы во всей группе. Окружающий код может отличаться.',
+      check: 'Разберите замену на первом файле. Затем проверьте, где такая же правка может дать другой результат.',
+      steps: [],
+    });
+  }
   const modules = moduleTopics(files.map(f => f.file).filter(f => !covered.has(f)));
   const byFile = new Map<string, GraphNode[]>();
   for (const node of edited) {
     if (!byFile.has(node.file)) byFile.set(node.file, []);
     byFile.get(node.file)!.push(node);
   }
+  const boundaries: ReviewTopic[] = [];
+  const ordinary: ReviewTopic[] = [];
   for (const topic of modules) {
     const functions = topic.files.flatMap(file => byFile.get(file) ?? []).filter(n => !n.name.includes('<'));
+    let highlighted = false;
+    for (const node of functions) {
+      const guard = boundary(node, previous.get(node.id));
+      if (!guard) continue;
+      boundaries.push({
+        ...topic, ...guard, detail: [guard.detail, callerHint(current, node)].filter(Boolean).join(' '),
+        focus: location(node, previous.get(node.id), ranges.get(node.file)),
+      });
+      highlighted = true;
+      break;
+    }
+    if (highlighted) continue;
     const first = functions[0];
     topic.focus = first ? location(first, previous.get(first.id), ranges.get(first.file))
       : fileFocus(topic.files[0], ranges);
     if (first) {
       topic.headline = (previous.has(first.id) ? 'Изменена ' : 'Добавлена ') + first.name + '()' +
         (functions.length > 1 ? ' и ещё ' + (functions.length - 1) : '');
-      topic.detail = 'Файлов в группе — ' + topic.files.length + '. Сравните изменения в функциях с местами их вызова.';
+      topic.detail = callerHint(current, first) || 'Сравните, какие данные принимает ' + first.name + '() и что она возвращает после правки.';
       topic.steps = functions.slice(0, 3).map(n => ({
         label: previous.has(n.id) ? 'Изменена функция' : 'Новая функция', value: n.name + '()',
       }));
     }
-    topics.push(topic);
+    ordinary.push(topic);
   }
-  return { topics, stats };
+  return { topics: [...topics, ...boundaries, ...repeated, ...ordinary], stats };
 }

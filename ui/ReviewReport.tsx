@@ -1,3 +1,4 @@
+import { ChangeExcerpt } from './ChangeExcerpt.js';
 import { ReviewTopics } from './ReviewTopics.js';
 import { discussReview } from './review-discuss.js';
 import { useState, useEffect, useRef, useMemo, useId, type ReactNode } from 'react';
@@ -163,7 +164,7 @@ function Outcome({ title, status, extra }: { title: string; status?: string; ext
             : status === 'failed'
               ? 'Не прошла'
               : status === 'unchanged'
-                ? 'Повтор не нужен'
+                ? 'Без повтора'
                 : status === 'unavailable'
                   ? 'Сравнить не удалось'
                   : status === 'first' ? 'Нет предыдущей базы' : 'Нет данных'}
@@ -209,7 +210,7 @@ export function ReviewReport({
   const identity = { taskId: r.taskId, runId: run.id, revision: run.revision };
   const issue = criteria?.changes.find((x) => x.file);
   const topics = r.topics ?? [];
-  const large = changedFiles.length >= 5 && topics.length > 0;
+  const large = (changedFiles.length >= 5 || sample != null) && topics.length > 0;
   const [overview, toggle] = useState(large);
   const tree = useRef<HTMLElement>(null);
   const overviewStart = useRef<HTMLDivElement>(null);
@@ -225,7 +226,7 @@ export function ReviewReport({
   const branch = target && r.graph.edges.find(e => e.from === target.id && e.kind === 'call'
     && e.state === 'added' && e.after);
   const primary = (target && target.file) || (r.baseline.kind !== 'previous' && issue?.file) || first;
-  const position: Location | undefined = loc ?? failed?.focus ?? (primary ? {
+  const position: Location | undefined = loc ?? failed?.focus ?? (large ? topics[0]?.focus : undefined) ?? (primary ? {
     file: primary,
     line: (branch && branch.line) || (target && target.start) ||
       (primary === issue?.file && r.baseline.kind !== 'previous' ? issue?.afterLine ?? issue?.beforeLine : 0) || 0,
@@ -248,6 +249,12 @@ export function ReviewReport({
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: 'nearest' });
     });
+  }
+  function decision() {
+    const panel = document.getElementById('rv-decision');
+    if (!panel) return;
+    (panel.querySelector('textarea') ?? panel).focus({preventScroll:true});
+    panel.scrollIntoView({block:'center'});
   }
   function openTest(file: string, selected?: typeof testRun.tests[number]) {
     const firstFailed = tests.find(t => t.file === file && t.status === 'failed');
@@ -298,9 +305,27 @@ export function ReviewReport({
       {topics.length > 0 && (
         <div ref={overviewStart} className="rt-start">
           {overview ? <>
-            {(updating || run.stale || criteria?.incomplete) && <p role="status" className="rv-amber">{info}</p>}
             <ReviewTopics sample={sample} topics={topics} count={changedFiles.length} stats={r.stats}
-              storageKey={exercise ? 'trace:review:topics:' + [r.taskId,run.revision,r.baseline.kind].join(':') : undefined}
+              status={<span role="status" data-risk={!!risk}>{tests.length > 0 && !run.stale && !updating
+                ? 'Сейчас ' + tests.filter(t=>t.status==='passed').length + '/' + tests.length + ' · ' : ''}{info}</span>}
+              decision={exercise || r.mode === 'native' ? decision : undefined}
+              evidence={(topic,i) => {
+                const links = r.testLinks?.[i];
+                const example = links?.example;
+                return <>
+                  <ChangeExcerpt key={i} topic={topic} files={files} query={query}/>
+                  {links && <div className="rt-links">
+                    {links.total > 1
+                      ? <>По коду с тестами связаны {links.linked} из {links.total} изменённых функций. </>
+                      : !example && 'Связь функции с тестами не найдена. '}
+                    {example && <button className="rt-link" onClick={()=>open(example.file,example.line)}>
+                      {example.depth === 1 ? 'Вызов ' + example.name + '() в тесте' : 'От теста до ' + example.name + '() · вызовов ' + example.depth}
+                    </button>}
+                    <small>TRACE ищет связи в коде. Реальное покрытие тестами может отличаться.</small>
+                  </div>}
+                </>;
+              }}
+              storageKey={exercise ? 'trace:review:topics:v2:' + [r.taskId,run.revision,r.baseline.kind].join(':') : undefined}
               open={(file, focus) => !focus && failed?.files[0] === file
                 ? openTest(file) : open(file, focus?.line ?? 0, focus?.name, focus?.before)}
               all={() => document.getElementById('rv-evidence')?.focus()}
@@ -310,12 +335,11 @@ export function ReviewReport({
                   r.graph.nodes.some(n => n.after && n.file === f.file && n.name === f.name)
                   ? <button className="rt-ai" onClick={() => discussReview(r, topic)}>Обсудить в Studio</button> : null;
               }}
-              footer={<>TRACE группирует правки по тестам, связям и файлам. Отметка темы не одобряет код.
-                {' '}{(exercise || r.mode === 'native') && <button className="rt-link" onClick={()=>document.getElementById('rv-decision')?.focus()}>К решению</button>}</>}
+              footer="Начните с первой темы. Нажмите на имя файла, чтобы открыть код. Отметки помогают запомнить, где вы остановились."
             />
             <div className="rt-back">
               <strong>Код и результаты тестов</strong>
-              <button onClick={()=>overviewStart.current?.scrollIntoView()}>К темам ↑</button>
+              <button onClick={()=>overviewStart.current?.querySelector('article h2')?.scrollIntoView({block:'center'})}>К темам ↑</button>
               <button onClick={()=>toggle(false)}>Скрыть разбор</button>
             </div>
           </> : <button className="rt-open" onClick={()=>toggle(true)}>Разобрать по темам · {topics.length} <ArrowUpRight size={14}/></button>}
@@ -418,6 +442,10 @@ export function ReviewReport({
               />
             </div>
           )}
+          {overview && <div className="rt-shortcuts">
+            <button className="rt-link" onClick={()=>overviewStart.current?.querySelector<HTMLElement>('article h2')?.focus()}>Вернуться к теме</button>
+            {(exercise || r.mode === 'native') && <button className="rt-link" onClick={decision}>Оставить замечание</button>}
+          </div>}
           <div className="rv-mobile-actions">
             <a href="#rv-findings">Условия</a>
             {(exercise || r.mode === 'native') && <a href="#rv-decision">Решение</a>}
@@ -471,7 +499,7 @@ export function ReviewReport({
               <p>{r.explanation.message}</p>
             )}
             {criteria?.incomplete && <p role="alert">Часть данных недоступна. Приёмка закрыта.</p>}
-            {replay?.status === 'unchanged' && <p>Повторный запуск прежнего теста не требовался.</p>}
+            {replay?.status === 'unchanged' && <p>TRACE не обнаружил изменений в распознанных условиях. Прежний тест отдельно не запускался.</p>}
             {replay?.status === 'unavailable' && replay.reason === 'incomplete_snapshot' && (
               <SnapshotNotice excludedEnv={replay.excludedEnv} />
             )}
@@ -484,9 +512,9 @@ export function ReviewReport({
                   : replay.reason === 'resource_outside_snapshot'
                     ? 'Проект обращается к данным за пределами снимка. Повтор в копии мог бы дать неверный результат.'
                   : replay.reason === 'expected_dependency_conflict'
-                    ? 'Безопасно отделить данные ожидания от реализации не удалось. Вынесите ожидаемые значения в отдельный файл с константами.'
+                    ? 'Данные теста связаны с реализацией. Вынесите входные данные и ожидаемые значения в отдельные файлы с константами.'
                     : replay.reason === 'incomplete_criteria'
-                      ? 'Для повтора нужны все источники ожидаемых значений.'
+                      ? 'Для повтора нужны все источники входных данных и ожидаемых значений.'
                       : replay.reason === 'in_source_test'
                         ? 'Тест находится в изменённом файле реализации. Для независимого повтора вынесите тест в отдельный файл.'
                         : 'Повтор недоступен. ' + replay.reason}

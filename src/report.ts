@@ -1,3 +1,4 @@
+import { testLinks } from './review-links.js';
 import { isDeepStrictEqual } from 'node:util';
 import { createTwoFilesPatch } from 'diff';
 import { z } from 'zod';
@@ -259,6 +260,7 @@ export async function makeReport(root: string, db: History, input: unknown) {
     },
     changedFiles,
     ...summary,
+    testLinks: testLinks(summary.topics, origin, current, new Set(run.tests.map(test => test.file))),
     requirement: plan
       ? {
           source: 'plan',

@@ -20,7 +20,8 @@ function readSelection() {
   const params = new URLSearchParams(location.search);
   const value = params.get('exercise');
   const index = value && /^\d+$/.test(value) && steps[Number(value)] ? Number(value) : 2;
-  const previous = steps[index].version > 2 && !!steps[index].previous && params.get('base') === 'previous';
+  const previous = steps[index].version > 2 && !!steps[index].previous &&
+    (params.get('base') === 'previous' || (!params.has('base') && steps[index].sample != null && steps[index].version === 4));
   return { index, previous };
 }
 
@@ -54,6 +55,7 @@ export function Exercise() {
   function changeBase(previous: boolean) {
     const url = new URL(location.href);
     if (previous) url.searchParams.set('base', 'previous');
+    else if (step.sample != null && version === 4) url.searchParams.set('base','accepted');
     else url.searchParams.delete('base');
     url.hash = '';
     history.pushState(null, '', url);
@@ -117,6 +119,15 @@ export function Exercise() {
             )}
           </div>
         </div>
+        {step.sample != null && version > 1 && (
+          <nav className="rv-journey" aria-label="Разбор заказа">
+            {versions.slice(1).map((i,n) =>
+              <button key={i} aria-current={i===index ? 'step' : undefined} onClick={()=>show(i)}>
+                <span>{n+1}</span> {['Сбой', 'Правка теста', 'Исправление'][n]}
+              </button>)}
+            <strong>Заказ на 2 000 ₽ · к оплате {step.sample.toLocaleString('ru')} ₽</strong>
+          </nav>
+        )}
         <ReviewReport
           key={index + '-' + previous}
           report={report}

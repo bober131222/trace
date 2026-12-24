@@ -19,7 +19,7 @@ function ReviewPreview() {
       <p>За покупку на 1 000 ₽ полагается 50 ₽ кешбэка. После правки агента клиент получает ноль, а тест проходит.</p>
       <div className="storyComparison">
         <div className="storyTest">
-          <b>Демо · entry.test.ts</b>
+          <b>Другой пример · entry.test.ts</b>
           <div role="group" aria-label="Версия теста">
             <button aria-pressed={!changed} onClick={() => { switchTest(false); compare(false); }}>
               Было
@@ -88,7 +88,7 @@ export function StartPage({ login, example, github }) {
             {review ? (
               <>
                 <h1>Что изменил ИИ в коде<span>?</span></h1>
-                <p>Агент изменил 21 файл, и тест доставки упал. TRACE покажет, где искать причину и какие строки стоит проверить.</p>
+                <p>ИИ меняет десятки файлов за минуту. TRACE собирает похожие правки вместе и показывает, что проверить первым. Попробуйте на заказе с доставкой — в нём изменён 21 файл.</p>
                 <div className="launchActions">
                   <a className="launchPrimary" href="?exercise=9">Разобрать демо <ArrowRight /></a>
                   <button className="launchSecondary" onClick={github}>Карта GitHub <ArrowUpRight /></button>

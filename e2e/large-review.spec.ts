@@ -58,3 +58,33 @@ test('release example exposes every patch and mobile navigation works', async ({
   expect(calls).toEqual([]);
   expect(unexpected).toEqual([]);
 });
+
+test('a reader can separate repeated edits, inspect a call and follow a fix on a phone', async ({page})=>{
+  const {unexpected}=await fixtureSite(page,'https://unused.invalid');
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(web+'?exercise=9');
+  await expect(button(page,'К решению')).toBeInViewport();
+  await expect(page.locator('.rt-status')).toContainText('7/8');
+  await expect(page.locator('.rt-excerpt')).toContainText('price >= 2000');
+  await expect(page.locator('.rt-excerpt')).toContainText('price > 2000');
+  await button(page,'Следующая тема').click();
+  await expect(page.locator('.rt-story')).toContainText('Одна замена в 20 файлах');
+  await expect(page.locator('.rt-links')).toContainText('5 из 20');
+  await page.locator('.rt-links button').click();
+  await expect(page.locator('.rv-source-head')).toContainText('inputs.test.ts');
+  await button(page,'Оставить замечание').click();
+  await expect(page.getByLabel('Заметка к этой версии')).toBeFocused();
+  await page.getByRole('button',{name:/Правка теста/}).click();
+  await expect(page.locator('.rt-excerpt')).toContainText('toBe(2250)');
+  await expect(page.locator('.rt-status')).toContainText('прежний упал');
+  await page.getByRole('button',{name:/Исправление/}).click();
+  await expect(page.getByLabel('С чем сравнить')).toHaveValue('previous');
+  await expect(page.locator('.rt-count')).toContainText('Файлы · 2');
+  await expect(page.locator('.rt-excerpt [data-sign="+"]')).toContainText('price >= 2000');
+  await expect(page.locator('.rt-status')).toContainText('8/8');
+  await page.getByLabel('С чем сравнить').selectOption('accepted');
+  await page.reload();
+  await expect(page.getByLabel('С чем сравнить')).toHaveValue('accepted');
+  await expect(page.locator('.rt-count')).toContainText('Файлы · 20');
+  expect(unexpected).toEqual([]);
+});
