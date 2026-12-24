@@ -665,3 +665,8 @@ img.providerMark {
     color: #f8f6f2;
   }
 }
+.setup .setupCard .browserExit {
+  white-space: normal;
+  line-height: 1.35;
+  padding: 10px 12px;
+}

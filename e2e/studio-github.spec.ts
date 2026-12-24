@@ -267,3 +267,40 @@ test('GitHub с телефона сохраняет поиск по страни
   await expect(search).toHaveValue('map');
   await expect(page.locator('.ghRepos')).toContainText('space/map');
 });
+
+test('GitHub и недоступный ChatGPT · выход к той же схеме сохраняет черновик', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { calls, unexpected, leaked } = await fixture(page);
+  await page
+    .context()
+    .route('http://127.0.0.1:4317/**', (route) =>
+      route.fulfill({ body: 'Нет связи с TRACE. Повторяем подключение…' }),
+    );
+  await page.goto(web + '?view=studio&github=1');
+  await page.locator('#ghSource').fill('space/map');
+  await button(page, 'Открыть').click();
+  const map = page.locator('.projectMap');
+  await expect(map).toContainText('2 из 2', { timeout: 25000 });
+  await map.getByRole('searchbox').fill('ping');
+  await map.getByRole('button', { name: /^ping src/ }).click();
+  await button(page, 'Код · execute → ping · 2').click();
+  page.once('dialog', (d) => d.accept());
+  await button(page, 'На холст с этой связью').click();
+  const task = page.getByLabel('Задача для ChatGPT');
+  await task.fill('Что вызывает ping?');
+  await button(page, 'Подключить локальный TRACE').click();
+  const leave = button(page, 'Вернуться к проекту');
+  await expect(leave).toBeVisible();
+  const opening = page.waitForEvent('popup');
+  await button(page, 'Продолжить с ChatGPT').click();
+  const popup = await opening;
+  await expect(page.getByRole('alert')).toContainText('4317', { timeout: 14000 });
+  await expect.poll(() => popup.isClosed()).toBe(true);
+  await page.setViewportSize({ width: 375, height: 660 });
+  await expect(leave).toBeInViewport();
+  await leave.click();
+  await page.setViewportSize({ width: 1280, height: 780 });
+  await expect(task).toHaveValue('Что вызывает ping?');
+  await expect(button(page, 'ping')).toBeVisible();
+  expect({ calls, unexpected, leaked }).toEqual({ calls: [], unexpected: [], leaked: [] });
+});

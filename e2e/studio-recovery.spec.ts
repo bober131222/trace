@@ -90,3 +90,31 @@ test('Локальное окно восстанавливается после 
     await server.close();
   }
 });
+
+test('Карта кешбэка открывается без локального TRACE и подключения к агенту', async ({ page }) => {
+  const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page.goto(web + '?view=studio&exercise=2');
+  await button(page, 'Открыть холст без подключения').click();
+  await expect(button(page, 'charge')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Ревью TRACE/ })).toHaveAttribute('href', '?exercise=2');
+  expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
+});
+
+test('Заблокированное подключение не мешает открыть проект на GitHub', async ({ page }) => {
+  const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page
+    .context()
+    .route('https://trace-github-connect.danilashmachilin.chatgpt.site/config', (r) =>
+      r.fulfill({ json: {} }),
+    );
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+  await page.goto(web + '?view=studio&provider=chatgpt');
+  await button(page, 'Продолжить с ChatGPT').click();
+  await expect(page.getByRole('alert')).toContainText('Разрешите всплывающие окна');
+  await button(page, 'Открыть проект с GitHub без установки').click();
+  await expect(page).toHaveURL(web + '?view=studio&github=1');
+  await expect(page.locator('#ghSource')).toBeVisible();
+  expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
+});

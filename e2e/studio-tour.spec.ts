@@ -7,6 +7,7 @@ test('Учебные примеры работают с клавиатуры б�
   const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(web);
+  await button(page, 'Архитектура').click();
   const idea = page.getByLabel('Задача для архитектора');
   await expect(idea).toHaveCount(0);
   await expect(page.locator('#inspect')).toHaveCount(0);
@@ -53,6 +54,7 @@ test('На телефоне можно выбрать роль и перейти
     const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
     await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.goto(web);
+    await button(page, 'Архитектура').click();
     const dev = page.locator('#crew').getByRole('button', { name: 'Разработчик' });
     await dev.tap();
     await expect(dev).toHaveAttribute('aria-pressed', 'true');

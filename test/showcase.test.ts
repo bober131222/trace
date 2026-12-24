@@ -80,3 +80,30 @@ test('a new page starts from scratch and real execution errors cannot produce ma
   expect(result.observations[0]).toMatchObject({ status: 'unverified', error: 'Error: Unavailable service' });
   await expect(showcase('accept', { id, version: 1, runId: result.id })).rejects.toThrow();
 });
+
+test('reload restores the approved browser plan, accepted run and selected implementation in this tab', async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => values.get(key),
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  const { showcase } = await import('../ui/showcase.js');
+  const { id, draft } = (await showcase<State>('state')).task!;
+  await showcase('approve', { id, plan: draft });
+  const result = await showcase<Run>('run', { id, version: 1 });
+  await showcase('accept', { id, version: 1, runId: result.id });
+  await showcase('example', { variant: 'double' });
+  vi.resetModules();
+  const restored = await import('../ui/showcase.js');
+  const state = await restored.showcase<State>('state');
+  expect(state.stale).toBe(true);
+  expect(state.task!.runs[0]).toMatchObject({ ...result, accepted: expect.any(Number) });
+  expect((await restored.showcase<Run>('run', { id, version: 1 })).report.status).toBe('mismatch');
+  values.set([...values.keys()][0], '{"runs": [false]}');
+  vi.resetModules();
+  const fresh = await import('../ui/showcase.js');
+  expect(await fresh.showcase<State>('state')).toMatchObject({
+    warning: expect.stringContaining('восстановить'), task: { runs: [], versions: [] },
+  });
+});

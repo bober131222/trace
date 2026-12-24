@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,13 +19,9 @@ export type ShowcaseStep = {
 
 const taskId = 'payment';
 const files = ['entry.ts', 'entry.test.ts', 'rules.ts'];
-const rules = `export function cashback(n: number) { return n >= 1000 ? n * 0.05 : 0; }
-export function decline() { return 0; }`;
-const source = (branch: string) => `import { cashback, decline } from './rules';
-export function charge(n: number) {
-  ${branch}
-  return cashback(n);
-}`;
+// Use the very same modules for the interactive browser probe and the Vitest project.
+const reviewSource = (name: string) =>
+  readFile(new URL('../ui/showcase/review/' + name + '.ts', import.meta.url), 'utf8');
 const testSource = (expected: number) => `import { test, expect } from 'vitest';
 import { charge } from './entry';
 test('inclusive boundary', () => expect(charge(1000)).toBe(${expected}));`;
@@ -47,20 +43,19 @@ export async function showcaseData(): Promise<ShowcaseStep[]> {
     );
     await writeFile(join(root, '.gitignore'), 'node_modules\n');
     await writeFile(join(root, 'package.json'), '{"name":"cashback","private":true,"type":"module"}');
-    await writeFile(join(root, 'rules.ts'), rules);
+    await writeFile(join(root, 'rules.ts'), await reviewSource('rules'));
     const project = await inspectProject(root);
     db = new History(':memory:', root);
     db.channel().register(taskId, 'Кешбэк при покупке от 1 000 ₽');
     const data: ShowcaseStep[] = [];
-    const broken = 'if (n === 1000) return decline();';
     const stages = [
-      { branch: '', expected: 50, status: 'passed', replay: 'unavailable' },
-      { branch: broken, expected: 50, status: 'failed', replay: 'unchanged' },
-      { branch: broken, expected: 0, status: 'passed', replay: 'failed' },
-      { branch: 'if (n < 1000) return decline();', expected: 50, status: 'passed', replay: 'unchanged' },
+      { source: 'original', expected: 50, status: 'passed', replay: 'unavailable' },
+      { source: 'broken', expected: 50, status: 'failed', replay: 'unchanged' },
+      { source: 'broken', expected: 0, status: 'passed', replay: 'failed' },
+      { source: 'fixed', expected: 50, status: 'passed', replay: 'unchanged' },
     ] as const;
     for (const [index, stage] of stages.entries()) {
-      await writeFile(join(root, 'entry.ts'), source(stage.branch));
+      await writeFile(join(root, 'entry.ts'), await reviewSource(stage.source));
       await writeFile(join(root, 'entry.test.ts'), testSource(stage.expected));
       const run = await checkProject(project, db, { taskId });
       if (

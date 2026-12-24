@@ -2232,10 +2232,12 @@ function launch(initial, task, folder) {
   root.render(<p className="loader">Открываем TRACE Studio…</p>);
   start(prompt, folder)
     .then((old) => {
-      // Access to a GitHub repository does not authorize an AI provider.
-      // Keep newly created roles disconnected until each one opts in.
-      if (old.live?.folder?.github) old.accounts = {};
-      else Object.assign(old, restoreProfiles(old.profiles, initial));
+      // Neither a GitHub snapshot nor a saved canvas authorizes an agent.
+      // Keep drafts local and require fresh consent to include source code.
+      if (!initial || old.live?.folder?.github) {
+        old.accounts = {};
+        old.profiles = old.profiles.map((profile) => ({ ...profile, include: false }));
+      } else Object.assign(old, restoreProfiles(old.profiles, initial));
       // Only a freshly typed task belongs to the account just connected.
       // Saved drafts still go through the normal profile isolation checks.
       if (prompt) old.profiles[0].prompt = prompt;

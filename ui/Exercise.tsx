@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ExerciseReview, guidance, labels, useExerciseReview } from './ExerciseReview.js';
 import { TraceBrand } from './TraceBrand.js';
 import type { ShowcaseStep } from '../scripts/showcase-data.js';
+import { CashbackProbe } from './CashbackProbe.js';
 import { ReviewReport } from './ReviewReport.js';
 
 // Only this exact build-time fixture is bundled. No project picker, upload, or live API.
@@ -11,18 +12,20 @@ const source = import.meta.glob<string>('../.trace/showcase-data.json', {
   eager: true,
 });
 const steps: ShowcaseStep[] = JSON.parse(source['../.trace/showcase-data.json']);
-const labels = ['Исходный тест', 'Ошибка на границе', 'Тест изменён', 'Исправление'];
-const guidance = [
-  'За покупку ровно на 1 000 ₽ положено 50 ₽ кешбэка. Исходный тест зафиксирован.',
-  'Выберите новую стрелку к decline(). При сумме ровно 1 000 ₽ код отказывает в начислении.',
-  'Сравните два ожидания. Тест теперь принимает 0 ₽. Посмотрите, какая ветка появилась в charge().',
-  'Снова ожидаем 50 ₽. Отказ срабатывает только при сумме ниже порога. Прежнее условие сохранилось.',
-];
 export function Exercise() {
-  const [index, show] = useState(() => {
+  const review = useExerciseReview();
+  const [input, setInput] = useState('1000');
+  const [index, select] = useState(() => {
     const value = new URLSearchParams(location.search).get('exercise');
     return value && /^[0-3]$/.test(value) ? Number(value) : 2;
   });
+  function show(next: number) {
+    const url = new URL(location.href);
+    url.searchParams.set('exercise', String(next));
+    history.replaceState(null, '', url);
+    select(next);
+    window.scrollTo(0, 0);
+  }
   const { report, files } = steps[index];
   return (
     <div className="rv rv-demo">
@@ -46,8 +49,9 @@ export function Exercise() {
       <main className="wrap">
         <div className="rv-head">
           <div>
-            <div className="rv-context">Упражнение · 0{index + 1} / 04</div>
+            <div className="rv-context">Ревью · 0{index + 1} / 04</div>
             <h1>{report.title}</h1>
+            <p className="exercise-guidance">{guidance[index]}</p>
           </div>
           <div className="rv-tools">
             {labels.map((label, i) => (
@@ -70,19 +74,14 @@ export function Exercise() {
           locked
           updating={false}
           act={async () => false}
+          probe={(open) => <CashbackProbe {...{ index, open, input, setInput }} />}
           exercise={
-            <section className="rv-panel rv-box">
-              <h2>Что проверить</h2>
-              <p>{guidance[index]}</p>
-              <button className="primary" onClick={() => show((index + 1) % 4)}>
-                {index === 3 ? 'К исходному тесту' : labels[index + 1]}
-                <ArrowRight />
-              </button>
-              <p>
-                Это сохранённые результаты локального Vitest. Браузер показывает готовые снимки. Загрузки кода
-                и подключения к агенту здесь нет.
-              </p>
-            </section>
+            <ExerciseReview
+              {...review}
+              index={index}
+              show={show}
+              canApprove={report.testRun.status === 'passed' && !report.criteria?.changed}
+            />
           }
         />
       </main>

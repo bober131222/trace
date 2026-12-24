@@ -81,15 +81,6 @@
   padding: clamp(45px, 6.6vw, 120px) 20px 50px;
   background: #0d0d0e;
 }
-.reviewBrief {
-  min-height: calc(100svh - 71px);
-}
-.reviewBrief h1 {
-  font-size: clamp(54px, min(7.5vw, 10.6vh), 122px);
-  line-height: 0.98;
-  font-weight: 800;
-  letter-spacing: -0.068em;
-}
 .startBrief h2 {
   font-size: clamp(40px, 4.6vw, 76px);
   line-height: 1.04;
@@ -271,17 +262,14 @@
     padding: 8px 12px;
     font-size: 13px;
   }
-  .startBrief h2,
-  .reviewBrief h1 {
+  .startBrief h2 {
     font-size: clamp(33px, 9vw, 54px);
     max-width: 10em;
   }
   .startBrief {
     padding-top: 32px;
   }
-  .reviewBrief {
-    min-height: calc(100svh - 101px);
-  }
+
 }
 @media (max-width: 370px) {
   .startPage nav {
@@ -325,7 +313,7 @@
   text-wrap: balance;
 }
 .launchProject p {
-  max-width: 555px;
+  max-width: 630px;
   line-height: 1.5;
   font-size: clamp(16px, 1.35vw, 21px);
   color: #c1bcba;
@@ -350,10 +338,13 @@
   font-size: 15px;
   min-height: 48px;
 }
+.startPage .launchActions .launchPrimary,
 .launchActions button {
+  border: 1px solid transparent;
   background: #ff8049;
   color: #1c0c06;
 }
+.startPage .launchActions .launchPrimary:hover,
 .launchActions button:hover:not(:disabled) {
   background: #ff9d71;
 }
@@ -361,12 +352,14 @@
   width: 17px;
   height: 17px;
 }
-.startPage .launchActions a {
+.startPage .launchActions .launchSecondary,
+.startPage .launchActions a:not(.launchPrimary) {
   background: #211f20;
   color: #fff4ec;
   border: 1px solid #403c3a;
 }
-.startPage .launchActions a:hover {
+.startPage .launchActions .launchSecondary:hover,
+.startPage .launchActions a:not(.launchPrimary):hover {
   background: #302c2a;
 }
 .startPage .installLink,
