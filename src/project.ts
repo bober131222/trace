@@ -4,7 +4,7 @@ import { constants, lstatSync, type BigIntStats } from 'node:fs';
 import { lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
-import { config, script, selected, maxFile, maxTotal } from './project-paths.js';
+import { config, envFile, script, selected, maxFile, maxTotal } from './project-paths.js';
 
 export { selected };
 
@@ -232,7 +232,7 @@ async function inventory(root: string, scan: Scan) {
       }
       if (entry.isDirectory()) {
         await visit(path + '/');
-      } else if (script.test(path) || config.test(path) || /^\.env(?:\.|$)/i.test(entry.name)) {
+      } else if (script.test(path) || config.test(path) || envFile.test(entry.name)) {
         if (!entry.isFile()) throw Error('Неполный снимок проекта. Нестандартный файл ' + path);
         if (paths.push(path) > 10_000) throw Error('Too many source files for a snapshot');
       }

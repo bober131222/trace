@@ -135,7 +135,7 @@ export function GitHubPicker({ done, back, local }) {
             ? 'Строим карту'
             : account || list
               ? 'Выберите репозиторий'
-              : 'Откройте проект'}
+              : 'Карта репозитория'}
           <span>.</span>
         </h1>
         {busy ? (
@@ -160,8 +160,9 @@ export function GitHubPicker({ done, back, local }) {
             {!account && !list && (
               <>
                 <p>
-                  Откройте карту кода прямо в браузере. Для любого языка доступны структура проекта и
-                  просмотр текстового кода.
+                  В браузере можно изучить файлы и связи основной ветки. Код и тесты здесь не запускаются.{' '}
+                  <a href="https://github.com/bober131222/trace/blob/main/docs/project-review.md"
+                    target="_blank" rel="noopener noreferrer">Как запустить ревью локально</a>
                 </p>
                 {config && (
                   <>

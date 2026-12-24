@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import './exercise-review.css';
 
@@ -12,45 +12,71 @@ export const guidance = [
 
 const decisions = ['На доработку', 'Одобрить'] as const;
 type Decision = typeof decisions[number];
-type Entry = { note: string; decision?: Decision; unsaved?: boolean };
+type Field = 'note' | 'decision';
+type Entry = { note: string; decision?: Decision; unsaved?: Partial<Record<Field, boolean>> };
 const maxLength = 1000;
+const prefix = 'trace:cashback-review:';
 
-// Run IDs change with each build. Use the fixed revision of the example and
-// one key per attempt so that editing a note cannot overwrite the other steps.
-function storageKey(index: number) {
-  return 'trace:cashback-review:v1:' + index;
+function key(index: number, field: Field) {
+  return prefix + 'v2:' + index + ':' + field;
 }
 
+// Each field gets its own write. A delayed storage event in another tab must
+// never cause a decision to carry an old copy of the note back into storage.
 function readEntry(index: number): Entry {
   try {
-    const raw = localStorage.getItem(storageKey(index));
-    if (!raw) return { note: '' };
-    const entry = JSON.parse(raw);
-    if (typeof entry?.note === 'string') {
-      return {
-        note: entry.note.slice(0, maxLength),
-        decision: decisions.find((item) => item === entry.decision),
-      };
+    const note = localStorage.getItem(key(index, 'note'));
+    const decision = localStorage.getItem(key(index, 'decision'));
+    let legacy: { note?: unknown; decision?: unknown } | null = null;
+    try {
+      legacy = JSON.parse(localStorage.getItem(prefix + 'v1:' + index) ?? 'null');
+    } catch {
+      // A damaged old record must not hide newer edits.
     }
+    return {
+      note: (note ?? (typeof legacy?.note === 'string' ? legacy.note : '')).slice(0, maxLength),
+      decision: decisions.find((item) => item === (decision ?? legacy?.decision)),
+    };
   } catch {
-    // A blocked or corrupted entry must not prevent the report from opening.
+    return { note: '' };
   }
-  return { note: '' };
 }
 
 export function useExerciseReview() {
   const [entries, setEntries] = useState(() => labels.map((_, i) => readEntry(i)));
 
-  function update(index: number, entry: Entry) {
-    const { note, decision } = entry;
-    let unsaved = false;
-    try {
-      if (!note && !decision) localStorage.removeItem(storageKey(index));
-      else localStorage.setItem(storageKey(index), JSON.stringify({ note, decision }));
-    } catch {
-      unsaved = true;
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (event.key !== null && !event.key.startsWith(prefix)) return;
+      const saved = labels.map((_, i) => readEntry(i));
+      setEntries((rows) => rows.map((row, i) => ({
+        note: row.unsaved?.note ? row.note : saved[i].note,
+        decision: row.unsaved?.decision ? row.decision : saved[i].decision,
+        unsaved: row.unsaved,
+      })));
     }
-    setEntries((rows) => rows.map((row, i) => i === index ? { note, decision, unsaved } : row));
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
+
+  function update<K extends Field>(index: number, field: K, value: Entry[K]) {
+    let failed = false;
+    try {
+      const legacy = prefix + 'v1:' + index;
+      // An explicit empty value overrides the old field even after reload.
+      localStorage.setItem(key(index, field), value ?? '');
+      if (localStorage.getItem(legacy) !== null &&
+          localStorage.getItem(key(index, field === 'note' ? 'decision' : 'note')) !== null) {
+        localStorage.removeItem(legacy);
+      }
+    } catch {
+      failed = true;
+    }
+    setEntries((rows) => rows.map((row, i) => {
+      if (i !== index) return row;
+      const flags = { ...row.unsaved, [field]: failed };
+      return { ...row, [field]: value, unsaved: flags.note || flags.decision ? flags : undefined };
+    }));
   }
 
   return { entries, update };
@@ -74,7 +100,7 @@ export function ExerciseReview({ index, show, canApprove, entries, update }: Pro
         maxLength={maxLength}
         rows={2}
         value={current.note}
-        onChange={(e) => update(index, { ...current, note: e.target.value })}
+        onChange={(e) => update(index, 'note', e.target.value)}
       />
       <div role="group" aria-label="Решение по версии">
         {decisions.map((value) => (
@@ -82,9 +108,7 @@ export function ExerciseReview({ index, show, canApprove, entries, update }: Pro
             key={value}
             disabled={value === 'Одобрить' && !canApprove}
             aria-pressed={current.decision === value}
-            onClick={() => update(index, {
-              ...current, decision: current.decision === value ? undefined : value,
-            })}
+            onClick={() => update(index, 'decision', current.decision === value ? undefined : value)}
           >
             {value}
           </button>

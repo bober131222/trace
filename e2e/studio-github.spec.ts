@@ -79,7 +79,10 @@ for (const login of [false, true])
       const { leaked, calls, unexpected, exchanges } = await fixture(page, login);
       await page.setViewportSize({ width: login ? 1440 : 375, height: 825 });
       await page.goto(web);
-      await button(page, 'Открыть проект').click();
+      await button(page, 'Карта GitHub').click();
+      await expect(page.getByText(/Код и тесты здесь не запускаются/)).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Как запустить ревью локально' }))
+        .toHaveAttribute('href', /docs\/project-review\.md$/);
       if (login) {
         let challenge = '';
         await page.context().route('https://github.com/login/oauth/authorize?**', (route) => {
@@ -107,6 +110,7 @@ for (const login of [false, true])
       await page.getByRole('button', { name: /space\/map/ }).click();
       const map = page.locator('.projectMap');
       await expect(map).toContainText('2 из 2', { timeout: 25000 });
+      await expect(map).toContainText('Без запуска тестов');
       await expect(map.getByRole('link', { name: /abcde12/ })).toHaveAttribute(
         'href',
         'https://github.com/space/map/commit/' + commit,
@@ -252,7 +256,7 @@ test('GitHub с телефона сохраняет поиск по страни
     );
   await page.context().route(base + '2&sort=updated', (r) => r.fulfill({ json: [repo] }));
   await page.goto(web);
-  await button(page, 'Открыть проект').click();
+  await button(page, 'Карта GitHub').click();
   await expect(page).toHaveURL(web + '?view=studio&github=1');
   await page.reload();
   await page.locator('#ghSource').fill('github.com/space/map/tree/main');

@@ -147,7 +147,7 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
           Повторить подключение
         </button>
         <a href="https://bober131222.github.io/trace/?view=studio&github=1" rel="noreferrer">
-          Открыть репозиторий с GitHub без установки
+          Посмотреть карту GitHub без установки
         </a>
       </main>
     );
@@ -358,6 +358,11 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
           <p>
             Vitest, конфигурация проекта и прежние тесты выполняются с вашими правами. Доверие действует до
             остановки сервера.
+          </p>
+          <p>
+            Даже пустой <code>.env</code> или <code>.env.*</code> в принятой либо текущей версии
+            исключает повтор прежнего теста. TRACE не сохраняет содержимое таких файлов в снимке.
+            Текущие тесты запустятся в рабочей папке.
           </p>
           <div className="actions">
             <button onClick={() => trust.current?.close()}>Отмена</button>

@@ -47,9 +47,6 @@ function ReviewPreview() {
           </a>
         </div>
       </div>
-      <a className="installLink" href={repo + '/blob/main/docs/native.md'}>
-        Проверить свой проект локально <ArrowUpRight />
-      </a>
     </section>
   );
 }
@@ -91,10 +88,10 @@ export function StartPage({ login, example, github }) {
             {review ? (
               <>
                 <h1>Что изменил ИИ в коде<span>?</span></h1>
-                <p>TRACE покажет, где агент изменил логику и какой тест пропустил ошибку. Разберите случай с пропавшим кешбэком без установки и входа.</p>
+                <p>Агент изменил код и тест. Проверка прошла, но кешбэк пропал. Найдите причину на карте изменений без установки и входа.</p>
                 <div className="launchActions">
                   <a className="launchPrimary" href="?exercise=2">Разобрать изменения <ArrowRight /></a>
-                  <button className="launchSecondary" onClick={github}>Открыть проект <ArrowUpRight /></button>
+                  <button className="launchSecondary" onClick={github}>Карта GitHub <ArrowUpRight /></button>
                 </div>
               </>
             ) : (
@@ -102,10 +99,15 @@ export function StartPage({ login, example, github }) {
                 <h1>Ваш код на одной схеме<span>.</span></h1>
                 <p>Откройте репозиторий с GitHub и проследите связи между файлами и функциями прямо в браузере.</p>
                 <div className="launchActions">
-                  <button onClick={github}>Открыть проект <ArrowRight /></button>
+                  <button onClick={github}>Карта GitHub <ArrowRight /></button>
                   <a href="?view=studio&example=architecture">Сравнить архитектуру <ArrowUpRight /></a>
                 </div>
               </>
+            )}
+            {review && (
+              <a className="installLink" href={repo + '/blob/main/docs/project-review.md'}>
+                Локальное ревью · TypeScript и Vitest 4 <ArrowUpRight />
+              </a>
             )}
             {hasBoards && <SavedBoards />}
           </section>

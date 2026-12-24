@@ -35,14 +35,14 @@ export function Exercise() {
           <div className="project"><strong>cashback-service</strong></div>
           <div className="live">Учебный проект</div>
           <a className="rv-switch" href={'?view=studio&exercise=' + index}>Studio</a>
-          <a className="rv-switch" href="?view=plans">
-            План и вызовы
+          <a className="rv-switch" href="?view=plans" aria-label="План и вызовы">
+            <span>План<span className="rv-plan-detail"> и вызовы</span></span>
           </a>
-          <a className="rv-switch" href="https://bober131222.github.io/trace/video.html">
-            Скринкаст
+          <a className="rv-switch" href="?view=studio&github=1">
+            Карта GitHub
           </a>
-          <a className="rv-switch" href="https://github.com/bober131222/trace#установка">
-            Установить TRACE
+          <a className="rv-switch" href="https://github.com/bober131222/trace/blob/main/docs/project-review.md">
+            Локальное ревью
           </a>
         </div>
       </header>

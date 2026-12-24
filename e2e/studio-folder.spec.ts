@@ -64,7 +64,7 @@ test('Вход и выбор папки ведут к коду проекта б
     );
     expect(page.url()).toBe(web);
     await page.reload();
-    await expect(button(page, 'Открыть проект')).toBeVisible();
+    await expect(button(page, 'Карта GitHub')).toBeVisible();
     await expect(page.locator('.projectMap')).toHaveCount(0);
     expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
   } finally {

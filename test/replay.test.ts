@@ -174,3 +174,28 @@ test('replay refuses to restore the old implementation together with an in-sourc
   const next = await scenario(0);
   expect(await replay(project, old, next)).toMatchObject({ status: 'unavailable', reason: 'in_source_test' });
 }, 30000);
+
+test('replay distinguishes excluded env files from other incomplete snapshots without exposing paths or values', async () => {
+  const { project, write, snapshot, root } = await fixture();
+  await write('pay.test.ts', "import { test, expect } from 'vitest'; test('x', () => expect(1).toBe(1));");
+  const evidence = async (): Promise<Evidence> => {
+    const { files, paths } = await snapshot();
+    return { files, paths, scope: null, tests: [{ file: 'pay.test.ts', name: 'x', status: 'passed' }] };
+  };
+  const clean = await evidence();
+  await write('.gitignore', 'node_modules/\n.env*\n');
+  await mkdir(join(root, 'config'));
+  await write('config/.env.hidden', 'DEMO_VALUE=PRIVATE_EXAMPLE');
+  const excluded = await evidence();
+  expect(excluded.paths).toContain('config/.env.hidden');
+  expect(excluded.files).toEqual(clean.files);
+  const old = await replay(project, excluded, clean);
+  expect(old).toMatchObject({ reason: 'incomplete_snapshot', excludedEnv: 'accepted' });
+  expect(JSON.stringify(old)).not.toMatch(/\.env\.hidden|PRIVATE_EXAMPLE/);
+  expect(await replay(project, clean, excluded)).toMatchObject({ excludedEnv: 'current' });
+  await rm(join(root, 'config/.env.hidden'));
+  await write('tokens.ts', 'export const limit = 10;');
+  const other = await replay(project, clean, await evidence());
+  expect(other.reason).toBe('incomplete_snapshot');
+  expect(other.excludedEnv).toBeUndefined();
+}, 15_000);

@@ -4,12 +4,14 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { literalData } from './expectations.js';
 import { compareCriteria, expectationInputs, fileRole, type Evidence } from './criteria.js';
-import { selected } from './project.js';
+import { envFile, selected } from './project-paths.js';
 import { RunnerError, runNativeTests, type Suite } from './runner.js';
 
 export type Replay = {
   status: 'passed' | 'failed' | 'unavailable' | 'unchanged';
   reason?: string;
+  // Do not expose paths or values from the private inventory in reports.
+  excludedEnv?: 'accepted' | 'current' | 'both';
   tests: Suite['tests'];
   issues: string[];
 };
@@ -77,7 +79,13 @@ export async function replay(
   if (options.signal?.aborted) return unavailable('cancelled');
   if (!before?.tests.length) return unavailable('missing_baseline');
   if (before.tests.some((t) => t.status !== 'passed')) return unavailable('invalid_baseline');
-  if (!complete(before) || !complete(after)) return unavailable('incomplete_snapshot');
+  if (!complete(before) || !complete(after)) {
+    const result = unavailable('incomplete_snapshot');
+    const accepted = before.paths?.some((path) => envFile.test(path));
+    const current = after.paths?.some((path) => envFile.test(path));
+    if (accepted || current) result.excludedEnv = accepted && current ? 'both' : accepted ? 'accepted' : 'current';
+    return result;
+  }
   const criteria = compareCriteria(before, after);
   if (criteria.incomplete) return unavailable('incomplete_criteria');
   if (!criteria.changed) return { status: 'unchanged', tests: [], issues: [] };

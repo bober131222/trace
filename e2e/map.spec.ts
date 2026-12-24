@@ -255,3 +255,37 @@ for (const mobile of [false, true]) {
     } finally { await close(); }
   });
 }
+
+test('empty .env keeps the current Vitest result but explains why the previous test did not run', async ({ page }) => {
+  const { root, url, close } = await project('env-review');
+  try {
+    const testFile = join(root, 'pay.test.ts');
+    const spec = (amount: number) => "import { test, expect } from 'vitest';\n" +
+      "import { pay } from './pay';\n" +
+      "test('cashback', () => expect(pay(1000)).toBe(" + amount + "));";
+    await writeFile(join(root, '.env'), '');
+    await writeFile(join(root, 'pay.ts'), 'export function pay(n: number) { return n * 0.05; }');
+    await writeFile(testFile, spec(50));
+    await page.goto(url + '/?view=map');
+    await button(page, 'Запустить Vitest').click();
+    await wait(page.getByRole('dialog')).toContainText('Даже пустой .env');
+    await button(page, 'Доверяю и запускаю').click();
+    await wait(button(page, accept)).toBeEnabled();
+    await button(page, accept).click();
+    await wait(page.getByRole('heading', { name: 'Результат принят' })).toBeVisible();
+
+    await writeFile(join(root, 'pay.ts'), 'export function pay(n: number) { return n > 1000 ? n * 0.05 : 0; }');
+    await writeFile(testFile, spec(0));
+    await button(page, 'Проверить снова').click();
+    await wait(page.getByText('Прежний тест не запускался.')).toBeVisible();
+    await wait(page.locator('.rv-side')).toContainText('В обеих версиях есть файл .env');
+    const result = await page.request.get(url + '/api/review?taskId=default');
+    expect(await result.json()).toMatchObject({
+      current: { status: 'passed', replay: {
+        status: 'unavailable', reason: 'incomplete_snapshot', excludedEnv: 'both', tests: [],
+      } },
+    });
+    await blocked(page, accept);
+    await fits(page);
+  } finally { await close(); }
+});
