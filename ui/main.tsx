@@ -369,7 +369,7 @@ function App() {
                       <button
                         key={id}
                         disabled={working}
-                        aria-pressed={choice === id}
+                        aria-pressed={(state.demoVariant ?? choice) === id}
                         onClick={() => act('example', { variant: id }, () => choose(id))}
                       >
                         {label}

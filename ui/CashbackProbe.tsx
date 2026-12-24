@@ -29,7 +29,7 @@ export function CashbackProbe({ index, input, setInput, open }: Props) {
       <div className="probe-input">
         <label>
           Сумма покупки, ₽
-          <input inputMode="numeric" maxLength={7} value={input} aria-invalid={!valid}
+          <input inputMode="numeric" value={input} aria-invalid={!valid}
             onChange={(event) => setInput(event.target.value)} />
         </label>
         <div role="group" aria-label="Суммы у порога">

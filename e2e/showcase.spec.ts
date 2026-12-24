@@ -45,6 +45,9 @@ test('the published exercise works without API requests or uploading code', asyn
     await amount.fill('xyz');
     await expect(amount).toHaveAttribute('aria-invalid', 'true');
     await expect(probe).not.toContainText('Начисление совпало');
+    await amount.fill('10000000');
+    await expect(amount).toHaveValue('10000000');
+    await expect(amount).toHaveAttribute('aria-invalid', 'true');
     await amount.fill('3500');
     await expect(probe).toContainText('Было 175 ₽ · Сейчас 175 ₽');
     await press('1 000');
@@ -70,6 +73,7 @@ test('the published exercise works without API requests or uploading code', asyn
     await page.reload();
     await page.getByRole('button', { name: /^История/ }).click();
     await press('Открыть отчёт №1');
+    await expect(page.getByRole('button', { name: 'Ошибка на границе', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('Вызов пропущен')).toBeVisible();
     expect(calls).toEqual([]);
   } finally {

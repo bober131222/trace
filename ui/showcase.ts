@@ -117,7 +117,7 @@ async function dispatch(path: string, value: unknown) {
   const version = task.versions[0];
   if (action === 'state') {
     return {
-      warning, project: 'cashback-demo', root: 'cashback-demo', demo: true, trusted: true, busy: !!running,
+      warning, demoVariant: variant, project: 'cashback-demo', root: 'cashback-demo', demo: true, trusted: true, busy: !!running,
       tasks: [{ id: task.id, title: plan.task }], task, stale: !!latest && latest.fingerprint !== variant,
     } satisfies State;
   }

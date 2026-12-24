@@ -29,6 +29,7 @@ export type State = {
   task?: ReturnType<History['get']>;
   stale: boolean;
   warning?: string;
+  demoVariant?: 'boundary' | 'double' | 'correct';
 };
 export type Sources = { before: Record<string, string>; after: Record<string, string> };
 export type Workspace = ReturnType<History['workspace']> & {
