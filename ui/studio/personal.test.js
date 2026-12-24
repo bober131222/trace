@@ -67,3 +67,74 @@ test('a blank board has no existing link example to copy from another context', 
   );
   assert.deepEqual(result.edges, [{ from: result.nodes[0].id, to: result.nodes[1].id }]);
 });
+
+test('discussion remaps the selected edge and sends only bounded, explicitly supplied turns', () => {
+  const discussion = {
+    focus: { ...input.edges[0], note: 'excluded' },
+    history: [
+      { question: 'old question', answer: 'old answer' },
+      { question: 'Что произойдёт при сбое?', answer: 'Пользователь не получит письмо.', code: 'private' },
+      { question: 'Как избежать потери?', answer: 'Сохраняйте событие.' },
+    ],
+    title: 'secret',
+  };
+  const chat = packet({ ...input, discussion });
+  const expected = {
+    focus: { from: 'n1', to: 'n2' },
+    history: discussion.history.slice(1).map(({ question, answer }) => ({ question, answer })),
+  };
+  assert.deepEqual(chat.selected.discussion, expected);
+  assert.doesNotMatch(chat.text, /private|secret|excluded|old question|old answer/);
+  const { role, task, diagram } = JSON.parse(chat.text.split('\n').at(-1));
+  assert.deepEqual(diagram.discussion, expected);
+  // Approval reconstructs the exact prompt from aliases alone.
+  assert.equal(packet({ role, prompt: task, ...diagram }).text, chat.text);
+  const response = readReply(
+    JSON.stringify({ ...reply, tradeoff: ' Быстрый ответ, нужен обработчик. ' }),
+    chat,
+  );
+  assert.equal(response.tradeoff, 'Быстрый ответ, нужен обработчик.');
+  assert.deepEqual(response.removeEdges, [input.edges[0]]);
+  assert.equal(response.edges[0].from, 'private-01');
+  assert.equal(response.edges[1].to, 'secret-02');
+  assert.ok(!packet(input).text.includes('Пользователь не получит письмо.'));
+});
+
+test('a discussion target cannot address an alias, a hidden node or the reverse direction', () => {
+  const focus = { from: input.nodes[0].id };
+  const chat = packet({ ...input, discussion: { focus } });
+  assert.deepEqual(chat.selected.discussion, { focus: { from: 'n1' } });
+  for (const discussion of [
+    {},
+    { focus: { from: 'n1' } },
+    { focus: input.edges[1] },
+    { focus: { from: input.nodes[1].id, to: input.nodes[0].id } },
+    { focus, history: 'previous conversation' },
+    { focus, history: [{ question: 'x'.repeat(501), answer: 'ok' }] },
+    { focus, history: [{ question: 'ok', answer: 'y'.repeat(701) }] },
+    { focus, history: [{ question: 'ok', answer: { code: 'private' } }] },
+  ])
+    assert.throws(() => packet({ ...input, discussion }));
+});
+
+test('an explanation is a valid answer only in discussion mode and cannot disguise a malformed patch', () => {
+  const chat = packet({ ...input, discussion: { focus: input.edges[0] } });
+  const message = 'При сбое регистрация может прерваться.';
+  const answer = { message, nodes: [], edges: [], removeEdges: [] };
+  assert.deepEqual(readReply(JSON.stringify({ message }), chat), answer);
+  assert.deepEqual(readReply(JSON.stringify({ ...answer, tradeoff: '' }), chat), answer);
+  assert.throws(() => readReply(JSON.stringify({ message }), data));
+  assert.throws(() => readReply(JSON.stringify({ ...reply, tradeoff: 'Другой вариант' }), data));
+  for (const result of [
+    { message: '  ' },
+    { message: 'x'.repeat(701) },
+    { message, tradeoff: 'x'.repeat(241) },
+    { message, tradeoff: [1, 2] },
+    { message, variants: [reply] },
+    { message, nodes: [] },
+    { message, removeEdges: [input.edges[0]] },
+    { ...reply, edges: [{ from: 'q', to: 'excluded' }] },
+    { ...reply, removeEdges: [{ from: 'n2', to: 'n1' }] },
+  ])
+    assert.throws(() => readReply(JSON.stringify(result), chat));
+});

@@ -1,0 +1,145 @@
+@media (min-width: 981px) {
+  .app.mapping {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.mapping > aside {
+    display: none;
+  }
+}
+.architectureOverview {
+  margin: 16px 0;
+  overflow: hidden;
+  background: #151518;
+  border: 1px solid #39383c;
+  border-radius: 16px;
+}
+.overviewHeading,
+.atlasLegend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+.overviewHeading strong,
+.overviewHeading button {
+  font-size: 14px;
+}
+.overviewHeading span,
+.atlasLegend {
+  color: #bcb9c1;
+  font-size: 12px;
+}
+.atlasScroll {
+  overflow: auto;
+  background: radial-gradient(#39383d 0.75px, transparent 1px) 0 0/19px 19px;
+}
+.atlasGraph {
+  position: relative;
+  margin: 0 auto;
+}
+.atlasGraph svg {
+  display: block;
+}
+.atlasGraph svg .out {
+  color: #ff945e;
+}
+.atlasGraph svg .in {
+  color: #7ac4ff;
+}
+.atlasGraph svg .dim {
+  color: #5e5e68;
+}
+.atlasGraph svg > path {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+.atlasGraph marker path {
+  fill: currentColor;
+}
+.atlasGraph button {
+  position: absolute;
+  width: 160px;
+  height: 55px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  background: #232326;
+  border: 1px solid #46464e;
+  box-shadow: 0 6px 12px #0c0b0c40;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.atlasGraph button[aria-pressed='true'],
+.atlasGraph button[data-highlight='true'] {
+  border-color: #ff925e;
+  background: #36251f;
+}
+.atlasGraph button > span {
+  min-width: 0;
+  flex: 1;
+}
+.atlasGraph button svg {
+  width: 15px;
+  height: 15px;
+  color: #ffae84;
+}
+.atlasGraph button b,
+.atlasGraph button small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.atlasGraph button b {
+  font: 650 13px/1.5 var(--mono);
+  letter-spacing: -0.03em;
+}
+.atlasGraph button small {
+  font-size: 11px;
+  color: #bdbcc1;
+}
+.atlasLegend {
+  justify-content: flex-start;
+}
+.atlasLegend span:before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  vertical-align: middle;
+  border-radius: 3px;
+  margin-right: 6px;
+  background: #7ac4ff;
+}
+.atlasLegend span + span:before {
+  background: #ff945e;
+}
+.atlasLegend small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.atlasGraph[data-small='true'] button {
+  padding: 4px;
+  gap: 2px;
+  text-align: center;
+  border-radius: 9px;
+}
+.atlasGraph[data-small='true'] button b {
+  font-size: clamp(10px, 2.7vw, 12px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  max-height: 2.4em;
+}
+.atlasGraph[data-small='true'] button svg {
+  display: none;
+}
+.atlasGraph[data-small='true'] button small {
+  font-size: 10px;
+}

@@ -1,0 +1,309 @@
+.app .nodeDiscuss {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 9px);
+  padding: 6px 10px;
+  min-height: 30px;
+  border-radius: 12px 12px 12px 2px;
+  background: #ff8b57;
+  color: #201008;
+  border: 1px solid #ffc8a7;
+  font-weight: 750;
+  font-size: 12px;
+  box-shadow: 0 3px 12px #08070866;
+  transform-origin: left bottom;
+  transform: scale(var(--edit-scale));
+  z-index: 1;
+}
+.app .nodeDiscuss:hover:not(:disabled) {
+  background: #ffc39d;
+}
+.nodeDiscuss svg {
+  width: 15px;
+  height: 15px;
+}
+.canvas .node.discussed {
+  border-color: #ff925e;
+  box-shadow: 0 0 0 3px #fa874333;
+}
+.app .startDiscussion {
+  margin: 12px 0 0;
+  padding: 9px 10px;
+  justify-content: flex-start;
+  font-size: 13px;
+  background: #30231f;
+  color: #ffb691;
+  border: 1px solid #674235;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.app .startDiscussion:hover {
+  background: #442b23;
+}
+.discussion {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 13px;
+  overflow-wrap: anywhere;
+}
+.discussion summary,
+.discussion button {
+  font-size: 13px;
+}
+.discussion .author {
+  margin: 0;
+  padding: 15px 0;
+}
+.discussion .threadTarget {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.discussion .threadTarget h3 {
+  font: 600 16px/1.45 var(--mono);
+  letter-spacing: -0.04em;
+  color: #ffb18d;
+  text-transform: none;
+}
+.discussion .threadTarget summary {
+  padding-top: 7px;
+}
+.threadBody {
+  font-size: 14px;
+  line-height: 1.55;
+  flex: 1;
+}
+.threadBody p {
+  margin: 0 0 9px;
+  color: #dedadd;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.threadBody .asked {
+  border-radius: 13px 13px 3px 13px;
+  padding: 10px 12px;
+  background: #373537;
+  color: #fff4ea;
+  margin: 0 0 13px 12px;
+}
+.turn {
+  margin: 0 0 16px;
+}
+.turn button[aria-pressed='true'] {
+  color: #ffd7bd;
+  border: 1px solid #ff9155;
+}
+.discussion .tradeoff,
+.comparison .tradeoff {
+  border-left: 2px solid #f88d5d;
+  padding-left: 9px;
+  color: #ffbf95;
+}
+.askBox {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.discussion .check {
+  margin: 0;
+  line-height: 1.4;
+  font-size: 13px;
+}
+.discussion textarea {
+  width: 100%;
+  min-height: 96px;
+  font-size: 14px;
+}
+.discussion small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #b5b2b4;
+}
+.discussion .row {
+  white-space: normal;
+  text-align: left;
+  padding: 8px 0;
+}
+.discussion .askBox .soft {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app .receipt {
+  margin-top: 14px;
+  border-radius: 14px;
+  padding: 8px 13px 12px;
+  border: 1px solid #475b51;
+  background: #182920;
+  overflow-wrap: anywhere;
+}
+.receipt b {
+  color: #92ebc2;
+  font-size: 13px;
+}
+.receipt p {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.receipt button:not(.icon) {
+  font-size: 12px;
+  width: 100%;
+  padding: 7px 3px;
+}
+.canvas .proposal.comparison {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(44%, 280px);
+  width: min(560px, 96%);
+  padding: 12px 14px;
+  overflow: auto;
+  background: #201e20fa;
+}
+.compareHead,
+.compareActions {
+  flex: none;
+}
+.compareHead b {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.compareSwitch {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding: 3px;
+  background: #121113;
+  border-radius: 12px;
+}
+.compareSwitch button {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 5px 10px;
+  color: #c9c4c0;
+}
+.compareSwitch button[aria-pressed='true'] {
+  color: #fff;
+  background: #484446;
+}
+.compareBody {
+  min-height: 52px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.comparison .compareBody p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.edgeChanges {
+  display: flex;
+  gap: 4px 13px;
+  flex-wrap: wrap;
+  font: 500 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.edgeChanges ins {
+  color: #8ce2b9;
+  text-decoration: none;
+}
+.edgeChanges del {
+  color: #ffaaa6;
+}
+.comparison .compareActions button {
+  font-size: 13px;
+  padding: 8px 12px;
+  gap: 5px;
+}
+@container board (max-width:480px) {
+  .canvas .proposal.comparison {
+    padding: 9px 10px;
+    gap: 7px;
+  }
+  .comparison .compareActions {
+    gap: 3px;
+  }
+  .comparison .compareActions button {
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+  .comparison .compareActions svg {
+    display: none;
+  }
+  .compareSwitch button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 440px) {
+  .app header {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  .app .tabs button {
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+  .app header .actions button {
+    padding: 6px;
+  }
+  .app header .brand {
+    min-width: 24px;
+  }
+}
+@media (max-width: 364px) {
+  .app .tabs button {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .app header .actions {
+    gap: 0;
+  }
+  .app header .actions button {
+    padding: 4px;
+  }
+}
+@media (max-height: 520px) {
+  .canvas .proposal.comparison {
+    max-height: calc(100% - 60px);
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .comparison .compareActions button {
+    padding-block: 6px;
+  }
+}
+.compareSwitch {
+  max-width: 70%;
+  overflow: auto;
+}
+.compareSwitch button {
+  flex: none;
+}
+@media (max-height: 520px) {
+  @container board (min-width:640px) {
+    .canvas .proposal.comparison {
+      left: auto;
+      right: 9px;
+      bottom: 9px;
+      width: 332px;
+      transform: none;
+      max-height: calc(100% - 18px);
+    }
+    .canvas .comparison ~ .zoom {
+      right: 350px;
+      bottom: 6px;
+    }
+    .comparison .compareActions button {
+      font-size: 12px;
+      padding: 7px 8px;
+    }
+    .comparison .compareActions svg {
+      display: none;
+    }
+  }
+}

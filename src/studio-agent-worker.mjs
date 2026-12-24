@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { ask, buildRequest, models } from '../ui/studio/src/assistant.js';
 
 // One job per process. The server supplies only a port and the request preview.
-// The worker never receives a project path, agent ID, database, or history.
+// The worker never receives a project path, agent ID or database. It sees
+// previous turns only when explicitly included in the approved preview.
 const port = Number(process.argv[2]);
 
 function validate(request) {

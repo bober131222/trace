@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Upload,
@@ -15,7 +15,7 @@ import {
   Download,
 } from 'lucide-react';
 import { Canvas, Glyph, IconBtn, types } from './Canvas';
-import { id, title, agents, demo, restore, compare, additions, same, vacant } from './state';
+import { id, title, agents, demo, restore, compare, same, vacant } from './state';
 import { packet, readReply, usageTotal } from './personal';
 import { TraceBrand } from '../../TraceBrand';
 import { AgentAvatar as Avatar } from './AgentAvatar';
@@ -25,7 +25,14 @@ import { attach, bindProfile, disconnect, restoreProfiles } from './profiles';
 import { reviewLink } from './exercise';
 import { RequestDetails } from './RequestDetails';
 import { buildRequest } from './assistant';
-import { baselineFor, fromReport, toExpected } from './trace';
+import { Discussion, Receipt } from './Discussion';
+import { optionFor, locationFor, previousTurns, contextKey, linkName } from './decisions';
+import { ProjectMap } from './ProjectMap';
+import { Overview } from './Overview';
+import { ArchitectureExample } from './ArchitectureExample';
+import { sourceForPlan } from './project-graph';
+import { ReviewMap } from './ReviewMap';
+import { fromReport, toExpected } from './trace';
 import samples from './iterations.json';
 import './style.css';
 
@@ -43,6 +50,7 @@ import {
 } from './workspace';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import './workspace.css';
+import './discussion.css';
 function download(name, data) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -239,11 +247,9 @@ function App({ old, initial }) {
     [reference, changeBase] = useState(old.base);
   const [layer, chooseLayer] = useState(null);
   const fact = live?.[layer] ?? live?.plan;
-  const baseline = live && baselineFor(plan, live);
+  const baseline = useMemo(() => live && sourceForPlan(live, plan), [live, plan]);
   const base =
-    following && live
-      ? { ...baseline, callSites: live.callSites, live: true, partial: !!sourceError || baseline.partial }
-      : reference;
+    following && live ? { ...baseline, live: true, partial: !!sourceError || baseline.partial } : reference;
   function setBase(next) {
     follow(false);
     changeBase(next);
@@ -263,6 +269,9 @@ function App({ old, initial }) {
     [fitKey, fit] = useState(0);
   const [suggestion, suggest] = useState(null);
   const [proposal, setProposal] = useState();
+  const [original, flip] = useState(false);
+  const [thread, setThread] = useState(null);
+  const [decision, setDecision] = useState(null);
   const [busy, setBusy] = useState(false),
     controller = useRef();
   const actor = profiles[ai],
@@ -282,7 +291,7 @@ function App({ old, initial }) {
   );
   const get = (k) => nodes.find((n) => n.id === k);
   const labels = (e) => title(get(e.from)) + ' → ' + title(get(e.to));
-  const graph = proposal?.graph ?? (actual && live ? fact : plan);
+  const graph = proposal ? (original ? plan : proposal.graph) : actual && live ? fact : plan;
   const board = useBoard(old, plan, !!(pop || busy || proposal || editingCanvas), (next) => {
     setPlan(next);
     setPast([]);
@@ -311,15 +320,10 @@ function App({ old, initial }) {
     setPop({ ...loc, code: result.code });
   }
 
-  function site({ from, to, state }) {
-    if ((!base.files && !base.live) || (base.live && sourceError) || !['matched', 'extra'].includes(state))
-      return null;
-    const byName = (n) => base.nodes.find((o) => o.name === n.name && o.file === n.file);
-    const line = base.callSites[byName(from)?.id + '>' + byName(to)?.id];
-    return line
-      ? { type: 'site', file: from.file, line, live: base.live, code: base.files?.[from.file] }
-      : null;
+  function site(row) {
+    return locationFor(base, row, sourceError);
   }
+  const checks = useMemo(() => (tab === 2 && !base.empty ? compare(plan, base) : []), [tab, plan, base]);
   const locked = !!proposal || busy || !!board.conflict;
   const agentScope = async (signal) =>
     actor.include && following && live ? contextOf(live, scope, signal) : scope;
@@ -382,28 +386,153 @@ function App({ old, initial }) {
       resetView();
     }
   }
-  function preview(data) {
-    setProposal({
-      author: actor.name,
-      removed: plan.edges.filter((l) => !data.graph.edges.some((e) => same(l, e))).length,
-      ...data,
-      added: data.graph.edges.filter((e) => !plan.edges.some((l) => same(e, l))),
-      fresh: data.graph.nodes.filter((n) => !get(n.id)).map((n) => n.id),
+  // Private to the current editor, recipient and exact plan. A changed
+  // account, source snapshot or plan cannot inherit another conversation.
+  const snapshot = following ? live?.fingerprint : reference;
+  const chat =
+    thread &&
+    thread.plan === plan &&
+    thread.session === session &&
+    thread.model === model &&
+    thread.profile === actor.id &&
+    thread.role === actor.role &&
+    thread.snapshot === snapshot
+      ? thread
+      : null;
+  const receipt =
+    decision &&
+    decision.graph === plan &&
+    decision.profile === actor.id &&
+    decision.session === session &&
+    decision.role === actor.role &&
+    decision.model === model;
+  useEffect(() => {
+    if (thread && !chat) setThread(null);
+    if (decision && !receipt) setDecision(null);
+  }, [thread, chat, decision, receipt]);
+  const inDiscussion = chat?.open && !actual && tab === 0;
+  const targetIds = chat ? [chat.focus.from, chat.focus.to].filter(Boolean) : [];
+  const missing = plan.nodes.filter((n) => targetIds.includes(n.id) && !actor.ids.includes(n.id));
+  const context = chat
+    ? plan.nodes
+        .filter((n) => actor.ids.includes(n.id) && (chat.wider || targetIds.includes(n.id)))
+        .map((n) => ({ ...n, code: chat.include ? n.code : undefined }))
+    : [];
+  const scopeKey =
+    chat &&
+    contextKey({
+      focus: chat.focus,
+      nodes: context,
+      include: chat.include,
+      role: actor.role,
+      fingerprint: live?.fingerprint,
     });
+  const history = chat ? previousTurns(chat.turns, scopeKey) : [];
+  function changeThread(delta) {
+    setThread((t) => t && { ...t, ...delta });
+  }
+  function discuss({ from, to }) {
+    if (locked || actual) return;
+    if (!session || !model) {
+      setPanel('right');
+      close();
+      inform('Подключите модель в панели агента.');
+      return;
+    }
+    const focus = to ? { from, to } : { from };
+    if (chat && same(chat.focus, focus)) changeThread({ open: true });
+    else {
+      if (
+        chat?.turns.length &&
+        !confirm('Заменить текущее обсуждение? Его ответы и неприменённые варианты будут удалены.')
+      )
+        return;
+      setThread({
+        focus,
+        plan,
+        snapshot,
+        profile: actor.id,
+        session,
+        model,
+        role: actor.role,
+        open: true,
+        include: false,
+        wider: false,
+        question: '',
+        turns: [],
+        history: false,
+      });
+    }
+    setSel(from);
+    setTab(0);
+    setPanel('right');
+    close();
+  }
+  function preview(item) {
+    setProposal({
+      ...item.option,
+      author: actor.name,
+      message: item.message,
+      tradeoff: item.tradeoff,
+      number: item.number,
+      turn: item,
+      plan,
+      snapshot,
+      session,
+    });
+    flip(false);
     resetView();
     close();
   }
+  function returnToDiscussion() {
+    setProposal(null);
+    resetView();
+    changeThread({ open: true });
+    setPanel('right');
+  }
+  const outdated =
+    proposal &&
+    (proposal.plan !== plan ||
+      proposal.snapshot !== snapshot ||
+      proposal.session !== session ||
+      (following && !!sourceError) ||
+      !!board.conflict);
   function answer(yes) {
     if (yes) {
+      if (original || outdated) return;
       save(proposal.graph);
+      setDecision({
+        ...proposal.turn,
+        graph: proposal.graph,
+        profile: actor.id,
+        role: actor.role,
+        session,
+        model,
+      });
       const added = proposal.graph.nodes.find((n) => !get(n.id));
       if (added) {
         setSel(added.id);
         suggest({ agentId: actor.id, ids: proposal.fresh });
       }
+    } else if (chat && proposal.number) {
+      changeThread({ turns: chat.turns.map((t) => (t === proposal.turn ? { ...t, option: null } : t)) });
     }
     setProposal(null);
     resetView();
+    if (yes) setPanel('right');
+  }
+  function pinDecision() {
+    if (locked || !receipt) return;
+    const notes = plan.notes ?? [];
+    if (notes.length >= 60) return inform('На холсте уже 60 заметок.');
+    const anchor = selected ?? plan.nodes[0];
+    const point = vacant([...plan.nodes, ...notes], anchor?.x ?? 0, (anchor?.y ?? 0) + 138);
+    if (Math.abs(point.y) >= 100000) return inform('Переместите узел ближе к центру холста.');
+    const text = [decision.topic, decision.message, decision.tradeoff]
+      .filter(Boolean)
+      .join(' · ')
+      .slice(0, 500);
+    save({ ...plan, notes: [...notes, { id: id(), text, ...point }] }, true);
   }
   function confirmReplacement(question) {
     return confirm(
@@ -467,32 +596,68 @@ function App({ old, initial }) {
       setBusy(false);
     }
   }
-  function request() {
-    if (!session || !model) return;
+  function request(discussing = false) {
+    if (!session || !model || locked) return;
+    if (discussing && (!chat || missing.length || !chat.question.trim())) return;
+    const question = discussing ? chat.question.trim() : actor.prompt;
     run(async (signal) => {
-      if (actor.include && following && sourceError) throw Error('Обновите снимок перед отправкой кода');
+      if ((discussing ? chat.include : actor.include) && following && sourceError)
+        throw Error('Обновите снимок перед отправкой кода');
       const input = {
         role: actor.role,
-        prompt: actor.prompt,
+        prompt: question,
         model,
-        nodes: await agentScope(signal),
+        nodes: discussing
+          ? chat.include && following && live
+            ? await contextOf(live, context, signal)
+            : context
+          : await agentScope(signal),
         edges,
+        ...(discussing
+          ? { discussion: { focus: chat.focus, ...(chat.history && history.length ? { history } : {}) } }
+          : {}),
       };
+      if (signal.aborted) return;
       const data = cloud ? packet(input) : buildRequest(input);
-      setPop({ type: 'request', data });
+      const turn = discussing ? { question, key: scopeKey, thread: chat } : null;
+      setPop({ type: 'request', data, turn, count: input.nodes.length });
     });
   }
-  function previewReply(data) {
-    if (!data.nodes.length && !data.edges.length && !data.removeEdges?.length)
-      throw Error('Агент не предложил изменений. Уточните задачу или выберите другие узлы.');
-    const removed = (data.removeEdges ?? []).map(labels);
-    preview({
-      graph: additions(plan, data),
-      message: data.message + (removed.length ? ' Удалить связи — ' + removed.join(', ') : ''),
-    });
+  function previewReply(data, turn) {
+    let option, problem;
+    try {
+      option = optionFor(plan, data);
+    } catch (e) {
+      if (!turn) throw e;
+      problem = 'Вариант нельзя применить. ' + e.message;
+    }
+    const item = { message: data.message, tradeoff: data.tradeoff, option, problem };
+    if (turn) {
+      const current = turn.thread;
+      Object.assign(item, {
+        question: turn.question,
+        key: turn.key,
+        topic: linkName(plan, current.focus),
+        number: option ? current.turns.reduce((n, t) => Math.max(n, t.number || 0), 0) + 1 : null,
+      });
+      setThread({ ...current, turns: [...current.turns.slice(-7), item], question: '', history: false });
+      if (!option) {
+        setPanel('right');
+        return;
+      }
+    }
+    if (!option) {
+      inform(data.message || 'Агент не предложил изменений.');
+      return;
+    }
+    preview(item);
   }
+  const full = plan.nodes.length >= 60 || plan.edges.length >= 100;
+  const atCapacity = full && !pop?.turn;
+  const staleQuestion = pop?.turn && pop.turn.thread !== chat;
   function send(req) {
-    if (full || over || (cloud && used >= allowed)) return;
+    if (atCapacity || staleQuestion || over || (cloud && used >= allowed)) return;
+    const turn = pop.turn;
     close();
     run(async (signal) => {
       setGenerating(true);
@@ -535,7 +700,7 @@ function App({ old, initial }) {
           input: result.input,
           output: result.output,
         });
-        previewReply(cloud ? readReply(result.content, req) : result);
+        previewReply(cloud ? readReply(result.content, req) : result, turn);
       } catch (e) {
         if (e.status === 409 && mode === 'chatgpt') invalidateSession();
         throw e;
@@ -615,7 +780,6 @@ function App({ old, initial }) {
   const used = usage.filter(
     (u) => u.model.startsWith(mode + '/') && Date.parse(u.at) > Date.now() - 86400000,
   ).length;
-  const full = plan.nodes.length >= 60 || plan.edges.length >= 100;
   const fresh =
     !actual && suggestion?.agentId === actor.id
       ? nodes.filter((n) => suggestion.ids.includes(n.id) && !actor.ids.includes(n.id))
@@ -674,7 +838,7 @@ function App({ old, initial }) {
     </button>
   );
   return (
-    <div className={'app ' + (panel ? 'open-' + panel : '')}>
+    <div className={'app ' + (tab === 3 ? 'mapping ' : '') + (panel ? 'open-' + panel : '')}>
       <header>
         <div className="brand">
           <a className="mark" aria-label="Вернуться в TRACE" href={old.boardId ? './' : reviewLink}>
@@ -686,7 +850,7 @@ function App({ old, initial }) {
           {projectButton}
         </div>
         <div className="tabs" role="group" aria-label="Режим работы">
-          {['Холст', 'Код', 'Сверка'].map((name, i) => {
+          {['Холст', 'Код', 'Сверка', 'Обзор'].map((name, i) => {
             return (
               <button
                 key={i}
@@ -694,7 +858,7 @@ function App({ old, initial }) {
                 className={tab === i ? 'on' : ''}
                 aria-pressed={tab === i}
                 onClick={() => {
-                  if (i === 2) see(false);
+                  if (i >= 2) see(false);
                   setTab(i);
                   setPanel('');
                 }}
@@ -867,7 +1031,7 @@ function App({ old, initial }) {
         <div className="components">
           {nodes.map((n) => (
             <button
-              disabled={!!proposal}
+              disabled={locked}
               key={n.id}
               aria-label={'Открыть код ' + title(n)}
               className={sel === n.id ? 'highlight' : ''}
@@ -962,6 +1126,21 @@ function App({ old, initial }) {
 
         {tab === 0 && (
           <Canvas
+            discussion={inDiscussion ? chat.focus : null}
+            discuss={!actual ? discuss : undefined}
+            comparison={
+              proposal
+                ? {
+                    plan,
+                    original,
+                    onFlip: flip,
+                    conflict: outdated,
+                    options: proposal.number ? chat?.turns.filter((t) => t.option) : undefined,
+                    onPreview: preview,
+                    more: proposal.number && chat ? returnToDiscussion : undefined,
+                  }
+                : null
+            }
             {...{ graph, sel, setSel, proposal, answer, fitKey, inform }}
             onEditing={setEditingCanvas}
             navigate={() => setPop({ type: 'navigator' })}
@@ -977,6 +1156,24 @@ function App({ old, initial }) {
             redo={redo}
             canUndo={past.length > 0 && !locked && !actual}
             canRedo={future.length > 0 && !locked && !actual}
+          />
+        )}
+
+        {tab === 3 && (
+          <ProjectMap
+            overview={(props) => <Overview key={live?.fingerprint} {...props} />}
+            live={live}
+            sourceError={sourceError}
+            fallback={base.empty ? plan : base}
+            onPlan={
+              locked
+                ? undefined
+                : (g) => {
+                    if (!confirmReplacement('Заменить текущий план этим участком проекта?')) return;
+                    importGraph(g);
+                    follow(true);
+                  }
+            }
           />
         )}
         {generating && (
@@ -1090,7 +1287,10 @@ function App({ old, initial }) {
                       : base.files
                         ? 'учебной попыткой №' + (base.exampleIndex + 1)
                         : 'импортированным отчётом TRACE'}
-                . Это статические связи. {base.partial && 'Снимок неполный.'}
+                . Это статические связи.{' '}
+                {base.live &&
+                  'Здесь показаны только связи между узлами плана. Остальные доступны в «Обзоре». '}
+                {base.partial && 'Снимок неполный.'}
               </p>
             )}
             <button className="soft" disabled={locked} onClick={() => setPop({ type: 'import' })}>
@@ -1113,9 +1313,10 @@ function App({ old, initial }) {
                 </div>
               </div>
             )}
+            <ReviewMap rows={checks} site={site} onOpen={(loc) => safeAsync(() => openLocation(loc))} />
             <div className="checks">
               {!base.empty &&
-                compare(plan, base).map(({ from, to, state }, i) => (
+                checks.map(({ from, to, state }, i) => (
                   <button
                     className="line"
                     key={i}
@@ -1148,240 +1349,297 @@ function App({ old, initial }) {
           </article>
         )}
       </main>
-      <aside className="right" id="studio-context" aria-label="Контекст и запрос">
-        <div className="line author">
-          <Avatar i={ai} />
-          <h2>{actor.name}</h2>
-          <IconBtn
-            label="Настроить агента"
-            icon={SlidersHorizontal}
-            disabled={locked}
-            onClick={() => setPop({ type: 'profile', edit: true })}
+      <aside
+        className={'right' + (inDiscussion ? ' talking' : '')}
+        id="studio-context"
+        aria-label="Контекст и запрос"
+      >
+        {inDiscussion ? (
+          <Discussion
+            thread={chat}
+            change={changeThread}
+            plan={plan}
+            index={ai}
+            actor={actor}
+            {...{ model, missing, context, history, busy, locked }}
+            conflict={!!board.conflict}
+            includeMissing={() => update({ ids: [...new Set([...actor.ids, ...targetIds])] })}
+            stop={() => controller.current?.abort()}
+            ask={() => request(true)}
+            onFocus={discuss}
+            showOption={preview}
+            current={proposal?.turn}
+            onClose={() => {
+              changeThread({ open: false });
+              setPanel('');
+            }}
           />
-        </div>
-        <div className="line section">
-          <h3>
-            Контекст{' '}
-            <span className="pill">
-              {active}/{all}
-            </span>
-          </h3>
-          {!!all && (
-            <button
-              className="link"
-              disabled={locked}
-              onClick={() => update({ ids: active === all ? [] : nodes.map((n) => n.id) })}
-            >
-              {active === all ? 'Снять все' : 'Выбрать все'}
-            </button>
-          )}
-        </div>
-        {offer}
-        <div className="contexts">
-          {!all && <small>Здесь появятся узлы схемы. Вы сможете выбрать, какие из них увидит агент.</small>}
-          {nodes.map((n) => {
-            const checked = actor.ids.includes(n.id);
-            return (
-              <button
-                role="switch"
-                aria-checked={checked}
-                className="scope"
-                title={title(n) + (n.file ? ' · ' + n.file : '')}
-                key={n.id}
+        ) : (
+          <>
+            <div className="line author">
+              <Avatar i={ai} />
+              <h2>{actor.name}</h2>
+              <IconBtn
+                label="Настроить агента"
+                icon={SlidersHorizontal}
                 disabled={locked}
-                onClick={() =>
-                  update({ ids: checked ? actor.ids.filter((k) => k !== n.id) : [...actor.ids, n.id] })
-                }
-              >
-                <span>
-                  {title(n)}
-                  <small>{n.file || 'Без файла'}</small>
-                </span>
-                <i />
-              </button>
-            );
-          })}
-        </div>
-        <button
-          className="view"
-          disabled={busy}
-          onClick={() =>
-            run(async (signal) => {
-              const nodes = await agentScope(signal);
-              setPop({
-                type: 'context',
-                data: {
-                  role: actor.role,
-                  nodes: nodes.map(({ id, name, file, line, kind, code }) => ({
-                    id,
-                    name,
-                    file,
-                    line,
-                    kind,
-                    code,
-                  })),
-                  edges,
-                },
-              });
-            })
-          }
-        >
-          Посмотреть контекст
-          <ChevronRight />
-        </button>
-        <button
-          className="usage"
-          onClick={() => {
-            safeAsync(reloadUsage);
-            setPop({ type: 'usage' });
-          }}
-        >
-          Токены <small>{usage.length ? total('input') + ' / ' + total('output') : 'Нет данных'}</small>
-          <ChevronRight />
-        </button>
-        <div className="assistant">
-          {actual && (
-            <button className="link" onClick={useProject}>
-              Перейти к плану для правок
-            </button>
-          )}
-          <div className="line">
-            <div className="providerTitle">
-              <Badge id={mode} />
-              <h3>{providers[mode].name}</h3>
+                onClick={() => setPop({ type: 'profile', edit: true })}
+              />
             </div>
-            <button disabled={locked} className="link" onClick={() => setPop({ type: 'provider' })}>
-              Сменить агента
-            </button>
-          </div>
-          {!session &&
-            (draftTarget && actor.id === old.profiles[0].id && actor.prompt ? (
-              <>
-                <small>Черновик сохранён. Можно перенести только текст, без узлов и кода.</small>
-                <button
-                  className="soft"
-                  disabled={locked}
-                  onClick={() => {
-                    connected(draftTarget);
-                    update({
-                      prompt: actor.prompt,
-                      privateDraft: actor.privateDraft,
-                      ids: [],
-                      include: false,
-                    });
-                  }}
-                >
-                  Использовать с {providers[draftTarget.provider].name} ·{' '}
-                  {draftTarget.models.find((m) => m.id === draftTarget.model)?.name ?? draftTarget.model}
-                </button>
-              </>
-            ) : (
-              <small role="alert">
-                Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в браузере.
-              </small>
-            ))}
-          {account.accountLabel && <small>{account.accountLabel}</small>}
-          <ModelSelect
-            models={account.models}
-            value={model}
-            change={changeModel}
-            disabled={locked || !session}
-          />
-          {mode === 'chatgpt' && (
-            <small>
-              План ChatGPT · <ManageUsage />
-            </small>
-          )}
-          {mode === 'claude' && <small>Платный API Anthropic</small>}
-          {actor.privateDraft && (
-            <details>
-              <summary>Прежний черновик · не отправляется</summary>
-              <textarea aria-label="Прежний черновик" readOnly value={actor.privateDraft} />
-              {old.boardId && session && !actor.prompt && (
+            {receipt && !actual && tab === 0 && !locked && (
+              <Receipt
+                item={decision}
+                pin={pinDecision}
+                close={() => setDecision(null)}
+                review={() => {
+                  setTab(2);
+                  setPanel('');
+                }}
+              />
+            )}
+            {!actual && tab === 0 && selected && !proposal && (
+              <button
+                className="startDiscussion"
+                disabled={locked}
+                onClick={() => discuss({ from: selected.id })}
+              >
+                Обсудить узел · {title(selected)}
+              </button>
+            )}
+            {chat && !actual && tab === 0 && !proposal && (
+              <button className="link" onClick={() => discuss(chat.focus)}>
+                Вернуться к обсуждению
+              </button>
+            )}
+            <div className="line section">
+              <h3>
+                Контекст{' '}
+                <span className="pill">
+                  {active}/{all}
+                </span>
+              </h3>
+              {!!all && (
                 <button
                   className="link"
                   disabled={locked}
-                  onClick={() =>
-                    update({ prompt: actor.privateDraft, privateDraft: '', ids: [], include: false })
-                  }
+                  onClick={() => update({ ids: active === all ? [] : nodes.map((n) => n.id) })}
                 >
-                  Использовать черновик
+                  {active === all ? 'Снять все' : 'Выбрать все'}
                 </button>
               )}
-              <button className="link" disabled={locked} onClick={() => update({ privateDraft: '' })}>
-                Удалить черновик
-              </button>
-            </details>
-          )}
-          <textarea
-            aria-label="Что изменить в архитектуре?"
-            placeholder="Что изменить в архитектуре?"
-            disabled={locked || !session}
-            rows="2"
-            maxLength={8192}
-            value={actor.prompt ?? ''}
-            onChange={(e) => update({ prompt: e.target.value })}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              disabled={locked || !session}
-              checked={!!actor.include}
-              onChange={(e) => update({ include: e.target.checked })}
-            />
-            Включить фрагменты кода
-          </label>
-          {cloud && (
-            <details>
-              <summary>
-                Ограничения запроса · {used} из {allowed}
-              </summary>
-              <label className="budget">
-                Предел запроса
-                <select
-                  aria-label="Предел запроса"
-                  disabled={locked}
-                  value={actor.limit || 4000}
-                  onChange={(e) => update({ limit: Number(e.target.value) })}
-                >
-                  {[4000, 8000, 12000].map((n) => (
-                    <option key={n} value={n}>
-                      {n.toLocaleString('ru')} знаков
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="budget">
-                Запросы за 24 ч
-                <select
-                  aria-label="Запросы за 24 ч"
-                  disabled={locked}
-                  value={allowed}
-                  onChange={(e) => update({ requestLimit: Number(e.target.value) })}
-                >
-                  {[1, 3, 5, 10, 20, 50, 100].map((n) => (
-                    <option key={n} value={n}>
-                      До {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </details>
-          )}
-          {busy ? (
-            <button className="soft" onClick={() => controller.current?.abort()}>
-              Остановить запрос
-            </button>
-          ) : (
+            </div>
+            {offer}
+            <div className="contexts">
+              {!all && (
+                <small>Здесь появятся узлы схемы. Вы сможете выбрать, какие из них увидит агент.</small>
+              )}
+              {nodes.map((n) => {
+                const checked = actor.ids.includes(n.id);
+                return (
+                  <button
+                    role="switch"
+                    aria-checked={checked}
+                    className="scope"
+                    title={title(n) + (n.file ? ' · ' + n.file : '')}
+                    key={n.id}
+                    disabled={locked}
+                    onClick={() =>
+                      update({ ids: checked ? actor.ids.filter((k) => k !== n.id) : [...actor.ids, n.id] })
+                    }
+                  >
+                    <span>
+                      {title(n)}
+                      <small>{n.file || 'Без файла'}</small>
+                    </span>
+                    <i />
+                  </button>
+                );
+              })}
+            </div>
             <button
-              className="accent"
-              disabled={locked || actual || !actor.prompt?.trim() || !model}
-              onClick={request}
+              className="view"
+              disabled={busy}
+              onClick={() =>
+                run(async (signal) => {
+                  const nodes = await agentScope(signal);
+                  setPop({
+                    type: 'context',
+                    data: {
+                      role: actor.role,
+                      nodes: nodes.map(({ id, name, file, line, kind, code }) => ({
+                        id,
+                        name,
+                        file,
+                        line,
+                        kind,
+                        code,
+                      })),
+                      edges,
+                    },
+                  });
+                })
+              }
             >
-              Проверить запрос <ArrowRight />
+              Посмотреть контекст
+              <ChevronRight />
             </button>
-          )}
-        </div>
+            <button
+              className="usage"
+              onClick={() => {
+                safeAsync(reloadUsage);
+                setPop({ type: 'usage' });
+              }}
+            >
+              Токены <small>{usage.length ? total('input') + ' / ' + total('output') : 'Нет данных'}</small>
+              <ChevronRight />
+            </button>
+            <div className="assistant">
+              {actual && (
+                <button className="link" onClick={useProject}>
+                  Перейти к плану для правок
+                </button>
+              )}
+              <div className="line">
+                <div className="providerTitle">
+                  <Badge id={mode} />
+                  <h3>{providers[mode].name}</h3>
+                </div>
+                <button disabled={locked} className="link" onClick={() => setPop({ type: 'provider' })}>
+                  Сменить агента
+                </button>
+              </div>
+              {!session &&
+                (draftTarget && actor.id === old.profiles[0].id && actor.prompt ? (
+                  <>
+                    <small>Черновик сохранён. Можно перенести только текст, без узлов и кода.</small>
+                    <button
+                      className="soft"
+                      disabled={locked}
+                      onClick={() => {
+                        connected(draftTarget);
+                        update({
+                          prompt: actor.prompt,
+                          privateDraft: actor.privateDraft,
+                          ids: [],
+                          include: false,
+                        });
+                      }}
+                    >
+                      Использовать с {providers[draftTarget.provider].name} ·{' '}
+                      {draftTarget.models.find((m) => m.id === draftTarget.model)?.name ??
+                        draftTarget.model}
+                    </button>
+                  </>
+                ) : (
+                  <small role="alert">
+                    Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в
+                    браузере.
+                  </small>
+                ))}
+              {account.accountLabel && <small>{account.accountLabel}</small>}
+              <ModelSelect
+                models={account.models}
+                value={model}
+                change={changeModel}
+                disabled={locked || !session}
+              />
+              {mode === 'chatgpt' && (
+                <small>
+                  План ChatGPT · <ManageUsage />
+                </small>
+              )}
+              {mode === 'claude' && <small>Платный API Anthropic</small>}
+              {actor.privateDraft && (
+                <details>
+                  <summary>Прежний черновик · не отправляется</summary>
+                  <textarea aria-label="Прежний черновик" readOnly value={actor.privateDraft} />
+                  {old.boardId && session && !actor.prompt && (
+                    <button
+                      className="link"
+                      disabled={locked}
+                      onClick={() =>
+                        update({ prompt: actor.privateDraft, privateDraft: '', ids: [], include: false })
+                      }
+                    >
+                      Использовать черновик
+                    </button>
+                  )}
+                  <button className="link" disabled={locked} onClick={() => update({ privateDraft: '' })}>
+                    Удалить черновик
+                  </button>
+                </details>
+              )}
+              <textarea
+                aria-label="Что изменить в архитектуре?"
+                placeholder="Что изменить в архитектуре?"
+                disabled={locked || !session}
+                rows="2"
+                maxLength={8192}
+                value={actor.prompt ?? ''}
+                onChange={(e) => update({ prompt: e.target.value })}
+              />
+              <label className="check">
+                <input
+                  type="checkbox"
+                  disabled={locked || !session}
+                  checked={!!actor.include}
+                  onChange={(e) => update({ include: e.target.checked })}
+                />
+                Включить фрагменты кода
+              </label>
+              {cloud && (
+                <details>
+                  <summary>
+                    Ограничения запроса · {used} из {allowed}
+                  </summary>
+                  <label className="budget">
+                    Предел запроса
+                    <select
+                      aria-label="Предел запроса"
+                      disabled={locked}
+                      value={actor.limit || 4000}
+                      onChange={(e) => update({ limit: Number(e.target.value) })}
+                    >
+                      {[4000, 8000, 12000].map((n) => (
+                        <option key={n} value={n}>
+                          {n.toLocaleString('ru')} знаков
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="budget">
+                    Запросы за 24 ч
+                    <select
+                      aria-label="Запросы за 24 ч"
+                      disabled={locked}
+                      value={allowed}
+                      onChange={(e) => update({ requestLimit: Number(e.target.value) })}
+                    >
+                      {[1, 3, 5, 10, 20, 50, 100].map((n) => (
+                        <option key={n} value={n}>
+                          До {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </details>
+              )}
+              {busy ? (
+                <button className="soft" onClick={() => controller.current?.abort()}>
+                  Остановить запрос
+                </button>
+              ) : (
+                <button
+                  className="accent"
+                  disabled={locked || actual || !actor.prompt?.trim() || !model}
+                  onClick={() => request()}
+                >
+                  Проверить запрос <ArrowRight />
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </aside>
       {toast && (
         <button className="toast" role="status" onClick={() => inform('')}>
@@ -1444,7 +1702,7 @@ function App({ old, initial }) {
               </pre>
               <p>
                 {pop.live ? 'Снимок проекта.' : 'Учебный снимок.'} Статический анализ показывает прямой
-                вызов в коде. Выполнение не проверялось.
+                {pop.connection || 'вызов'} в коде. Выполнение не проверялось.
               </p>
             </>
           )}
@@ -1465,6 +1723,9 @@ function App({ old, initial }) {
           {pop.type === 'edge' && (
             <>
               <h3>{labels(pop.l)}</h3>
+              <button className="accent" onClick={() => discuss(pop.l)}>
+                Обсудить связь <ArrowRight />
+              </button>
               <button
                 className="danger"
                 onClick={() => {
@@ -1695,7 +1956,7 @@ function App({ old, initial }) {
           {pop.type === 'request' && (
             <>
               <p>
-                {actor.name} · {model} · {active} узл.
+                {actor.name} · {model} · {pop.count} узл.
               </p>
               <p>{providers[mode].cost} Проверьте текст на секреты.</p>
               {(mode === 'chatgpt' || mode === 'codex') && <ManageUsage />}
@@ -1710,8 +1971,9 @@ function App({ old, initial }) {
                 request={cloud ? undefined : pop.data}
                 prompt={cloud ? pop.data.text : undefined}
               />
-              {offer}
-              {full && (
+              {staleQuestion && <p role="alert">Основа обсуждения изменилась. Соберите запрос заново.</p>}
+              {!pop.turn && offer}
+              {atCapacity && (
                 <>
                   <p role="alert">
                     Холст заполнен · {plan.nodes.length}/60 узлов, {plan.edges.length}/100 связей.
@@ -1758,7 +2020,7 @@ function App({ old, initial }) {
               )}
               <button
                 className="accent"
-                disabled={full || over || (cloud && used >= allowed)}
+                disabled={atCapacity || staleQuestion || over || (cloud && used >= allowed)}
                 onClick={() => send(pop.data)}
               >
                 {showcase ? 'Подтвердить в TRACE' : 'Отправить агенту'}
@@ -1881,7 +2143,9 @@ function launch(initial, task) {
     );
 }
 root.render(
-  !showcase && new URLSearchParams(location.search).get('view') === 'connect' ? (
+  showcase && new URLSearchParams(location.search).get('example') === 'architecture' ? (
+    <ArchitectureExample />
+  ) : !showcase && new URLSearchParams(location.search).get('view') === 'connect' ? (
     <Connector />
   ) : (
     <Setup done={launch} />

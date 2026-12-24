@@ -170,6 +170,7 @@ export function StartPage({ draft, edit, proceed, transferred, returning }) {
                   <span>Запрос уйдёт агенту только после вашего подтверждения.</span>
                   <div className="tourLinks">
                     <a href="#playground">Попробовать без ИИ ↓</a>
+                    <a href="?view=studio&example=architecture">Сравнить архитектуру</a>
                     <a href="#services">Как подключиться</a>
                   </div>
                 </>

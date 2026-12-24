@@ -212,3 +212,35 @@ test('discovery deduplicates installed models and omits cloud entries', async (t
   assert.equal(opts.credentials, 'omit');
   assert.equal(opts.body, undefined);
 });
+
+test('Ollama can explain a selected edge without changing it and keeps counters for invalid answers', async (t) => {
+  const discussion = {
+    focus: { from: 'a', to: 'b', hidden: 'SECRET' },
+    history: [{ question: 'Как работает вызов?', answer: 'Синхронно.', log: 'SECRET' }],
+  };
+  const packet = buildRequest({ ...request, discussion });
+  assert.doesNotMatch(JSON.stringify(packet), /SECRET/);
+  const payload = JSON.parse(packet.messages[1].content);
+  assert.deepEqual(payload.discussion, {
+    focus: { from: 'a', to: 'b' },
+    history: [{ question: 'Как работает вызов?', answer: 'Синхронно.' }],
+  });
+  assert.equal(packet.format.properties.message.maxLength, 700);
+  assert.equal(packet.format.properties.edges.items.properties.to.maxLength, undefined);
+  assert.equal(packet.format.properties.tradeoff.maxLength, 240);
+  assert.equal(buildRequest(request).format.properties.tradeoff, undefined);
+  assert.throws(() => buildRequest({ ...request, discussion: { focus: { from: 'b', to: 'a' } } }));
+  assert.throws(() => buildRequest({ ...request, discussion: { focus: { from: 'a', to: 'SECRET' } } }));
+  const counts = { prompt_eval_count: 21, eval_count: 5 };
+  const answer = { message: 'Обработчик ждёт отправки письма.', nodes: [], edges: [], removeEdges: [] };
+  let output = answer;
+  const call = t.mock.method(globalThis, 'fetch', async () => reply(output, counts));
+  assert.deepEqual(await ask(packet), { ...answer, input: 21, output: 5 });
+  assert.deepEqual(JSON.parse(call.mock.calls[0].arguments[1].body), packet);
+  output = { ...change, tradeoff: 'Быстрее, но возможны повторы.' };
+  assert.equal((await ask(packet)).tradeoff, output.tradeoff);
+  let spend;
+  output = { ...change, tradeoff: 'x'.repeat(241) };
+  await assert.rejects(ask(packet, undefined, { onUsage: (usage) => (spend = usage) }), /некорректное/);
+  assert.deepEqual(spend, { input: 21, output: 5 });
+});
