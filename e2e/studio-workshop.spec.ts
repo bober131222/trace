@@ -10,6 +10,7 @@ test('Иллюстрация на главной не дублирует упр�
   const crew = page.locator('#crew');
   const role = (name: string) => crew.getByRole('button', { name, exact: true });
   const signup = crew.getByRole('switch', { name: /signup/ });
+  await page.getByRole('button', { name: 'Архитектура', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ваш код на одной схеме.', exact: true })).toBeVisible();
   await expect(scene.locator('.workshopStill')).toBeVisible();
   await expect(scene.locator('.namePin,.storyRail,.storyNote,.toy,button,[tabindex]')).toHaveCount(0);
@@ -37,11 +38,12 @@ for (const viewport of [
       const scene = page.locator('.workshop');
       const art = scene.locator('.workshopArt');
       const originalHeight = await scene.evaluate((el) => el.clientHeight);
-      for (const block of ['signup', 'queue', 'sendEmail']) {
+      for (const block of ['тест', 'charge', 'cashback']) {
         await art.getByText(block, { exact: true }).tap();
         await expect(scene.locator('.storyNote,.storyRail')).toHaveCount(0);
         expect(await scene.evaluate((el) => el.clientHeight)).toBe(originalHeight);
       }
+      await page.getByRole('button', { name: 'Архитектура', exact: true }).tap();
       await expect(page.locator('#crew').getByRole('button', { name: 'Архитектор' })).toHaveAttribute(
         'aria-pressed',
         'true',

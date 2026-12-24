@@ -1,0 +1,42 @@
+.rv .probe {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr) auto;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+.probe h2 { font-size: 17px; }
+.probe p, .probe label, .probe output span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.probe p { margin: 5px 0 0; line-height: 1.45; }
+.probe label, .probe-input, .probe output { display: grid; gap: 6px; }
+.probe label { display: flex; align-items: center; justify-content: space-between; }
+.probe input {
+  font: 600 16px var(--mono);
+  min-width: 0;
+  width: 10ch;
+  padding: 6px;
+  text-align: right;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.probe input[aria-invalid=true] { border-color: var(--red); }
+.probe-input [role=group] { display: flex; gap: 5px; }
+.probe-input button { flex: 1; padding: 6px; font-size: 13px; }
+.probe-input button[aria-pressed=true] {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.probe output strong { color: var(--green); font-size: 16px; }
+.probe output[data-mismatch=true] strong { color: var(--red); }
+@media (max-width: 1100px) {
+  .rv .probe { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 650px) {
+  .rv .probe { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .probe-input button { min-height: 38px; }
+}

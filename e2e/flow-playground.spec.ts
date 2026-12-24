@@ -3,7 +3,7 @@ import { fixtureSite, web } from './studio-connect.js';
 
 async function openExample(page: Page) {
   const network = await fixtureSite(page, 'http://127.0.0.1:4317');
-  await page.goto(web);
+  await page.goto(web + '#architecture');
   const demo = page.getByRole('region', { name: 'Почему пришло два письма?' });
   await demo.scrollIntoViewIfNeeded();
   const control = (name: string | RegExp) =>

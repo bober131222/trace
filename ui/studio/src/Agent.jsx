@@ -483,6 +483,7 @@ export function Setup({ done, close, previous, github }) {
       service={service}
       close={close}
       project={route === 'project'}
+      openGitHub={() => proceed('github')}
       resume={resume}
       backHome={startHere ? () => proceed('home') : undefined}
       done={done}
@@ -490,7 +491,17 @@ export function Setup({ done, close, previous, github }) {
   );
 }
 
-function ChooseAgent({ done, close, previous, resume, backHome, service, project, github }) {
+function ChooseAgent({
+  done,
+  close,
+  previous,
+  resume,
+  backHome,
+  service,
+  project,
+  github,
+  openGitHub,
+}) {
   const [provider, choose] = useState(() => {
     const preset =
       previous?.provider ?? service ?? (showcase && new URLSearchParams(location.search).get('provider'));
@@ -508,6 +519,21 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
     pick('');
     warn('');
   };
+  // Leaving the setup must not reload the page: the GitHub snapshot and
+  // drafts are scoped to this tab. The cleanup above also closes any popup.
+  const canvasFirst = showcase && !close && !project;
+  const exit = showcase && (
+    <button
+      className={(canvasFirst ? 'accent' : 'soft') + ' browserExit'}
+      onClick={close ?? (project ? openGitHub : () => done())}
+    >
+      {close
+        ? 'Вернуться к проекту'
+        : project
+          ? 'Открыть проект с GitHub без установки'
+          : 'Открыть холст без подключения'}
+    </button>
+  );
   async function begin() {
     if (!showcase) return stage('local');
     stage('wait');
@@ -547,9 +573,10 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
           <Badge id={provider} />
           <h1>Подключение {providers[provider].name}</h1>
           <p>
-            Завершите подключение в окне локального TRACE на порту {port}. Если там написано «Нет связи с
-            TRACE», закройте то окно и проверьте настройки здесь.
+            Завершите подключение в окне локального TRACE на порту {port}. Если окно не отвечает,
+            закройте его. С картой кода можно работать без агента.
           </p>
+          {exit}
           <button
             className="whiteLogin"
             onClick={() => {
@@ -566,7 +593,7 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
               back();
             }}
           >
-            Вернуться
+            К выбору агента
           </button>
         </>
       ) : step === 'repair' ? (
@@ -574,13 +601,14 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
           <Badge id={provider} />
           <h1>Подключение {providers[provider].name}</h1>
           {error && <p role="alert">{error}</p>}
-          <p>Если TRACE уже запущен, укажите порт из терминала. Для новой установки следуйте инструкции.</p>
+          {exit}
+          <p>Для прямой связи с агентом запустите TRACE и укажите порт из терминала.</p>
           <Guide {...{ port, address, provider, resume, project, github }} repair />
           <button className="whiteLogin" disabled={!validPort(port)} onClick={begin}>
             Повторить подключение
           </button>
-          <button className="soft" onClick={close || back}>
-            {close ? 'Вернуться к проекту' : 'К выбору агента'}
+          <button className="soft" onClick={back}>
+            К выбору агента
           </button>
         </>
       ) : step === 'select' ? (
@@ -606,8 +634,9 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
         </>
       ) : (
         <>
+          {canvasFirst && exit}
           <div className="connectHeading">
-            <h1>Подключите агента</h1>
+            <h1>{canvasFirst ? 'Или подключите агента' : 'Подключите агента'}</h1>
             {!close && <CableArt compact />}
           </div>
           <p className="connectIntro">
@@ -657,6 +686,7 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
               {showcase ? 'Локальный TRACE · порт ' + port : 'Ключи остаются на вашем устройстве'}
             </small>
           </div>
+          {!canvasFirst && exit}
           {showcase && <Guide {...{ port, address, provider, resume, project, github }} />}
         </>
       )}

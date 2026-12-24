@@ -1,7 +1,8 @@
 import type { Sources, State } from '../src/api.js';
 import type { Run, Version } from '../src/history.js';
 import { compare } from '../src/compare.js';
-import { parsePlan } from '../src/plan.js';
+import { z } from 'zod';
+import { parseObservation, parsePlan } from '../src/plan.js';
 import fixture from '../examples/cashback/plan.json' with { type: 'json' };
 import { pay as correct } from '../examples/cashback/payment.js';
 import { pay as boundary } from './showcase/boundary.js';
@@ -27,13 +28,64 @@ function sources(variant: string) {
 }
 
 // A closed set of three compiled files makes the variant a stable snapshot ID.
-// The entire session belongs to this page. Reloading starts with the draft.
+// Persist only this tab’s demo. No GitHub source, credentials or other workspaces.
 const plan = parsePlan(fixture);
 const task: NonNullable<State['task']> = {
   id: 'cashback', draft: plan, versions: [], runs: [], revision: 1, draftSource: 'legacy', proposals: [],
 };
 let variant: Variant = 'correct';
 let running: AbortController | undefined;
+
+const storageKey = 'trace:cashback-plan:v1';
+const stamp = z.number().int().min(0).max(8.64e15);
+const choice = z.enum(['correct', 'boundary', 'double']);
+const savedPlan = z.object({
+  approved: stamp,
+  variant: choice,
+  runs: z.array(z.object({
+    created: stamp, duration: stamp, fingerprint: choice, accepted: stamp.optional(),
+    cancelled: z.boolean(), observations: z.array(z.unknown()).max(plan.scenarios.length),
+  })).max(50),
+});
+let warning: string | undefined;
+function restore() {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return;
+    if (raw.length > 500000) throw Error();
+    const saved = savedPlan.parse(JSON.parse(raw));
+    const runs = saved.runs.map(({ cancelled, observations: rawRows, ...meta }, index): Run => {
+      const observations = rawRows.map(parseObservation);
+      const report = compare(plan, cancelled ? [] : observations);
+      if (cancelled) report.issues.unshift('Проверка отменена');
+      if (meta.accepted !== undefined && report.status !== 'matched') throw Error();
+      return {
+        ...meta, observations, report, id: 'run-' + (saved.runs.length - index),
+        version: 1, invalidated: false, ...(cancelled && { failure: 'cancelled' as const }),
+      };
+    });
+    task.versions.push({ number: 1, plan, created: saved.approved, head: 'browser', fingerprint: 'correct' });
+    task.runs = runs;
+    variant = saved.variant;
+  } catch {
+    warning = 'Не удалось восстановить историю этой вкладки. Открыт исходный план.';
+  }
+}
+restore();
+
+function save() {
+  if (typeof window === 'undefined' || !task.versions.length) return;
+  try {
+    const runs = task.runs.slice(0, 50).map(({ created, duration, fingerprint, observations, accepted, failure }) =>
+      ({ created, duration, fingerprint, observations, accepted, cancelled: failure === 'cancelled' }),
+    );
+    sessionStorage.setItem(storageKey, JSON.stringify({ approved: task.versions[0].created, variant, runs }));
+    warning = undefined;
+  } catch {
+    warning = 'Хранилище недоступно. Новые результаты исчезнут при обновлении страницы.';
+  }
+}
 
 async function execute(version: Version) {
   const controller = new AbortController();
@@ -51,6 +103,7 @@ async function execute(version: Version) {
       id: 'run-' + (task.runs.length + 1), created, duration: Date.now() - created,
       version: version.number, fingerprint: variant, invalidated: false, observations, report,
     };
+    if (cancelled) run.failure = 'cancelled';
     task.runs.unshift(run);
     return run;
   } finally {
@@ -64,7 +117,7 @@ async function dispatch(path: string, value: unknown) {
   const version = task.versions[0];
   if (action === 'state') {
     return {
-      project: 'cashback-demo', root: 'cashback-demo', demo: true, trusted: true, busy: !!running,
+      warning, demoVariant: variant, project: 'cashback-demo', root: 'cashback-demo', demo: true, trusted: true, busy: !!running,
       tasks: [{ id: task.id, title: plan.task }], task, stale: !!latest && latest.fingerprint !== variant,
     } satisfies State;
   }
@@ -110,5 +163,7 @@ async function dispatch(path: string, value: unknown) {
 }
 
 export async function showcase<T>(path: string, body?: unknown): Promise<T> {
-  return structuredClone(await dispatch(path, body)) as T;
+  const result = await dispatch(path, body);
+  if (['approve', 'example', 'run', 'accept'].includes(path)) save();
+  return structuredClone(result) as T;
 }

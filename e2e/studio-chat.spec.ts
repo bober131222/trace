@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { button, companion, fixtureSite, setup, web } from './studio-connect.js';
 
-test('Website requires a connected agent, sends only after local confirmation and never calls cloud endpoints', async ({
+test('Direct agent requests require local confirmation and never call cloud endpoints from the website', async ({
   page,
 }) => {
   const { server, origin } = await companion();
@@ -10,7 +10,7 @@ test('Website requires a connected agent, sends only after local confirmation an
     const { calls, unexpected } = await fixtureSite(page, origin);
     await page.goto(web + '?view=studio');
     await button(page, 'Открыть пример').click();
-    await expect(page.getByRole('heading', { name: 'Подключите агента' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Или подключите агента' })).toBeVisible();
     await expect(page.locator('.canvas')).toHaveCount(0);
     await expect(page.getByText('Шаблон')).toHaveCount(0);
     if (process.env.TRACE_SCREEN_DIR)

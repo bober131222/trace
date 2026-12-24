@@ -16,6 +16,7 @@ test('Вход и выбор папки ведут к коду проекта б
     page.context().on('request', (req) => sent.push([req.method(), req.url(), req.postData()].join(' ')));
     await writeFile(join(root, 'readme.md'), 'not supported');
     await page.goto(web);
+    await button(page, 'Архитектура').click();
     await expect(page.locator('.startComposer,.namePin,.smallTeam,#inspect')).toHaveCount(0);
     await button(page, 'Подключить ИИ').click();
     await expect(page.getByLabel('Папка проекта')).toHaveCount(0);

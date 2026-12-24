@@ -14,7 +14,8 @@ export function useStory() {
   return { active, select };
 }
 
-export function Workshop() {
+export function Workshop({ review }) {
+  const blocks = review ? ['тест', 'charge', 'cashback'] : ['signup', 'queue', 'sendEmail'];
   const stage = useRef(null);
   useEffect(() => {
     const view = watch(stage.current);
@@ -26,7 +27,7 @@ export function Workshop() {
         <img src={scene} alt="" className="workshopStill" fetchPriority="high" width="1536" height="1024" />
         <canvas className="workshopGL" />
         <canvas className="workshopEyes" />
-        {['signup', 'queue', 'sendEmail'].map((name, i) => (
+        {blocks.map((name, i) => (
           <span key={name} className={'deskBlock block' + i}>
             {name}
           </span>

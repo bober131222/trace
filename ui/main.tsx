@@ -228,8 +228,8 @@ function App() {
           <>
             {online && (
               <p className="online">
-                Браузерный режим · Три готовые реализации. История сбросится при обновлении страницы. Для Git
-                и Vitest установите TRACE.
+                Браузерный режим · Три готовые реализации. Эта вкладка хранит последние 50 проверок
+                до её закрытия. Для Git и Vitest установите TRACE.
               </p>
             )}
             <div className="kicker">
@@ -369,7 +369,7 @@ function App() {
                       <button
                         key={id}
                         disabled={working}
-                        aria-pressed={choice === id}
+                        aria-pressed={(state.demoVariant ?? choice) === id}
                         onClick={() => act('example', { variant: id }, () => choose(id))}
                       >
                         {label}

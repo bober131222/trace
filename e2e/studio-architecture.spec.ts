@@ -5,6 +5,7 @@ test('Открытый разбор сохраняет выбор и показ�
   const { unexpected, calls } = await fixtureSite(page, 'http://127.0.0.1:4317');
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto(web);
+  await button(page, 'Архитектура').click();
   await page.getByRole('link', { name: 'Сравнить архитектуру' }).click();
   const map = page.locator('.atlasScroll');
   await expect(map.locator('button')).toHaveCount(6);

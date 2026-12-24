@@ -13,6 +13,7 @@ type Props = {
   query: string;
   files?: Record<string, Diff>;
   exercise?: ReactNode;
+  probe?: (open: (file: string, line: number, name: string) => void) => ReactNode;
   locked: boolean;
   updating: boolean;
   feedback?: string;
@@ -137,6 +138,7 @@ export function ReviewReport({
   act,
   files,
   exercise,
+  probe,
 }: Props) {
   const { run, criteria, replay, testRun, requirement, changedFiles } = r;
   const fileMeta = useId();
@@ -177,7 +179,7 @@ export function ReviewReport({
     go({ file, line, name, before });
     requestAnimationFrame(() => {
       const el = source.current;
-      if (el && el.getBoundingClientRect().top > window.innerHeight - 180)
+      if (el && (el.getBoundingClientRect().top > window.innerHeight - 180 || el.getBoundingClientRect().top < 0))
         el.scrollIntoView({ block: 'center' });
     });
   }
@@ -243,6 +245,7 @@ export function ReviewReport({
         />
         {r.mode === 'native' && <Outcome title="Прежняя проверка" status={replay?.status} />}
       </section>
+      {probe?.(open)}
       <div className="rv-grid">
         <div className="rv-left">
           <section className="rv-panel">

@@ -136,7 +136,7 @@ export function StudioTour({ active, pick, onConnect, review }) {
           Ваш агент<span>.</span> Ваша модель<span>.</span>
         </h2>
         <p>
-          Войдите через своего провайдера или подключите Ollama. После выбора модели откройте папку проекта.
+          Для ревью и карты GitHub агент не нужен. Если хотите обсуждать код на холсте, подключите модель через локальный TRACE.
         </p>
         <div className="serviceOptions">
           {Object.entries(providers).map(([id, item]) => (

@@ -8,45 +8,30 @@ import { FlowPlayground } from './FlowPlayground';
 import './start.css';
 
 const repo = 'https://github.com/bober131222/trace';
+const architectureLinks = ['architecture', 'crew', 'playground'];
 
 function ReviewPreview() {
   const [changed, switchTest] = useState(true);
   const [checked, compare] = useState(false);
   return (
-    <section className="startBrief reviewBrief" id="inspect">
-      <h1>
-        Что изменил
-        <br />
-        ваш агент<span>?</span>
-      </h1>
-      <p>Проверьте, как изменилась логика кода и какие ошибки теперь пропускают тесты.</p>
+    <section className="startBrief" id="inspect">
+      <h2>Куда пропал кешбэк<span>?</span></h2>
+      <p>За покупку на 1 000 ₽ полагается 50 ₽ кешбэка. После правки агента клиент получает ноль, а тест проходит.</p>
       <div className="storyComparison">
         <div className="storyTest">
           <b>Демо · entry.test.ts</b>
           <div role="group" aria-label="Версия теста">
-            <button aria-pressed={!changed} onClick={() => switchTest(false)}>
+            <button aria-pressed={!changed} onClick={() => { switchTest(false); compare(false); }}>
               Было
             </button>
-            <button
-              aria-pressed={changed}
-              onClick={() => {
-                switchTest(true);
-                compare(false);
-              }}
-            >
+            <button aria-pressed={changed} onClick={() => { switchTest(true); compare(false); }}>
               Стало
             </button>
           </div>
         </div>
         <div aria-live="polite">
-          <code>
-            expect(charge(1000)).toBe(<strong>{changed ? '0' : '50'}</strong>)
-          </code>
-          <p>
-            {changed
-              ? 'После правки тест принимает 0 ₽ кешбэка за покупку на 1 000 ₽.'
-              : 'До правки тест требовал начислить 50 ₽ за ту же покупку.'}
-          </p>
+          <code>expect(charge(1000)).toBe(<strong>{changed ? '0' : '50'}</strong>)</code>
+          <p>{changed ? 'Теперь тест принимает 0 ₽.' : 'Исходный тест требовал начислить 50 ₽.'}</p>
           {checked && (
             <p className="replayResult">
               <b>Прежний тест упал</b>Ожидали 50 ₽ · Получили 0 ₽
@@ -54,28 +39,26 @@ function ReviewPreview() {
           )}
         </div>
         <div className="startActions">
-          <button
-            onClick={() => {
-              compare(!checked);
-              switchTest(checked);
-            }}
-          >
+          <button onClick={() => { compare(!checked); switchTest(checked); }}>
             {checked ? 'Вернуть новый тест' : 'Сравнить с прежним тестом'}
           </button>
           <a href="?exercise=2" className="startPrimary">
-            Разобрать изменения <ArrowRight />
+            Найти ошибку в коде <ArrowRight />
           </a>
         </div>
       </div>
-      <a className="installLink" href={repo + '/blob/main/docs/install.md'}>
-        Проверить свой проект <ArrowUpRight />
+      <a className="installLink" href={repo + '/blob/main/docs/native.md'}>
+        Проверить свой проект локально <ArrowUpRight />
       </a>
     </section>
   );
 }
 
 export function StartPage({ login, example, github }) {
-  const [review, setReview] = useState(location.hash === '#inspect');
+  const studio = new URLSearchParams(location.search).get('view') === 'studio';
+  const [review, setReview] = useState(() =>
+    location.hash === '#inspect' || (!studio && !architectureLinks.includes(location.hash.slice(1))),
+  );
   const story = useStory();
   const [hasBoards] = useState(() => listBoards().length > 0);
   useEffect(() => {
@@ -86,60 +69,48 @@ export function StartPage({ login, example, github }) {
   }, []);
   function showReview(next) {
     window.scrollTo(0, 0);
-    history.replaceState(null, '', location.pathname + location.search + (next ? '#inspect' : ''));
-    story.select(-1);
+    history.replaceState(null, '', location.pathname + location.search + (next ? (studio ? '#inspect' : '') : '#architecture'));
     setReview(next);
   }
   return (
     <>
       <div id="start" className="startPage">
         <nav aria-label="Главное меню">
-          <a href="./" aria-label="TRACE">
-            <TraceBrand />
-          </a>
+          <a href="./" aria-label="TRACE"><TraceBrand /></a>
           <div role="group" aria-label="Задача">
-            <button aria-pressed={!review} onClick={() => showReview(false)}>
-              Архитектура
-            </button>
-            <button aria-pressed={review} onClick={() => showReview(true)}>
-              Ревью кода
-            </button>
+            <button aria-pressed={review} onClick={() => showReview(true)}>Ревью кода</button>
+            <button aria-pressed={!review} onClick={() => showReview(false)}>Архитектура</button>
           </div>
           <div className="startLinks">
-            <a href={repo} target="_blank" rel="noopener noreferrer">
-              GitHub <ArrowUpRight />
-            </a>
-            <button className="taskLink" onClick={() => login()}>
-              Подключить ИИ <ArrowRight />
-            </button>
+            <a href={repo} target="_blank" rel="noopener noreferrer">GitHub <ArrowUpRight /></a>
+            <button className="taskLink" onClick={() => login()}>Подключить ИИ <ArrowRight /></button>
           </div>
         </nav>
         <main>
-          {review ? (
-            <ReviewPreview />
-          ) : (
-            <>
-              <section className="launchProject" id="task">
-                <h1>
-                  Ваш код на одной схеме<span>.</span>
-                </h1>
-                <p>
-                  Откройте репозиторий с GitHub и проследите связи между файлами и функциями прямо в
-                  браузере.
-                </p>
+          <section className="launchProject" id="task">
+            {review ? (
+              <>
+                <h1>Что изменил ИИ в коде<span>?</span></h1>
+                <p>TRACE покажет, где агент изменил логику и какой тест пропустил ошибку. Разберите случай с пропавшим кешбэком без установки и входа.</p>
                 <div className="launchActions">
-                  <button onClick={github}>
-                    Открыть проект <ArrowRight />
-                  </button>
-                  <a href="?view=studio&example=architecture">
-                    Сравнить архитектуру <ArrowUpRight />
-                  </a>
+                  <a className="launchPrimary" href="?exercise=2">Разобрать изменения <ArrowRight /></a>
+                  <button className="launchSecondary" onClick={github}>Открыть проект <ArrowUpRight /></button>
                 </div>
-                {hasBoards && <SavedBoards />}
-              </section>
-              <Workshop />
-            </>
-          )}
+              </>
+            ) : (
+              <>
+                <h1>Ваш код на одной схеме<span>.</span></h1>
+                <p>Откройте репозиторий с GitHub и проследите связи между файлами и функциями прямо в браузере.</p>
+                <div className="launchActions">
+                  <button onClick={github}>Открыть проект <ArrowRight /></button>
+                  <a href="?view=studio&example=architecture">Сравнить архитектуру <ArrowUpRight /></a>
+                </div>
+              </>
+            )}
+            {hasBoards && <SavedBoards />}
+          </section>
+          <Workshop review={review} />
+          {review && <ReviewPreview />}
         </main>
       </div>
       {!review && <FlowPlayground openExample={example} />}
