@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
+import type { NativeRun } from './native.js';
 import type { Report } from './compare.js';
 import type { Observation } from './observation.js';
 import type { Plan } from './plan.js';
@@ -80,6 +81,11 @@ const migrations = [
   CREATE TABLE snapshot_key (id INTEGER PRIMARY KEY CHECK(id=1), secret BLOB NOT NULL);
   INSERT INTO snapshot_key VALUES (1,randomblob(32));
 `,
+  `
+  ALTER TABLE projects ADD COLUMN test_scope TEXT;
+  CREATE TABLE native_runs (id TEXT PRIMARY KEY, root TEXT NOT NULL REFERENCES projects, data TEXT NOT NULL);
+  CREATE INDEX native_by_project ON native_runs(root);
+`,
 ];
 
 // Immutable versions and results. Only drafts and the agent-file cursor are mutable.
@@ -98,6 +104,34 @@ export class History {
       db.exec('PRAGMA user_version=' + migrations.length);
       db.prepare('INSERT OR IGNORE INTO projects(root) VALUES (?)').run(root);
     });
+  }
+  nativeScope(): string | null {
+    return this.db.prepare('SELECT test_scope FROM projects WHERE root=?').get(this.root)!.test_scope as
+      string | null;
+  }
+  beginNative(run: NativeRun) {
+    this.transaction(() => {
+      this.db.prepare('UPDATE projects SET test_scope=? WHERE root=?').run(run.scope, this.root);
+      this.db.prepare('INSERT INTO native_runs VALUES (?,?,?)').run(run.id, this.root, JSON.stringify(run));
+    });
+  }
+  finishNative(run: NativeRun, snapshot?: ProjectSnapshot) {
+    this.transaction(() => {
+      if (snapshot) this.snapshot(snapshot);
+      const change = this.db
+        .prepare(
+          `UPDATE native_runs SET data=? WHERE root=? AND id=?
+        AND json_extract(data,'$.issues[0]')='running'`,
+        )
+        .run(JSON.stringify(run), this.root, run.id);
+      if (!change.changes) throw Error('Попытка уже завершена или не найдена');
+    });
+  }
+  latestNative(): NativeRun | undefined {
+    const row = this.db
+      .prepare('SELECT data FROM native_runs WHERE root=? ORDER BY rowid DESC LIMIT 1')
+      .get(this.root);
+    if (row) return JSON.parse(String(row.data));
   }
   snapshotKey(): Uint8Array {
     return this.db.prepare('SELECT secret FROM snapshot_key WHERE id=1').get()!.secret as Uint8Array;
