@@ -1,25 +1,29 @@
 .setup {
+  --warm: #ff936d;
+  --subtle: #b9b8ba;
+  --panel-edge: #343436;
   position: fixed;
   inset: 0;
-  overflow: auto;
-  z-index: 20;
-  background-color: #161618;
-  background-image:
-    radial-gradient(ellipse at 50% 32%, #40344877, transparent 65%),
-    radial-gradient(#39373d 0.8px, transparent 1px);
-  background-size:
-    auto,
-    21px 21px;
   display: grid;
   grid-template-rows: auto 1fr;
+  overflow: auto;
+  z-index: 20;
+  background: #101011;
+  color: #faf9f7;
+  color-scheme: dark;
+  font:
+    500 14px/1.5 'Manrope Variable',
+    system-ui,
+    sans-serif;
 }
 .setupBar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 15px 25px;
-  border-bottom: 1px solid #ffffff0f;
-  background: #1a1a1ced;
+  padding: clamp(16px, 2.4vw, 36px) clamp(22px, 4.4vw, 88px);
+  position: relative;
+  z-index: 1;
+  gap: 12px;
 }
 .setup a,
 .assistant a,
@@ -27,7 +31,7 @@ dialog a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #dab6fd;
+  color: #ff9d7a;
   text-decoration: none;
   font-size: 13px;
   font-weight: 650;
@@ -37,68 +41,107 @@ dialog a:hover,
 .assistant a:hover {
   text-decoration: underline;
 }
-.setupBar a:first-child {
-  color: #faf8fc;
-  font-size: 16px;
-  letter-spacing: -0.4px;
-  font-weight: 800;
-  gap: 10px;
-}
-.setupBar span {
-  display: grid;
-  place-items: center;
-  background: var(--violet);
-  color: #281932;
-  border-radius: 8px;
-  width: 29px;
-  height: 29px;
+.setup .setupBar a:first-child {
+  color: #f3f1ee;
+  letter-spacing: -0.03em;
+  gap: 13px;
+  font-weight: 620;
+  font-size: 17px;
 }
 .setupBar em {
+  font-size: 19px;
+  color: #68686c;
   font-style: normal;
-  color: #69656e;
+  font-weight: 480;
+}
+.setup .setupBar a:nth-child(2) {
+  font-size: 14px;
+  color: #d4d4d6;
+  gap: 7px;
+  min-height: 36px;
+}
+.setup .setupBar a:hover {
+  text-decoration: none;
+  color: #fff;
 }
 .setupStage {
+  min-width: 0;
+  padding: 20px 20px max(36px, 6vh);
   display: grid;
   place-items: center;
-  padding: 30px 14px;
-  min-width: 0;
 }
 .setupCard {
-  width: min(100%, 480px);
-  padding: 30px;
+  width: min(100%, 464px);
   display: grid;
   grid-template-columns: 100%;
-  gap: 16px;
-  background: #1d1d20;
-  border: 1px solid #3b3940;
-  border-radius: 23px;
-  box-shadow: 0 12px 50px #0005;
+  gap: 18px;
+  background: #1b1b1d;
+  padding: clamp(24px, 2.4vw, 36px);
+  border: 1px solid var(--panel-edge);
+  border-radius: 26px;
+  box-shadow: 0 24px 80px #0003;
 }
-.setupCard h1 {
-  font-size: 26px;
-  letter-spacing: -0.9px;
-  line-height: 1.26;
+.setup .setupCard h1 {
+  color: #faf9f7;
+  font-weight: 750;
+  font-size: clamp(26px, 2.2vw, 32px);
+  letter-spacing: -0.055em;
+  line-height: 1.16;
+  margin: 0;
 }
 .setupCard p {
   margin: 0;
   font-size: 14px;
-  color: #b9b6c1;
-  line-height: 1.55;
+  letter-spacing: -0.012em;
+  color: #c0bfc2;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.setupCard .connectIntro {
+  margin-top: -9px;
+  max-width: 39ch;
+  text-wrap: pretty;
+}
 .setupCard [role='alert'] {
-  color: #ffbda9;
+  color: #ffb39e;
 }
 .setupCard small,
 .setupBar small {
-  color: #b4b1bd;
+  color: var(--subtle);
   line-height: 1.5;
   font-size: 12px;
 }
+.setup .setupCard button:focus-visible,
+.setup a:focus-visible,
+.setup summary:focus-visible,
+.setup input:focus-visible,
+.setup select:focus-visible,
+.pathSwitch button:focus-visible {
+  outline: 2px solid #ff996e;
+  outline-offset: 3px;
+}
 .setupCard summary {
   cursor: pointer;
-  color: #bbb5c7;
-  font-size: 12px;
+  color: #e3e1dd;
+  font-size: 13px;
+  list-style: none;
+}
+.setupCard summary::-webkit-details-marker {
+  display: none;
+}
+.setupCard summary:after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin: 0 3px 3px 10px;
+}
+.setupCard details[open] summary:after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
 }
 .setupCard details button {
   margin-top: 5px;
@@ -106,117 +149,258 @@ dialog a:hover,
 .setupCard details input {
   margin-top: 6px;
 }
-.setupCard .whiteLogin,
-.setupCard .accent {
+.setupCard label {
+  display: grid;
+  gap: 7px;
+}
+.setupCard input,
+.setupCard select,
+.setupCard textarea {
   width: 100%;
+  border: 1px solid #424245;
+  background: #141416;
+  color: #fff;
+  padding: 11px 12px;
+  border-radius: 11px;
+}
+.setup .setupCard .whiteLogin,
+.setup .setupCard .accent {
+  width: 100%;
+  min-height: 50px;
+  font-size: 15px;
+  letter-spacing: -0.025em;
+  font-weight: 720;
+  border-radius: 14px;
+  background: #f7f6f2;
+  color: #151518;
+}
+.setup .setupCard .accent {
+  background: #ff8259;
+  color: #231610;
+}
+.setup .setupCard .whiteLogin:hover:not(:disabled) {
+  background: #e5e3df;
+}
+.setup .setupCard .accent:hover:not(:disabled) {
+  background: #ff966f;
+}
+.setup .setupCard .soft {
   min-height: 44px;
-  font-size: 14px;
-  border-radius: 13px;
-  color: #19171c;
+  background: #28282b;
+  border: 1px solid #3c3b3e;
+  color: #f5f4f3;
 }
-.setupCard .whiteLogin {
-  background: white;
+.setup .setupCard .soft:hover {
+  background: #383739;
 }
-.setupCard .whiteLogin:hover:not(:disabled) {
-  background: #e2dee8;
+.connectHeading,
+.guideTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.smallTeam {
+  display: none;
 }
 .providerChoices {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  grid-template-columns: 100%;
+  gap: 2px;
+  margin: 0 -4px;
 }
 .providerChoices button {
   display: grid;
-  position: relative;
-  justify-content: start;
-  padding: 13px;
+  grid-template-columns: 34px minmax(0, 1fr) 21px;
+  gap: 16px;
+  padding: 12px 15px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 15px;
   text-align: left;
-  background: #27272a;
-  border: 1px solid #3d3c42;
-  border-radius: 14px;
-  gap: 9px;
-}
-.providerChoices button[aria-pressed='true'] {
-  background: #342d3f;
-  border-color: #c49de8;
+  justify-content: start;
+  align-items: center;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease;
 }
 .providerChoices button:hover:not(:disabled) {
-  border-color: #a988c6;
+  background: #252528;
+}
+.providerChoices button[aria-pressed='true'],
+.providerChoices button[aria-pressed='true']:hover:not(:disabled) {
+  background: #302521;
+  border-color: #b96243;
 }
 .providerChoices b,
 .providerChoices small {
   display: block;
 }
 .providerChoices b {
-  font-size: 14px;
+  color: #faf9f6;
+  font-size: 16px;
+  line-height: 1.26;
+  font-weight: 725;
+  letter-spacing: -0.025em;
 }
 .providerChoices small {
-  font-weight: 550;
-  margin-top: 3px;
+  margin-top: 2px;
+  font:
+    510 13px/1.38 'Manrope Variable',
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.008em;
 }
 .providerChoices i {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  position: absolute;
-  right: 13px;
-  top: 15px;
-  border: 1px solid #57545c;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
+  border: 1px solid #727275;
+  border-radius: 100%;
+  width: 19px;
+  height: 19px;
 }
-.providerChoices button[aria-pressed='true'] i {
-  background: var(--violet);
-  color: #201627;
+.providerChoices button i svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+.providerChoices [aria-pressed='true'] i {
+  background: #ff8259;
+  color: #251811;
   border: none;
 }
-.providerMark {
-  width: 36px;
-  height: 36px;
-  color: #8ce5c3;
-  background: #25403b;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
+img.providerMark {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  display: block;
+  flex: none;
 }
-.providerMark.claude {
-  background: #463028;
-  color: #ffad87;
+.providerMark.chatgpt,
+.providerMark.ollama {
+  filter: invert(1);
 }
 .providerMark.codex {
-  background: #29384b;
-  color: #96caff;
+  width: 30px;
+  height: 30px;
+  justify-self: center;
 }
-.providerMark.ollama {
-  background: #3a3740;
-  color: #e5e0ec;
+.providerMark.claude {
+  width: 34px;
+  height: 34px;
+}
+.whiteLogin img.providerMark {
+  filter: none;
+  width: 20px;
+  height: 20px;
+}
+.setupCard > .providerMark {
+  width: 44px;
+  height: 44px;
+  justify-self: start;
+}
+.connectAction {
+  display: grid;
+  gap: 9px;
+}
+.setupCard .apiNotice {
+  color: #ffd2bb;
+  margin-top: -5px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.setupCard .safeHint {
+  display: block;
+  text-align: center;
 }
 .guide {
-  background: #17171a;
-  border: 1px solid #343438;
-  border-radius: 12px;
-  padding: 13px;
   display: grid;
-  gap: 6px;
-  font-size: 12px;
+  gap: 10px;
+  border-top: 1px solid #353537;
+  padding-top: 14px;
+  font-size: 13px;
 }
-.guide p,
+.guideTop b {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  color: #eae8e6;
+  font-weight: 690;
+}
 .guide a,
-.guide summary {
+.guide p {
+  font-size: 13px;
+}
+.guideTop button.howLink {
+  padding: 3px 0;
+  font-size: 13px;
+  color: var(--warm);
+  border-radius: 0;
+}
+.guideTop button.howLink:hover {
+  background: none;
+  text-decoration: underline;
+}
+.guide details {
+  margin: -7px 0 -12px;
+}
+.guide details summary {
+  color: #b4b3b6;
   font-size: 12px;
+  padding: 8px 0;
+  width: fit-content;
+}
+.guide details input {
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+.commandLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #121214;
+  border-radius: 10px;
+  border: 1px solid #333335;
+  padding: 0 2px 0 13px;
 }
 .guide code {
-  font: 500 12px var(--mono);
-  color: #e3dded;
+  font: 500 12.5px var(--mono);
+  color: #e8e7e5;
   user-select: all;
   overflow-wrap: anywhere;
 }
-.safeHint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  text-align: center;
+.guide .copyAction {
+  position: relative;
+  font-size: 13px;
+  font-weight: 630;
+  line-height: 1.3;
+}
+.guide .compactCopy {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  color: #d0ced0;
+}
+.commandLine {
+  position: relative;
+}
+.copyStatus:empty {
+  display: none;
+}
+.commandLine .copyStatus {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 3px);
+  background: #eee;
+  color: #171719;
+  font-size: 12px;
+  white-space: nowrap;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.phoneLink {
+  display: none;
 }
 .assistant .line .link {
   min-width: 0;
@@ -224,54 +408,183 @@ dialog a:hover,
 }
 .assistant details summary {
   cursor: pointer;
-  color: #bbb8c5;
+  color: #c5c3c2;
   font-size: 12px;
 }
 .assistant details label {
   margin-top: 8px;
 }
-@media (max-width: 540px) {
+@media (min-width: 901px) and (max-height: 820px) {
   .setupBar {
-    padding: 10px 15px;
+    padding-block: 14px;
   }
   .setupStage {
-    padding: 14px 10px;
+    padding-block: 8px 23px;
   }
   .setupCard {
-    padding: 18px;
+    padding: 24px 30px;
     gap: 13px;
-    border-radius: 17px;
+    border-radius: 22px;
+  }
+  .setup .setupCard h1 {
+    font-size: 27px;
+  }
+  .setupCard .connectIntro {
+    margin-top: -5px;
   }
   .providerChoices button {
-    padding: 10px;
+    padding-block: 9px;
   }
-  .setupCard h1 {
-    font-size: 22px;
-  }
-  .providerChoices small {
-    font-size: 11px;
-  }
-}
-@media (max-height: 800px) {
-  .setupStage {
-    padding-block: 12px;
-  }
-  .setupBar {
-    padding-block: 10px;
-  }
-  .setupCard {
-    padding: 21px;
-    gap: 12px;
-  }
-  .providerChoices button {
-    padding: 11px;
-    gap: 6px;
-  }
-  .setupCard h1 {
-    font-size: 23px;
+  .setupCard .whiteLogin {
+    min-height: 46px;
   }
   .guide {
-    padding: 11px;
+    gap: 7px;
+    padding-top: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .setupCard {
+    box-shadow: none;
+  }
+  .smallTeam {
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  .smallTeam .traceAvatar {
+    width: 43px;
+    height: 43px;
+    filter: drop-shadow(0 3px 6px #0006);
+  }
+  .smallTeam .traceAvatar + .traceAvatar {
+    margin-left: -13px;
+  }
+  .smallTeam .plush-0 {
+    position: relative;
+    z-index: 1;
+    transform: translateY(3px) scale(1.09);
+  }
+}
+@media (max-width: 540px) {
+  .setup {
+    background: #141415;
+  }
+  .setupBar {
+    padding: 10px 20px;
+    border-bottom: 1px solid #2b2b2e;
+  }
+  .setup .setupBar a:first-child {
+    gap: 9px;
+    font-size: 15px;
+    min-height: 40px;
+  }
+  .setup .setupBar a:nth-child(2) {
+    font-size: 13px;
+    min-height: 40px;
+  }
+  .setup .setupStage {
+    padding: 20px 21px max(24px, env(safe-area-inset-bottom));
+    place-items: start center;
+    align-content: start;
+  }
+  .setupCard {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    gap: 15px;
+  }
+  .setup .setupCard h1 {
+    font-size: clamp(21px, 6vw, 27px);
+    line-height: 1.22;
+  }
+  .setupCard .connectIntro {
+    margin-top: -9px;
+    max-width: 40ch;
+  }
+  .smallTeam .traceAvatar {
+    width: clamp(30px, 9vw, 42px);
+    height: clamp(30px, 9vw, 42px);
+  }
+  .smallTeam .traceAvatar + .traceAvatar {
+    margin-left: -10px;
+  }
+  .providerChoices {
+    gap: 3px;
+    margin: 0;
+  }
+  .providerChoices button {
+    gap: 13px;
+    min-height: 61px;
+    padding: 9px 13px;
+    border-radius: 13px;
+  }
+  .providerChoices b {
+    font-size: 15.5px;
+  }
+  .providerChoices small {
+    font-size: 12.5px;
+  }
+  .guide {
+    padding-top: 12px;
+    gap: 7px;
+  }
+  .guide .copyAction,
+  .guide .howLink,
+  .guide details summary {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .guide details summary:after {
+    margin-top: -3px;
+  }
+  .setup .setupCard .whiteLogin {
+    min-height: 48px;
+  }
+  .setup .setupCard input,
+  .setup .setupCard select,
+  .setup .setupCard textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .setup .setupStage {
+    padding: 14px 15px 26px;
+  }
+  .setupBar {
+    padding-inline: 15px;
+  }
+  .setupCard {
+    gap: 13px;
+  }
+  .smallTeam .traceAvatar {
+    width: 29px;
+    height: 29px;
+  }
+  .providerChoices button {
+    gap: 9px;
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 900px) and (pointer: coarse) {
+  .setupCard .localHint {
+    display: none;
+  }
+  .phoneLink {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    justify-items: start;
+  }
+  .phoneLink .copyStatus {
+    color: #ffb799;
+    font-size: 13px;
+  }
+  .phoneLink .copyAction {
+    padding: 5px 0;
+    color: var(--warm);
   }
 }
 .outgoing {
@@ -311,7 +624,7 @@ dialog a:hover,
 }
 .outgoing summary {
   cursor: pointer;
-  color: var(--violet);
+  color: #ff9b78;
   font-size: 13px;
 }
 .outgoing small {
@@ -345,6 +658,29 @@ dialog a:hover,
   max-width: 100%;
   border-radius: 7px;
   font: 12px var(--mono);
-  color: #e4d4ff;
-  background: #352d42;
+  color: #ffcaab;
+  background: #40332e;
+}
+
+.setupBar .backToStart {
+  color: #e6e2de;
+  min-height: 40px;
+  padding-inline: 4px;
+}
+@media (min-width: 901px) {
+  .personalIntro h2 {
+    font-size: clamp(39px, 4.2vw, 62px);
+  }
+  .studioIntro .taskPreview {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 19vh;
+    overflow: auto;
+    text-align: left;
+    background: #ffffff08;
+    padding: 15px 20px;
+    border-radius: 16px;
+    border: 1px solid #ffffff0f;
+    color: #f8f6f2;
+  }
 }

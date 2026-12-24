@@ -20,6 +20,14 @@ test('the published exercise works without API requests or uploading code', asyn
     await page.goto(origin);
     const title = (name: string) => page.getByRole('heading', { name, exact: true });
     const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await expect(title('Вы описываете. TRACE рисует.')).toBeVisible();
+    await press('Ревью кода');
+    const before = page.locator('.storyComparison code');
+    await press('Было');
+    await expect(before).toHaveText('expect(charge(1000)).toBe(50)');
+    await press('Стало');
+    await expect(before).toHaveText('expect(charge(1000)).toBe(0)');
+    await page.getByRole('link', { name: 'Разобрать изменения' }).click();
     const code = page.locator('.rv-code');
     await expect(title('Прежнее условие нарушено')).toBeVisible();
     await expect(code).toContainText('toBe(50)');

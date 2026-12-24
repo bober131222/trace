@@ -9,6 +9,7 @@ test('Website requires a connected agent, sends only after local confirmation an
   try {
     const { calls, unexpected } = await fixtureSite(page, origin);
     await page.goto(web + '?view=studio');
+    await button(page, 'Открыть пример').click();
     await expect(page.getByRole('heading', { name: 'Подключите агента' })).toBeVisible();
     await expect(page.locator('.canvas')).toHaveCount(0);
     await expect(page.getByText('Шаблон')).toHaveCount(0);
@@ -84,6 +85,7 @@ test('A failed stream is counted once on the website and blocks a second dispatc
       });
     });
     await page.goto(web + '?view=studio');
+    await button(page, 'Открыть пример').click();
     await setup(page, origin);
     await page.getByText(/Ограничения запроса/).click();
     await page.getByLabel('Запросы за 24 ч').selectOption('1');
@@ -113,6 +115,8 @@ test('Moving from the review to Studio preserves the selected snapshot and retur
   try {
     const { calls, unexpected } = await fixtureSite(page, origin);
     await page.goto(web);
+    await button(page, 'Ревью кода').click();
+    await page.getByRole('link', { name: 'Разобрать изменения' }).click();
     await page.locator('.rv-tools').getByRole('button', { name: 'Ошибка на границе' }).click();
     await page.getByRole('link', { name: 'Studio', exact: true }).click();
     await expect(page.locator('.studioIntro')).toContainText('cashback-service · Ошибка на границе');

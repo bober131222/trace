@@ -48,8 +48,8 @@ export function CanvasDialog({ draft, close, submit, remove }) {
               ))}
             </dl>
             <p>
-              На телефоне сдвигайте холст одним пальцем, меняйте масштаб двумя. Для выбора группы
-              включите инструмент «Выделить рамкой».
+              На телефоне сдвигайте холст одним пальцем, меняйте масштаб двумя. Для выбора группы включите
+              инструмент «Выделить рамкой».
             </p>
           </>
         ) : (
@@ -128,7 +128,7 @@ export function MiniMap({ list, view, size, selection, setView }) {
           width={192 * ratio}
           height={88 * ratio}
           rx="2"
-          fill={selection.has(n.id) ? '#dcb4ff' : n.text ? '#f6d79c' : '#827e8a'}
+          fill={selection.has(n.id) ? 'var(--accent)' : n.text ? '#f6d79c' : '#827e8a'}
         />
       ))}
       <rect

@@ -1,23 +1,14 @@
+import { StartPage } from './StartPage';
 import { StudioIntro } from './StudioIntro';
-import { reviewLink } from './exercise';
+import { reviewLink, exercise } from './exercise';
 import { RequestDetails } from './RequestDetails';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  Cpu,
-  Download,
-  Fingerprint,
-  LockKeyhole,
-  RefreshCw,
-  Terminal,
-  X,
-  Waypoints,
-  Command,
-  Box,
-} from 'lucide-react';
-import { api, showcase } from './workspace';
+import { ArrowLeft, ArrowRight, ArrowUpRight, RefreshCw, X, Copy, Check } from 'lucide-react';
+import { TraceBrand } from '../../TraceBrand';
+import { AgentAvatar } from './AgentAvatar';
+import { Badge } from './Badge';
+export { Badge };
+import { api, showcase, currentBoardLink } from './workspace';
 import {
   providers,
   usageLink,
@@ -30,7 +21,6 @@ import {
 } from './connection';
 import './agent.css';
 
-const icons = { chatgpt: Waypoints, codex: Terminal, claude: Command, ollama: Cpu };
 const home = 'https://bober131222.github.io/trace/?view=studio';
 const repo = 'https://github.com/bober131222/trace';
 export function ManageUsage() {
@@ -41,19 +31,21 @@ export function ManageUsage() {
   );
 }
 
-function Frame({ children, back = true, close, intro = false }) {
+function Frame({ children, back = true, close, intro = false, task, resume, editTask }) {
   return (
     <div className="setup">
       <div className="setupBar">
-        <a href={back ? reviewLink : home}>
-          <span>
-            <Box size={18} />
-          </span>{' '}
-          TRACE <em>/</em> Studio
+        <a href={back ? (showcase ? './' : reviewLink) : home}>
+          <TraceBrand />
+          <em>/</em> Studio
         </a>
         {close ? (
           <button onClick={close} aria-label="Закрыть">
             <X size={18} />
+          </button>
+        ) : editTask ? (
+          <button className="backToStart" type="button" onClick={editTask}>
+            <ArrowLeft />К задаче
           </button>
         ) : back ? (
           <a href={reviewLink}>
@@ -64,7 +56,7 @@ function Frame({ children, back = true, close, intro = false }) {
         )}
       </div>
       <div className={'setupStage' + (intro ? ' welcomeStage' : '')}>
-        {intro && <StudioIntro />}
+        {intro && <StudioIntro task={task} resume={resume} />}
         <div className="setupCard">{children}</div>
       </div>
     </div>
@@ -261,7 +253,7 @@ function Account({ provider, done, remote = false, back }) {
             session.installed !== false &&
             (!session.active || first) && (
               <button className="whiteLogin" onClick={() => login()}>
-                <Fingerprint size={18} />
+                <Badge id="chatgpt" />
                 Продолжить с ChatGPT
               </button>
             )}
@@ -301,14 +293,109 @@ function Account({ provider, done, remote = false, back }) {
     </>
   );
 }
-function Badge({ id }) {
-  const Icon = icons[id];
+function CopyButton({ value, label, compact = false }) {
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    if (!status || (!compact && status === 'Скопируйте вручную')) return;
+    const id = setTimeout(() => setStatus(''), 2400);
+    return () => clearTimeout(id);
+  }, [status, compact]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('Скопировано');
+    } catch {
+      setStatus('Скопируйте вручную');
+    }
+  }
   return (
-    <div className={'providerMark ' + id}>
-      <Icon size={22} />
+    <>
+      <button
+        type="button"
+        className={'copyAction' + (compact ? ' compactCopy' : '')}
+        onClick={copy}
+        aria-label={label}
+        title={label}
+      >
+        {status === 'Скопировано' ? <Check /> : <Copy />}
+        {!compact && <span>{label}</span>}
+      </button>
+      <span className="copyStatus" role="status">
+        {status}
+      </span>
+      {!compact && status === 'Скопируйте вручную' && (
+        <input
+          aria-label="Ссылка на Studio"
+          value={value}
+          readOnly
+          autoFocus
+          onFocus={(e) => {
+            e.target.select();
+            e.target.scrollIntoView({ block: 'nearest' });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Guide({ port, address, provider, task, resume }) {
+  const command = 'node scripts/connect.mjs';
+  const [help, setHelp] = useState(false);
+  const target = new URL(home);
+  // Only public exercise and provider IDs may travel between devices.
+  if (exercise !== null) target.searchParams.set('exercise', String(exercise));
+  target.searchParams.set('provider', provider);
+  if (task !== undefined || resume) target.searchParams.set('new', '1');
+  return (
+    <div className="guide">
+      <div className="phoneLink">
+        <p>
+          {task !== undefined || resume
+            ? 'На компьютер перейдёт только выбор сервиса. Задача и схема останутся здесь.'
+            : 'Адрес 127.0.0.1 ведёт на этот телефон. Откройте ссылку на компьютере с TRACE.'}
+        </p>
+        <CopyButton key={provider} label="Скопировать ссылку" value={target.href} />
+      </div>
+      <div className="guideTop">
+        <b>Локальный TRACE</b>
+        <button
+          type="button"
+          className="howLink"
+          onClick={() => setHelp(!help)}
+          aria-expanded={help}
+          aria-controls="launchHelp"
+        >
+          {help ? 'Скрыть инструкцию' : 'Как запустить?'}
+        </button>
+      </div>
+      <div id="launchHelp" hidden={!help}>
+        <p>
+          Установите Node.js 22.13+ с npm. <a href={repo + '/archive/refs/heads/main.zip'}>Скачайте ZIP</a>{' '}
+          и распакуйте его. Выполните команду в терминале из папки TRACE. Оставьте терминал открытым и
+          нажмите кнопку подключения.
+        </p>
+      </div>
+      <div className="commandLine">
+        <code>{command}</code>
+        <CopyButton label="Скопировать команду" value={command} compact />
+      </div>
+      <details>
+        <summary>Порт подключения · {port}</summary>
+        <input
+          aria-label="Порт TRACE"
+          type="number"
+          inputMode="numeric"
+          min="1"
+          max="65535"
+          value={port}
+          onChange={(e) => address(e.target.value)}
+        />
+      </details>
     </div>
   );
 }
+
 export function ModelSelect({ models, value, change, disabled = false }) {
   return (
     <label>
@@ -333,7 +420,40 @@ export function ModelSelect({ models, value, change, disabled = false }) {
 }
 
 export function Setup({ done, close, previous }) {
-  const [provider, choose] = useState(isProvider(previous?.provider) ? previous.provider : 'chatgpt');
+  const search = new URLSearchParams(location.search);
+  const resume = !!currentBoardLink();
+  const transferred = search.get('new') === '1';
+  const startHere =
+    showcase && !close && !resume && exercise === null && (!search.has('provider') || transferred);
+  const [draft, edit] = useState('');
+  const [task, setTask] = useState(startHere ? null : undefined);
+  const [service, setService] = useState();
+  function proceed(value, preset) {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    setService(preset);
+    setTask(value);
+    window.scrollTo(0, 0);
+  }
+  if (task === null) return <StartPage {...{ draft, edit, proceed, transferred }} />;
+  return (
+    <ChooseAgent
+      previous={previous}
+      service={service}
+      close={close}
+      task={task}
+      resume={resume}
+      editTask={startHere ? () => proceed(null) : undefined}
+      done={(session) => done(session, task)}
+    />
+  );
+}
+
+function ChooseAgent({ done, close, previous, task, resume, editTask, service }) {
+  const [provider, choose] = useState(() => {
+    const preset =
+      previous?.provider ?? service ?? (showcase && new URLSearchParams(location.search).get('provider'));
+    return isProvider(preset) ? preset : 'chatgpt';
+  });
   const [step, stage] = useState('choose');
   const [catalog, save] = useState({}),
     [choice, pick] = useState('');
@@ -365,7 +485,13 @@ export function Setup({ done, close, previous }) {
     }
   }
   return (
-    <Frame intro={showcase && !close && step === 'choose'} close={step === 'choose' ? close : undefined}>
+    <Frame
+      intro={showcase && !close && step === 'choose'}
+      close={step === 'choose' ? close : undefined}
+      editTask={step === 'choose' ? editTask : undefined}
+      task={task}
+      resume={resume}
+    >
       {step === 'local' ? (
         <Account provider={provider} done={done} back={back} />
       ) : step === 'wait' ? (
@@ -407,14 +533,28 @@ export function Setup({ done, close, previous }) {
         </>
       ) : (
         <>
-          <h1>Подключите агента</h1>
-          <p>
-            Для работы на холсте выберите агента и модель. В контекст войдут только отмеченные вами узлы.
+          <div className="connectHeading">
+            <h1>Подключите агента</h1>
+            {!close && (
+              <div className="smallTeam" aria-hidden="true">
+                <AgentAvatar i={1} />
+                <AgentAvatar i={0} />
+                <AgentAvatar i={2} />
+              </div>
+            )}
+          </div>
+          <p className="connectIntro">
+            {task !== undefined
+              ? 'Начните с чистого холста. Перед отправкой вы проверите запрос.'
+              : resume
+                ? 'Выберите сервис и модель для сохранённой схемы.'
+                : 'Выберите сервис, затем модель. Вы сами решаете, какой код увидит агент.'}
           </p>
-          <div className="providerChoices">
+          <div className="providerChoices" role="group" aria-label="Сервисы">
             {Object.entries(providers).map(([id, item]) => (
               <button
                 key={id}
+                type="button"
                 aria-pressed={provider === id}
                 onClick={() => {
                   choose(id);
@@ -426,49 +566,26 @@ export function Setup({ done, close, previous }) {
                   <b>{item.name}</b>
                   <small>{item.detail}</small>
                 </span>
-                <i>{provider === id && <Check size={13} />}</i>
+                <i aria-hidden="true">{provider === id && <Check size={13} />}</i>
               </button>
             ))}
           </div>
-          {showcase && (
-            <div className="guide">
-              <b>На этом компьютере должен работать TRACE</b>
-              <p>
-                Для первого запуска{' '}
-                <a href={repo + '/archive/refs/heads/main.zip'}>
-                  скачайте ZIP <Download size={12} />
-                </a>{' '}
-                и распакуйте его. В папке TRACE выполните команду с Node.js 22.13+ и npm.
-              </p>
-              <code>node scripts/connect.mjs</code>
-              <details>
-                <summary>Порт подключения · {port}</summary>
-                <input
-                  aria-label="Порт TRACE"
-                  type="number"
-                  min="1"
-                  max="65535"
-                  value={port}
-                  onChange={(e) => address(e.target.value)}
-                />
-              </details>
-            </div>
-          )}
           {provider === 'claude' && (
-            <small>
-              Нужны установленный Claude Code и ANTHROPIC_API_KEY в окружении TRACE. Оплата отдельно от Pro
-              и Max.
+            <small className="apiNotice">
+              Нужен ANTHROPIC_API_KEY. Подписки Pro и Max не покрывают API.
             </small>
           )}
           {error && <p role="alert">{error}</p>}
-          <button className={provider === 'chatgpt' ? 'whiteLogin' : 'accent'} onClick={begin}>
-            {provider === 'chatgpt' ? 'Продолжить с ChatGPT' : 'Подключить ' + providers[provider].name}
-            <ArrowRight size={16} />
-          </button>
-          <small className="safeHint">
-            <LockKeyhole size={13} />
-            Ключи и токены хранятся на вашем устройстве
-          </small>
+          <div className="connectAction">
+            <button type="button" className="whiteLogin" onClick={begin}>
+              {provider === 'chatgpt' ? 'Продолжить с ChatGPT' : 'Подключить ' + providers[provider].name}
+              <ArrowRight size={16} />
+            </button>
+            <small className={showcase ? 'safeHint localHint' : 'safeHint'}>
+              {showcase ? 'Нужен TRACE на этом устройстве' : 'Ключи остаются на вашем устройстве'}
+            </small>
+          </div>
+          {showcase && <Guide {...{ port, address, provider, task, resume }} />}
         </>
       )}
     </Frame>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { GitFork, FolderGit2, ArrowRight, CirclePlay } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { TraceBrand } from './TraceBrand.js';
 import type { ShowcaseStep } from '../scripts/showcase-data.js';
 import { ReviewReport } from './ReviewReport.js';
 
@@ -27,21 +28,14 @@ export function Exercise() {
     <div className="rv rv-demo">
       <header className="top">
         <div className="wrap">
-          <div className="brand">
-            <GitFork />
-            TRACE
-          </div>
-          <div className="project">
-            <FolderGit2 />
-            cashback-service
-          </div>
+          <a className="brand" href="./" aria-label="На главную TRACE"><TraceBrand /></a>
+          <div className="project"><strong>cashback-service</strong></div>
           <div className="live">Учебный проект</div>
           <a className="rv-switch" href={'?view=studio&exercise=' + index}>Studio</a>
           <a className="rv-switch" href="?view=plans">
             План и вызовы
           </a>
           <a className="rv-switch" href="https://bober131222.github.io/trace/video.html">
-            <CirclePlay />
             Скринкаст
           </a>
           <a className="rv-switch" href="https://github.com/bober131222/trace#установка">

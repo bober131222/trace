@@ -1,0 +1,406 @@
+.startPage {
+  color: #faf8f4;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: radial-gradient(ellipse at 50% 50%, #311e19a6, transparent 53%), #0d0d0e;
+  overflow: clip;
+}
+.startPage nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: clamp(16px, 2.4vw, 36px) clamp(22px, 4.4vw, 88px);
+  position: relative;
+  z-index: 2;
+}
+.startPage a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  width: fit-content;
+  text-decoration: none;
+  color: inherit;
+  font-weight: 650;
+}
+.startPage nav a:last-child {
+  justify-self: end;
+}
+.startPage a:hover {
+  color: #ff9979;
+}
+.startPage a svg {
+  width: 16px;
+  height: 16px;
+}
+.startPage [role='group'] {
+  display: flex;
+  border-radius: 30px;
+  padding: 4px;
+  gap: 3px;
+  border: 1px solid #333335;
+  background: #19191b;
+}
+.startPage [role='group'] button {
+  padding: 8px 18px;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  color: #b9b8ba;
+  border-radius: 24px;
+  min-height: 37px;
+}
+.startPage button[aria-pressed='true'],
+.startPage button[aria-pressed='true']:hover:not(:disabled) {
+  background: #343436;
+  color: #fff;
+  box-shadow: 0 2px 6px #0001;
+}
+.startPage main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+  padding: 10px 22px 2vh;
+  grid-row: auto;
+  background: transparent;
+  overflow: visible;
+  text-align: center;
+}
+.startPage h1 {
+  font-size: clamp(72px, min(7.5vw, 10.6vh), 122px);
+  line-height: 0.98;
+  font-weight: 800;
+  letter-spacing: -0.068em;
+}
+.startPage h1 span {
+  color: #ff7a50;
+}
+.startPage main > p {
+  font-size: clamp(16px, 1.3vw, 20px);
+  line-height: 1.5;
+  margin: 20px auto 0;
+  letter-spacing: -0.015em;
+  font-weight: 510;
+  color: #c0bcba;
+  text-wrap: balance;
+  max-width: 31em;
+}
+.startPage .plushStage {
+  width: clamp(485px, min(51vw, 74vh), 760px);
+  margin: 8px auto 0;
+}
+.startPage .plushStage:before {
+  inset: -25% -22% -27%;
+  background:
+    radial-gradient(ellipse at 50% 65%, #f5793c3b, transparent 58%),
+    radial-gradient(ellipse 29% 42% at 29% 54%, #9f709829, transparent),
+    radial-gradient(ellipse 27% 44% at 73% 53%, #85955522, transparent);
+}
+.startPage .plushStage:after {
+  bottom: -2%;
+  left: -3%;
+  width: 106%;
+}
+.startPage .plushStage .traceAvatar {
+  bottom: 4%;
+}
+.startPage .plushStage .plush-0 {
+  bottom: 1%;
+}
+.startPage .plushStage .plushOrbit {
+  left: -9%;
+  right: -9%;
+  bottom: 6%;
+  top: 20%;
+  transform: rotate(calc(-8deg + var(--tilt, 0deg)));
+}
+.startComposer,
+.storyComparison {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 670px);
+  display: grid;
+  background: linear-gradient(180deg, #242221, #1c1c1e);
+  box-shadow: 0 25px 60px #06060680;
+  border: 1px solid #443e3d;
+  border-radius: 25px;
+  gap: 18px;
+  padding: 21px 16px 16px;
+  margin-top: -1%;
+  text-align: left;
+}
+.startComposer:focus-within {
+  border-color: #b67056;
+}
+.startComposer textarea,
+.storyComparison code {
+  padding: 0 7px;
+  font-size: 17px;
+  font-weight: 510;
+  line-height: 1.5;
+  resize: none;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  letter-spacing: -0.012em;
+  width: 100%;
+  min-height: 54px;
+  max-height: 28vh;
+}
+.startComposer textarea::placeholder {
+  color: #aba8a6;
+  opacity: 1;
+}
+.startComposer textarea:focus {
+  outline: none;
+}
+.startComposer textarea:focus-visible {
+  outline: 2px solid #ff94694a;
+  border-radius: 4px;
+}
+.startPage .startActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.startPage .startActions > * {
+  padding: 12px 10px;
+  line-height: 1.4;
+  font-size: 14px;
+  color: #d5d3d2;
+  letter-spacing: -0.02em;
+}
+.startPage .startActions > :first-child:hover {
+  color: white;
+  text-decoration: underline;
+}
+.startPage .startActions .startPrimary {
+  background: #ff8259;
+  color: #1b100b;
+  font-size: 15px;
+  min-height: 46px;
+  font-weight: 780;
+  border-radius: 14px;
+  padding-inline: 20px;
+  gap: 10px;
+}
+.startPage .startPrimary:hover:not(:disabled) {
+  background: #ff9875;
+}
+
+.startPage .startFoot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  max-width: 100%;
+  color: #a5a2a3;
+  font-size: 13px;
+  margin-top: 19px;
+  line-height: 1.55;
+  text-wrap: balance;
+  z-index: 2;
+}
+.startFoot a {
+  color: #d8d6d3;
+}
+.startFoot > a:has(+ span) {
+  color: #ff9775;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.storyComparison {
+  gap: 10px;
+  padding-top: 14px;
+}
+.storyComparison .storyTest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-left: 8px;
+}
+.storyComparison [role='group'] button {
+  font-size: 13px;
+  padding: 4px 14px;
+  min-height: 32px;
+}
+.storyComparison code {
+  font: 500 17px/1.5 var(--mono);
+  letter-spacing: -0.04em;
+}
+.storyComparison code strong {
+  color: #ff9b72;
+}
+.storyComparison p {
+  margin: 4px 7px;
+  color: #d4d0ce;
+  font-size: 14px;
+}
+@media (min-width: 751px) and (max-height: 820px) {
+  .startPage nav {
+    padding-block: 15px;
+  }
+  .startPage main {
+    padding-block: 8px 20px;
+  }
+  .startPage h1 {
+    font-size: clamp(58px, 9.5vh, 80px);
+  }
+  .startPage main > p {
+    margin-top: 15px;
+    font-size: 16px;
+  }
+  .startPage .plushStage {
+    width: clamp(390px, 68vh, 565px);
+    margin-top: 4px;
+  }
+  .startPage .startFoot {
+    margin-top: 14px;
+  }
+  .startComposer {
+    padding: 16px 12px 12px;
+    gap: 12px;
+  }
+  .startComposer textarea {
+    font-size: 16px;
+    min-height: 50px;
+  }
+}
+@media (max-width: 750px) {
+  .startPage nav {
+    padding: 18px 20px 10px;
+  }
+  .startPage [role='group'] button {
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+  .startPage main {
+    padding: 20px 18px max(16px, env(safe-area-inset-bottom));
+  }
+  .startPage h1 {
+    font-size: clamp(37px, 11.4vw, 70px);
+  }
+  .startPage main > p {
+    font-size: clamp(14px, 3.8vw, 16px);
+    margin-top: 15px;
+  }
+  .startPage .plushStage {
+    width: min(109%, 490px);
+    margin-top: 10px;
+  }
+  .startComposer,
+  .storyComparison {
+    padding: 15px 11px 11px;
+    border-radius: 20px;
+    gap: 10px;
+  }
+  .startComposer textarea {
+    font-size: 16px;
+    min-height: 74px;
+    padding: 0 4px;
+  }
+  .startPage .startActions > * {
+    font-size: 13px;
+    padding: 10px 6px;
+  }
+  .startPage .startActions .startPrimary {
+    font-size: 14px;
+    padding-inline: 13px;
+    gap: 6px;
+  }
+  .startPage .startFoot {
+    font-size: 12px;
+  }
+  .storyComparison .storyTest {
+    font-size: 13px;
+  }
+  .storyComparison [role='group'] button {
+    font-size: 12px;
+    padding: 3px 9px;
+  }
+  .storyComparison code {
+    font-size: 14px;
+  }
+  .storyComparison .startActions > * {
+    width: 100%;
+    justify-content: center;
+  }
+  .storyComparison .startActions .startPrimary {
+    order: -1;
+  }
+}
+@media (max-width: 565px) {
+  .startPage nav {
+    grid-template-columns: 1fr auto;
+    row-gap: 14px;
+  }
+  .startPage nav [role='group'] {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-self: center;
+  }
+  .startPage nav [role='group'] button {
+    padding-inline: 19px;
+  }
+  .startPage .startFoot {
+    margin-top: 15px;
+  }
+}
+@media (max-width: 370px) {
+  .startPage main {
+    padding-inline: 12px;
+  }
+  .startPage .startActions .startPrimary {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .startPage .startActions > * {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .storyComparison code {
+    font-size: 13px;
+  }
+}
+@media (max-width: 750px) and (max-height: 720px) {
+  .startPage nav {
+    padding-block: 10px 4px;
+    row-gap: 9px;
+  }
+  .startPage main {
+    padding-block: 12px;
+  }
+  .startPage .plushStage {
+    max-width: 49vh;
+    margin-top: 3px;
+  }
+  .startPage .startFoot {
+    margin-top: 12px;
+  }
+  .startPage main > p {
+    margin-top: 11px;
+  }
+}
+
+.tourLinks {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0;
+}
+.startPage .tourLinks a {
+  min-height: 40px;
+}
+@media (max-width: 370px) {
+  .tourLinks {
+    gap: 12px;
+  }
+}

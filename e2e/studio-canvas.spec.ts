@@ -32,9 +32,13 @@ test('Studio selects a group, moves it, aligns, duplicates internal edges and un
   await page.setViewportSize({ width: 1440, height: 920 });
   await fixtureSite(page, origin);
   await page.goto(web + '?view=studio');
+  await button(page, 'Открыть пример').click();
   await setup(page, origin);
   const one = button(page, 'register');
   const two = button(page, 'signup');
+  await two.press('Enter');
+  await expect(page.getByLabel('Имя узла')).toHaveValue('signup');
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
   await one.click();
   await two.click({ modifiers: ['Shift'] });
   await countSelected(page, 2);
@@ -69,6 +73,7 @@ test('Studio marquee selects linked nodes and notes persist separately from the 
   await page.setViewportSize({ width: 1400, height: 900 });
   await fixtureSite(page, origin);
   await page.goto(web + '?view=studio');
+  await button(page, 'Открыть пример').click();
   await setup(page, origin);
   await button(page, 'Выделить рамкой').click();
   const first = (await button(page, 'register').boundingBox())!;
@@ -84,8 +89,12 @@ test('Studio marquee selects linked nodes and notes persist separately from the 
   await button(page, 'Сохранить заметку').click();
   const memo = button(page, 'Заметка Проверить дубли писем');
   await expect(memo).toBeVisible();
+  await memo.press('Enter');
+  await expect(page.getByLabel('Текст заметки')).toHaveValue('Проверить дубли писем');
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
   await capture(page, 'note');
   await page.reload();
+  await button(page, 'Открыть пример').click();
   await setup(page, origin);
   await expect(memo).toBeVisible();
   await button(page, 'Изменить заметку').click();
@@ -105,6 +114,7 @@ test('Studio zooms with two fingers and preserves the diagram on a phone', async
   await page.setViewportSize({ width: 390, height: 844 });
   await fixtureSite(page, origin);
   await page.goto(web + '?view=studio');
+  await button(page, 'Открыть пример').click();
   await setup(page, origin);
   await expect(button(page, 'Вместить схему')).toBeVisible();
   const scale = () =>

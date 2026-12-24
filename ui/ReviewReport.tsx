@@ -1,18 +1,5 @@
-import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
-import {
-  BadgeCheck,
-  CircleCheck,
-  CircleX,
-  CircleHelp,
-  FileCode2,
-  FlaskConical,
-  TriangleAlert,
-  ArrowUpRight,
-  MessageSquareText,
-  Check,
-  ShieldAlert,
-  ChevronRight,
-} from 'lucide-react';
+import { useState, useEffect, useRef, useMemo, useId, type ReactNode } from 'react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { makeReport, fileDiff } from '../src/report.js';
 import { changes, highlight } from './Source.js';
 import { request } from './client.js';
@@ -79,7 +66,6 @@ function Code({
   return (
     <section className="rv-source">
       <div className="rv-source-head">
-        <FileCode2 />
         <code>
           {pos.file}
           {pos.line ? ':' + pos.line : ''}
@@ -87,7 +73,7 @@ function Code({
         </code>
         {diff && !noBaseline && (
           <span>
-            +{diff.added}　−{diff.removed}
+            <b className="src-plus">+{diff.added}</b>　<b className="src-minus">−{diff.removed}</b>
           </span>
         )}
       </div>
@@ -121,10 +107,8 @@ function Code({
   );
 }
 function Outcome({ title, status, extra }: { title: string; status?: string; extra?: string }) {
-  const Icon = status === 'passed' ? CircleCheck : status === 'failed' ? CircleX : CircleHelp;
   return (
     <div className={'rv-outcome rv-' + status}>
-      <Icon />
       <div>
         <span>{title}</span>
         <b>
@@ -155,6 +139,7 @@ export function ReviewReport({
   exercise,
 }: Props) {
   const { run, criteria, replay, testRun, requirement, changedFiles } = r;
+  const fileMeta = useId();
   const noBaseline = r.limitations.includes('no_baseline');
   const gitUnavailable = r.limitations.includes('git_unavailable');
   const [loc, go] = useState<Location>();
@@ -204,7 +189,6 @@ export function ReviewReport({
     criteria?.changed ||
     testRun.status !== 'passed' ||
     (r.comparison && r.comparison.status !== 'matched');
-  const Flag = run.accepted && !run.stale && !updating ? BadgeCheck : risk ? TriangleAlert : CircleCheck;
   const info = updating
     ? 'Файлы меняются. Ждём новый отчёт.'
     : run.stale
@@ -228,7 +212,6 @@ export function ReviewReport({
     <>
       <section className={'rv-panel rv-verdict ' + (risk ? 'rv-risk' : '')} aria-live="polite">
         <div className="rv-summary">
-          <Flag />
           <div>
             <h2>{info}</h2>
             <p>
@@ -283,19 +266,19 @@ export function ReviewReport({
                 {noBaseline || r.limitations.includes('missing_snapshot') ? '—' : changedFiles.length}
               </small>
             </h2>
-            {changedFiles.map((f) => (
+            {changedFiles.map((f, index) => (
               <button
                 className="rv-file"
                 key={f.file}
-                aria-label={'Открыть ' + f.file}
+                aria-describedby={fileMeta + index}
                 onClick={() => open(f.file, 0)}
               >
-                {f.kind === 'test' ? <FlaskConical /> : <FileCode2 />}
-                <code>{f.file}</code>
-                <span>
+                <code><span className="rv-open">Открыть </span>{f.file}</code>
+                <span id={fileMeta + index} aria-hidden="true">
+                  {f.kind === 'test' && 'Тест · '}
                   {f.state === 'removed' ? 'Удалён' : f.state === 'added' ? 'Добавлен' : 'Изменён'}
                 </span>
-                <ChevronRight />
+                <ChevronRight aria-hidden="true" />
               </button>
             ))}
             {!changedFiles.length && (
@@ -311,10 +294,7 @@ export function ReviewReport({
         </div>
         <aside className="rv-side">
           <section className="rv-panel rv-box">
-            <h2>
-              <FlaskConical />
-              Условия проверки
-            </h2>
+            <h2>Условия проверки</h2>
             {criteria?.changed ? (
               <>
                 <strong className="rv-amber">Условия изменены</strong>
@@ -380,8 +360,7 @@ export function ReviewReport({
               <details>
                 <summary>Результаты Vitest · {tests.length}</summary>
                 {tests.map((t, i) => (
-                  <button className="rv-test" key={i} onClick={() => open(t.file, 0)}>
-                    {t.status === 'passed' ? <CircleCheck /> : <CircleX />}
+                  <button className="rv-test" data-status={t.status} key={i} onClick={() => open(t.file, 0)}>
                     {t.name} · {t.status}
                   </button>
                 ))}
@@ -404,10 +383,7 @@ export function ReviewReport({
           {exercise}
           {!exercise && r.mode === 'native' && (
             <section className="rv-panel rv-box">
-              <h2>
-                <MessageSquareText />
-                Решение
-              </h2>
+              <h2>Решение</h2>
               {run.accepted ? (
                 <strong>{run.stale ? 'Принято в истории' : 'Результат принят'}</strong>
               ) : (
@@ -445,7 +421,6 @@ export function ReviewReport({
                       </p>
                       {!confirm ? (
                         <button disabled={!allowed} onClick={() => ask(true)}>
-                          <ShieldAlert />
                           Согласовать критерии
                         </button>
                       ) : (
@@ -469,7 +444,6 @@ export function ReviewReport({
                     disabled={!allowed || needs}
                     onClick={() => act('accept-check', identity)}
                   >
-                    <Check />
                     Принять результат
                   </button>
                 </>

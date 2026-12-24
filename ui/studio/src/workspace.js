@@ -92,7 +92,176 @@ export async function contextOf(live, nodes, signal) {
     positions[i] === -1 ? n : { ...n, line: ranges[positions[i]].line, code: codes[positions[i]] },
   );
 }
-export async function start() {
+// The URL contains only a UUID. The task and account stay out of the link.
+const validBoardId = (value) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+const boardPrefix = 'trace-studio.2.board-';
+const boardKey = (boardId) => boardPrefix + boardId;
+const boardLink = (boardId) => '?view=studio&board=' + boardId;
+
+export function currentBoardLink() {
+  if (!showcase) return null;
+  const ids = new URLSearchParams(location.search).getAll('board');
+  return ids.length === 1 && validBoardId(ids[0]) ? boardLink(ids[0]) : null;
+}
+
+function readBoard(boardId) {
+  const snapshot = localStorage.getItem(boardKey(boardId));
+  const saved = JSON.parse(snapshot);
+  const graph = (g) => Array.isArray(g?.nodes) && Array.isArray(g?.edges);
+  if (
+    saved?.boardId === boardId &&
+    graph(saved.plan) &&
+    graph(saved.base) &&
+    Array.isArray(saved.profiles) &&
+    saved.profiles.length
+  )
+    return { saved, snapshot };
+}
+
+// Inspect only board records on demand. A corrupt record must not prevent
+// opening the rest, and the menu never receives the profiles or code.
+export function listBoards() {
+  const boards = [];
+  if (!showcase) return boards;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(boardPrefix)) continue;
+      const boardId = key.slice(boardPrefix.length);
+      if (!validBoardId(boardId)) continue;
+      try {
+        const record = readBoard(boardId);
+        if (!record) continue;
+        const { plan, updated } = record.saved;
+        if (typeof plan.title !== 'string' || typeof plan.source !== 'string') continue;
+        boards.push({
+          link: boardLink(boardId),
+          title: plan.title,
+          source: plan.source,
+          count: plan.nodes.length,
+          updated: Number.isSafeInteger(updated) && updated > 0 ? updated : 0,
+        });
+      } catch {}
+    }
+  } catch {}
+  return boards.sort((a, b) => b.updated - a.updated);
+}
+
+// A read + write in localStorage is not atomic across tabs. Serialize the
+// comparison, board write and any fork under the same origin-wide Web Lock.
+// Without Web Locks a reopened board is edited in a copy on its first edit.
+function withBoardLock(operation) {
+  return navigator.locks
+    ? navigator.locks.request('trace-studio.2.boards', () => operation(true))
+    : operation(false);
+}
+
+// Separate renderer processes can briefly read the same cached localStorage value.
+// Keep a per-board writer while the editing tab is open. The next editor forks
+// immediately instead of waiting for a storage event to reveal the conflict.
+function claimWriter(target) {
+  if (target.release) return true;
+  return new Promise((resolve, reject) => {
+    navigator.locks
+      .request(target.key + '.writer', { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          resolve(false);
+          return;
+        }
+        return new Promise((release) => {
+          target.release = () => {
+            window.removeEventListener('pagehide', target.release);
+            target.release = null;
+            release();
+          };
+          window.addEventListener('pagehide', target.release, { once: true });
+          resolve(true);
+        });
+      })
+      .catch(reject);
+  });
+}
+
+export async function persistDraft(target, data) {
+  if (!target.boardId) {
+    localStorage.setItem(target.key, JSON.stringify(data));
+    return;
+  }
+  return withBoardLock(async (exclusive) => {
+    const current = localStorage.getItem(target.key);
+    const changed = current !== target.snapshot;
+    const fork = changed || (exclusive ? current !== null && !(await claimWriter(target)) : !target.owned);
+    const boardId = fork ? id() : target.boardId;
+    const key = boardKey(boardId);
+    const snapshot = JSON.stringify({ ...data, boardId, updated: Date.now() });
+    const notice = fork
+      ? {
+          original: current ? boardLink(target.boardId) : null,
+          message: !current
+            ? 'Исходная схема удалена в другой вкладке.'
+            : changed
+              ? 'В другой вкладке изменили схему.'
+              : exclusive
+                ? 'Другая вкладка уже редактирует эту схему.'
+                : 'Браузер не поддерживает блокировку между вкладками.',
+        }
+      : null;
+    localStorage.setItem(key, snapshot);
+    if (fork) target.release?.();
+    Object.assign(target, { boardId, key, snapshot, owned: true });
+    if (fork) history.replaceState(null, '', boardLink(boardId));
+    return notice;
+  });
+}
+
+export async function clearDraft(target) {
+  if (!target.boardId) return localStorage.removeItem(target.key);
+  return withBoardLock(async (exclusive) => {
+    if (localStorage.getItem(target.key) !== target.snapshot)
+      throw Error('В другой вкладке изменили схему. Обновите страницу перед удалением.');
+    if (exclusive && !(await claimWriter(target)))
+      throw Error('Закройте другую вкладку с этой схемой перед удалением.');
+    localStorage.removeItem(target.key);
+    target.release?.();
+    localStorage.removeItem(target.key + '.usage');
+  });
+}
+
+function newProfiles(plan) {
+  return agents.map((a) => ({ ...a, id: id(), ids: plan.sample ? a.ids : [] }));
+}
+
+function personalBoard(fresh) {
+  const boardId = fresh ? id() : new URLSearchParams(location.search).get('board');
+  let record;
+  if (!fresh) {
+    if (!currentBoardLink()) throw Error('Некорректная ссылка на схему.');
+    try {
+      record = readBoard(boardId);
+    } catch {}
+    if (!record)
+      throw Error('Схема не найдена в этом браузере. Откройте её на устройстве, где она создана.');
+  }
+  const saved = record?.saved;
+  const plan = saved?.plan ?? { source: 'Мой проект', title: 'Новая схема', nodes: [], edges: [] };
+  history.replaceState(null, '', boardLink(boardId));
+  return {
+    boardId,
+    snapshot: record?.snapshot ?? null,
+    ledger: saved?.ledger,
+    key: boardKey(boardId),
+    ws: { projectId: 'board-' + boardId, project: plan.source },
+    plan,
+    base: saved?.base ?? { ...plan, partial: true, empty: true },
+    revision: 0,
+    profiles: saved?.profiles ?? newProfiles(plan),
+  };
+}
+
+export async function start(task) {
+  if (showcase && typeof task === 'string') return personalBoard(true);
+  if (showcase && new URLSearchParams(location.search).has('board')) return personalBoard(false);
   const lesson = showcase && exercise !== null ? await paymentMap() : null;
   const ws = showcase ? { projectId: lesson ? 'payment-' + exercise : 'demo' } : await api('workspace');
   const key = 'trace-studio.2.' + ws.projectId;
@@ -113,9 +282,7 @@ export async function start() {
   }
   const plan = board.plan ??
     live?.plan ?? { source: ws.project, title: 'Архитектура', nodes: [], edges: [] };
-  const profiles = saved?.profiles?.length
-    ? saved.profiles
-    : agents.map((a) => ({ ...a, id: id(), ids: plan.sample ? a.ids : [] }));
+  const profiles = saved?.profiles?.length ? saved.profiles : newProfiles(plan);
   return {
     plan,
     base: showcase ? (saved?.base ?? lesson?.base ?? demo) : plan,

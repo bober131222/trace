@@ -1,7 +1,7 @@
 .src-panel {
   min-width: 0;
   color: var(--ink);
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: clamp(14px, 2vw, 22px);
@@ -26,12 +26,12 @@
   gap: 6px;
   color: var(--ink);
   font-size: 13px;
-  background: white;
+  background: var(--raised);
   border: 1px solid var(--line);
   padding: 8px 12px;
   border-radius: 8px;
 }
-.src-actions button:hover, .src-results button:hover { color: var(--accent); background: #f5f6ff; }
+.src-actions button:hover, .src-results button:hover { color: var(--accent); background: var(--accent-bg); }
 .src-actions code { color: var(--accent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .src-results { color: var(--muted); font-size: 13px; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .src-results strong { color: var(--accent); font-variant-numeric: tabular-nums; margin-left: auto; }
@@ -39,17 +39,17 @@
 .src-code {
   border-radius: 9px;
   overflow: hidden;
-  color: #e0e9fb;
-  background: #111b30;
-  font: 13px/1.76 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--ink);
+  background: var(--field);
+  font: 13px/1.76 var(--mono);
   font-variant-ligatures: none;
   tab-size: 2;
 }
 .src-toolbar, .src-pages {
-  font: 12px/1.45 system-ui, sans-serif;
-  color: #b7c5dd;
+  font: 12px/1.45 'Manrope Variable', system-ui, sans-serif;
+  color: var(--muted);
   padding: 9px 16px;
-  background: #1b2944;
+  background: var(--raised);
   border-bottom: 1px solid #ffffff0f;
   white-space: nowrap;
 }
@@ -58,16 +58,16 @@
   min-width: 0;
   max-width: 100%;
   margin-right: auto;
-  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: #e0e9fb;
+  font: 13px/1.5 var(--mono);
+  color: var(--ink);
   padding: 4px 0;
   border-radius: 4px;
   white-space: normal;
 }
-.src-toolbar label:hover { color: white; }
-.src-toolbar label:focus-within { outline: 2px solid #aebeff; outline-offset: 3px; }
+.src-toolbar label:hover { color: var(--ink); }
+.src-toolbar label:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 .src-toolbar label span { min-width: 0; overflow-wrap: anywhere; }
-.src-toolbar svg { flex: none; color: #a7b9fa; }
+.src-toolbar svg { flex: none; color: var(--accent); }
 .src-toolbar select {
   position: absolute;
   inset: 0;
@@ -76,29 +76,29 @@
   opacity: 0;
   cursor: pointer;
 }
-.src-plus, .src-minus { font: 600 13px ui-monospace, monospace; }
-.src-plus, .src-add > span:nth-child(3) { color: #73e5b7; }
-.src-minus, .src-remove > span:nth-child(3) { color: #ff9aab; }
+.src-plus, .src-minus { font: 600 13px var(--mono); }
+.src-plus, .src-add > span:nth-child(3) { color: var(--green); }
+.src-minus, .src-remove > span:nth-child(3) { color: var(--red); }
 .src-scroll {
   position: relative;
   overflow: auto;
   max-height: min(510px, 65vh);
-  scrollbar-color: #3f4e68 transparent;
+  scrollbar-color: var(--edge) transparent;
 }
-.src-scroll:focus-visible { outline: 2px solid #aebeff; outline-offset: -2px; }
+.src-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .src-lines { width: max-content; min-width: 100%; padding: 12px 0; }
 .src-row { display: grid; grid-template-columns: 4.5em 4.5em 2.5em auto; padding-right: 20px; }
-.src-row > span { text-align: right; color: #889bb8; user-select: none; }
+.src-row > span { text-align: right; color: var(--subtle); user-select: none; }
 .src-row > span:nth-child(3) { text-align: center; }
 .src-row code { font: inherit; color: inherit; white-space: pre; }
-.src-add { background: #114034; }
-.src-remove { background: #452538; }
-.src-row mark { background: #ffe09b; color: #161e30; border-radius: 3px; }
-.src-keyword { color: #c1a8ff; }
-.src-string { color: #89e8cd; }
-.src-comment { color: #97a8c5; }
+.src-add { background: var(--green-bg); }
+.src-remove { background: var(--red-bg); }
+.src-row mark { background: #ffe09b; color: var(--on-accent); border-radius: 3px; }
+.src-keyword { color: #b6c8ff; }
+.src-string { color: #c0dfa3; }
+.src-comment { color: var(--subtle); }
 .src-number { color: #ffcc97; }
-.src-empty { color: #b7c5dd; padding: 6px 16px; }
+.src-empty { color: var(--muted); padding: 6px 16px; }
 .src-pages { justify-content: center; }
 .src-pages button { color: inherit; font: inherit; background: transparent; padding: 6px; border: 0; }
 @media (max-width: 600px) {

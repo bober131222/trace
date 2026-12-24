@@ -1,65 +1,110 @@
 import React, { useState } from 'react';
-import { ArrowRight, Mail, SquareFunction, Layers, ShieldCheck, Banknote, GitBranch } from 'lucide-react';
 import { exercise, stages } from './exercise';
+import { AgentAvatar } from './AgentAvatar';
 import './intro.css';
 
 const flow = [
-  [SquareFunction, 'signup', 'Регистрация'],
-  [Layers, 'enqueue', 'Очередь'],
-  [Mail, 'sendEmail', 'Письмо'],
+  ['signup', 'Регистрация'],
+  ['enqueue', 'Очередь'],
+  ['sendEmail', 'Письмо'],
 ];
-function Node({ data, accent }) {
-  const [Icon, name, note] = data;
+function Node({ data, accent = '' }) {
   return (
-    <div className={'pathCard ' + (accent ?? '')}>
-      <Icon size={19} />
-      <strong>{name}</strong>
-      <small>{note}</small>
+    <div className={'pathCard ' + accent}>
+      <strong>{data[0]}</strong>
+      <small>{data[1]}</small>
     </div>
   );
 }
 
-export function StudioIntro() {
+export function Mascots() {
+  return (
+    <div className="plushStage" aria-hidden="true">
+      <div className="plushOrbit" />
+      <AgentAvatar i={1} />
+      <AgentAvatar i={0} />
+      <AgentAvatar i={2} />
+    </div>
+  );
+}
+
+export function StudioIntro({ task, resume }) {
   const payment = exercise !== null;
   const [after, toggle] = useState(payment ? exercise > 0 : true);
+  if (task !== undefined || resume)
+    return (
+      <section className="studioIntro personalIntro" aria-label="Ваша схема">
+        <small className="lessonName">{resume ? 'Сохранено в этом браузере' : 'Новая схема'}</small>
+        <h2>
+          {resume ? (
+            <>
+              Продолжим
+              <br />
+              работу<span>.</span>
+            </>
+          ) : (
+            <>
+              Начнём с чистого
+              <br />
+              холста<span>.</span>
+            </>
+          )}
+        </h2>
+        <Mascots />
+        {task ? (
+          <p className="taskPreview">{task}</p>
+        ) : (
+          <p>
+            {resume
+              ? 'Черновик и контекст остаются в профиле каждого агента.'
+              : 'Нарисуйте первые узлы сами или попросите архитектора предложить схему.'}
+          </p>
+        )}
+      </section>
+    );
   const fail = payment && after && exercise !== 3;
   const path = payment
     ? [
-        [ShieldCheck, 'test', '1 000 ₽'],
-        [GitBranch, 'charge', 'Проверка'],
-        [Banknote, fail ? 'decline' : 'cashback', fail ? '0 ₽' : '50 ₽'],
+        ['test', '1 000 ₽'],
+        ['charge', 'Проверка'],
+        [fail ? 'decline' : 'cashback', fail ? '0 ₽' : '50 ₽'],
       ]
     : flow;
   return (
     <section
-      className={payment ? 'studioIntro paymentIntro' : 'studioIntro'}
+      className={'studioIntro' + (payment ? ' paymentIntro' : '')}
       aria-label="Пример работы со схемой"
     >
-      <small>{payment ? 'cashback-service · ' + stages[exercise] : 'TRACE Studio'}</small>
+      {payment && <small className="lessonName">cashback-service · {stages[exercise]}</small>}
       <h2>
         {payment ? (
-          'Почему изменился кешбэк?'
+          <>
+            Почему изменился
+            <br />
+            кешбэк?
+          </>
         ) : (
           <>
             Обсудите код
             <br />
-            прямо на схеме
+            на схеме<span>.</span>
           </>
         )}
       </h2>
       <p>
         {payment
-          ? 'Проследите путь покупки на 1 000 ₽. После подключения откроется карта выбранной версии.'
-          : 'Выберите узлы для агента. Посмотрите, какие вызовы он предлагает изменить, и решите, что оставить.'}
+          ? 'Проследите путь покупки на 1 000 ₽. На холсте откроется выбранная версия.'
+          : 'Соберите команду агентов, выберите для каждого свой контекст и проверьте идеи на холсте.'}
       </p>
+      <Mascots />
       <div className="pathPreview">
-        <div className="pathTrack">
+        <div className="pathTrack" aria-live="polite">
           <Node data={path[0]} />
-          <ArrowRight />
+          <i aria-hidden="true" />
           {(payment || after) && (
             <>
               <Node data={path[1]} accent={payment ? '' : 'insert'} />
-              <ArrowRight />
+              <i aria-hidden="true" />
             </>
           )}
           <Node data={path[2]} accent={fail ? 'reject' : 'end'} />

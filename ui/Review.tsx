@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
-import { FolderGit2, Play, RotateCw, Square, GitFork, ShieldCheck, ChevronDown } from 'lucide-react';
+import { Square, ChevronDown } from 'lucide-react';
+import { TraceBrand } from './TraceBrand.js';
 import type { Workspace } from '../src/api.js';
 import { request } from './client.js';
 import { ReviewReport, type Report } from './ReviewReport.js';
@@ -147,12 +148,8 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
     <div className="rv">
       <header className="top">
         <div className="wrap">
-          <div className="brand">
-            <GitFork />
-            TRACE
-          </div>
+          <div className="brand"><TraceBrand /></div>
           <div className="project">
-            <FolderGit2 />
             <strong>{ws.project}</strong>
           </div>
           <div className="live">
@@ -299,7 +296,6 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
             )}
             {!adapter && !task?.active && (
               <button className="primary" onClick={start} disabled={busy || offline || ws.busy}>
-                {runId ? <RotateCw /> : <Play />}
                 {runId ? 'Проверить снова' : 'Запустить Vitest'}
               </button>
             )}
@@ -312,7 +308,6 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
         )}
         {!runId ? (
           <section className="rv-panel rv-empty">
-            <GitFork />
             <h2>{task?.active ? 'Ждём изменения файлов' : 'Начните со штатных тестов'}</h2>
             <p>
               {task?.active
@@ -337,7 +332,6 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
       </main>
       {pending && (
         <dialog className="rv-dialog" ref={trust} onClose={() => confirm(false)}>
-          <ShieldCheck />
           <h2>Доверяете проекту «{ws.project}»?</h2>
           <p>
             Vitest, конфигурация проекта и прежние тесты выполняются с вашими правами. Доверие действует до

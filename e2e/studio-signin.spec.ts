@@ -97,6 +97,7 @@ test('Website ChatGPT sign-in, model selection, local approval, streamed result 
       return route.fulfill({ status: 302, headers: { location: dest.href }, body: '' });
     });
     await page.goto(web + '?view=studio');
+    await button(page, 'Открыть пример').click();
     await page.locator('.guide summary').click();
     await page.getByLabel('Порт TRACE').fill(new URL(origin).port);
     const popup = page.waitForEvent('popup');

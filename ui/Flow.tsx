@@ -1,16 +1,4 @@
-import {
-  ArrowRight,
-  Ban,
-  Check,
-  CircleAlert,
-  CircleDashed,
-  CornerDownRight,
-  FileInput,
-  MessageSquareText,
-  Network,
-  Repeat,
-  X,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { Plan } from '../src/plan.js';
 import type { Run } from '../src/history.js';
 import type { Observation, Json } from '../src/observation.js';
@@ -18,7 +6,6 @@ import { useState } from 'react';
 
 type Scenario = Plan['scenarios'][number];
 export const names = { matched: 'Совпало', mismatch: 'Расхождение', unverified: 'Не проверено' };
-const icons = { matched: Check, mismatch: X, unverified: CircleAlert };
 const json = (v: unknown) => JSON.stringify(v);
 function preview(v: Json) {
   return v && typeof v === 'object' && !Array.isArray(v)
@@ -55,24 +42,17 @@ function Path({
   actual?: boolean;
 }) {
   const noCall = !data.calls.length;
-  const Method = noCall ? Ban : data.calls.length > 1 ? Repeat : Network;
   return (
     <div className={'path ' + (actual ? 'fact' : '')}>
       <div className="node">
-        <span>
-          <FileInput />
-          Вход
-        </span>
+        <span>Вход</span>
         <code>{preview(s.input)}</code>
       </div>
       <div className="wire">
         <ArrowRight />
       </div>
       <div className={'node method ' + (noCall ? 'zero' : '')}>
-        <span>
-          <Method />
-          {count(data.calls.length)}
-        </span>
+        <span>{count(data.calls.length)}</span>
         <code>{point}</code>
         {data.calls.map((args, i) => (
           <code key={i} className="args">
@@ -84,10 +64,7 @@ function Path({
         <ArrowRight />
       </div>
       <div className="node">
-        <span>
-          <CornerDownRight />
-          Результат
-        </span>
+        <span>Результат</span>
         <code>{json(data.result)}</code>
       </div>
     </div>
@@ -148,7 +125,6 @@ export function Flow({
         </div>
         <div className="choices">
           {ranked.map(({ scenario: t, v: verdict }, i) => {
-            const Icon = verdict ? icons[verdict.status] : CircleDashed;
             return (
               <button
                 key={t.id}
@@ -156,9 +132,7 @@ export function Flow({
                 onClick={() => select(t.id)}
                 className={'choice ' + (verdict?.status || '')}
               >
-                <span className="index">
-                  {verdict ? <Icon aria-label={names[verdict.status]} /> : String(i + 1).padStart(2, '0')}
-                </span>
+                <span className="index" aria-hidden={!!verdict}>{String(i + 1).padStart(2, '0')}</span>
                 <span>
                   <strong>{t.id}</strong>
                   <small>{verdict ? names[verdict.status] : preview(t.input)}</small>
@@ -170,10 +144,7 @@ export function Flow({
       </aside>
       <article>
         <div className="panel-title">
-          <span>
-            <Network />
-            {run ? 'План и факт' : 'Ожидаемые вызовы'}
-          </span>
+          <span>{run ? 'План и факт' : 'Ожидаемые вызовы'}</span>
           <code>{s.id}</code>
         </div>
         <div className={'canvas ' + (v?.status || '')}>
@@ -218,17 +189,13 @@ export function Flow({
               </small>
             </div>
             <button onClick={feedback}>
-              <MessageSquareText />
               Замечание агенту
             </button>
           </div>
         ) : (
           <div className="foot">
             {v?.status === 'matched' ? (
-              <>
-                <Check />
-                Результат, порядок вызовов и аргументы совпали
-              </>
+              'Результат, порядок вызовов и аргументы совпали'
             ) : v ? (
               'Для вывода нужна успешная запись вызовов.'
             ) : (

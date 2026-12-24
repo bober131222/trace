@@ -1,4 +1,4 @@
-import { ArrowRight, BadgeCheck, CircleCheck, CircleHelp, CircleX, GitBranch, History as Clock } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleHelp, CircleX } from 'lucide-react';
 import type { Run, Task } from '../src/history.js';
 import type { Plan } from '../src/plan.js';
 import './history.css';
@@ -136,7 +136,6 @@ export function History({ task, onOpen, stale }: {
       <h2>История проверок</h2>
       {!task.versions.length && (
         <div className="hist-empty">
-          <Clock size={28} aria-hidden />
           <strong>Проверок пока нет</strong>
           <span>Утвердите план и запустите первую проверку.</span>
         </div>
@@ -147,7 +146,6 @@ export function History({ task, onOpen, stale }: {
         return (
           <section key={version.number} className="hist-version">
             <div className="hist-caption">
-              <GitBranch size={16} aria-hidden />
               <h3>План v{version.number}</h3>
               <span>Утверждён {date.format(version.created)}</span>
             </div>
@@ -190,7 +188,7 @@ export function History({ task, onOpen, stale }: {
                     <RunChanges run={run} previous={previous} />
                     {run.accepted !== undefined && (
                       <div className="hist-decision">
-                        <BadgeCheck size={17} aria-hidden /> Результат принят {date.format(run.accepted)}
+                        Результат принят {date.format(run.accepted)}
                       </div>
                     )}
                   </div>
