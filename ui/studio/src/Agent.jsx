@@ -428,13 +428,15 @@ export function Setup({ done, close, previous }) {
   const [draft, edit] = useState('');
   const [task, setTask] = useState(startHere ? null : undefined);
   const [service, setService] = useState();
+  const [returning, setReturning] = useState(false);
   function proceed(value, preset) {
+    setReturning(value === null);
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     setService(preset);
     setTask(value);
     window.scrollTo(0, 0);
   }
-  if (task === null) return <StartPage {...{ draft, edit, proceed, transferred }} />;
+  if (task === null) return <StartPage {...{ draft, edit, proceed, transferred, returning }} />;
   return (
     <ChooseAgent
       previous={previous}

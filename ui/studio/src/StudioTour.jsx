@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowUpRight, ArrowRight, X } from 'lucide-react';
+import { AgentAvatar } from './AgentAvatar';
 import { roles } from './Workshop';
 import { Badge } from './Badge';
 import { providers } from './connection';
@@ -99,11 +100,8 @@ function Replay() {
   );
 }
 
-function Crew({ active }) {
-  const [index, pick] = useState(0);
-  useEffect(() => {
-    if (active >= 0) pick(active);
-  }, [active]);
+function Crew({ active, pick }) {
+  const index = Math.max(0, active);
   const [selection, change] = useState(() => agents.map((a) => a.ids));
   const ids = selection[index];
   const role = roles[index];
@@ -134,12 +132,9 @@ function Crew({ active }) {
       </p>
       <div className="tourSplit">
         <div className="roleStage">
-          <div
-            className="bench"
-            key={index}
-            aria-hidden="true"
-            style={{ backgroundPosition: index * 50 + '% center' }}
-          />
+          <div className="bench" key={index}>
+            <AgentAvatar i={index} />
+          </div>
           <div role="group" aria-label="Роль в примере">
             {roles.map((item, i) => (
               <button key={i} aria-pressed={i === index} onClick={() => pick(i)}>
@@ -179,11 +174,11 @@ function Crew({ active }) {
   );
 }
 
-export function StudioTour({ active, onConnect }) {
+export function StudioTour({ active, pick, onConnect }) {
   return (
     <div className="studioTour">
       <Replay />
-      <Crew active={active} />
+      <Crew active={active} pick={pick} />
       <section id="services">
         <h2>
           Ваш агент<span>.</span> Ваша модель<span>.</span>
