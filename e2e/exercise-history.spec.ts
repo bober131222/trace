@@ -21,17 +21,17 @@ test('public review keeps notes, decisions and the selected attempt across reloa
   await note.fill('Вернуть 50 ₽ при оплате ровно 1 000 ₽');
   await button('На доработку').click();
   await expect(button('На доработку')).toHaveAttribute('aria-pressed', 'true');
-  await button('Далее · Исправление').click();
+  await page.getByLabel('Версия отчёта').selectOption('3');
   await expect(page).toHaveURL(origin + '/?exercise=3');
   await expect(note).toHaveValue('');
   await button('Одобрить').click();
   await note.fill('Порог исправлен');
   await page.reload();
-  await expect(button('Исправление')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Версия отчёта')).toHaveValue('3');
   await expect(button('Одобрить')).toHaveAttribute('aria-pressed', 'true');
   await expect(note).toHaveValue('Порог исправлен');
   await page.getByText('История ревью · 2').click();
-  await page.getByRole('button', { name: /Тест изменён · На доработку/ }).click();
+  await page.getByRole('button', { name: /cashback-service · v3 · На доработку/ }).click();
   await expect(note).toHaveValue('Вернуть 50 ₽ при оплате ровно 1 000 ₽');
   await expect(button('На доработку')).toHaveAttribute('aria-pressed', 'true');
   await button('На доработку').click();
@@ -53,8 +53,8 @@ test('blocked storage keeps edits in memory and shows a warning on a narrow scre
   const note = page.getByRole('textbox', { name: 'Заметка к этой версии' });
   await note.fill('Важно проверить сумму');
   await expect(page.getByText(/Сохранить не удалось/)).toBeVisible();
-  await page.getByRole('button', { name: 'Далее · Исправление' }).click();
-  await page.getByRole('button', { name: 'Тест изменён', exact: true }).click();
+  await page.getByLabel('Версия отчёта').selectOption('3');
+  await page.getByLabel('Версия отчёта').selectOption('2');
   await expect(note).toHaveValue('Важно проверить сумму');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -95,4 +95,80 @@ test('two tabs independently edit a legacy note and decision even with delayed s
   await expect(note).toHaveValue('');
   await page.reload();
   await expect(note).toHaveValue('');
+});
+
+test('review follows evidence across three projects, isolated notes and comparison bases', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET' || request.url().includes('/api/') ||
+        !request.url().startsWith(origin + '/')) requests.push(request.url());
+  });
+  const button = (name: string) => page.getByRole('button', {name, exact: true});
+  const project = page.getByLabel('Проект для ревью');
+  const version = page.getByLabel('Версия отчёта');
+  const text = page.getByLabel('Заметка к этой версии');
+  const code = page.locator('.rv-code');
+  const selected = page.locator('.im-node[data-selected=true]');
+  await page.goto(origin + '/?exercise=2');
+  await expect(selected).toContainText('charge()');
+  await expect(page.locator('.im-link[data-selected=true]')).toHaveCount(1);
+  await page.getByRole('button', {name:/^Функция decline\(\)/}).click();
+  await expect(selected).toContainText('decline()');
+  await expect(page.locator('.rv-diff')).toBeFocused();
+  await code.getByText('export function cashback', {exact:false}).click();
+  await expect(selected).toContainText('cashback()');
+  await page.keyboard.press('ArrowDown');
+  await expect(selected).toContainText('decline()');
+  await version.selectOption('3');
+  await page.getByLabel('С чем сравнить').selectOption('previous');
+  await expect(page).toHaveURL(origin + '/?exercise=3&base=previous');
+  await page.reload();
+  await expect(page.getByLabel('С чем сравнить')).toHaveValue('previous');
+  await expect(code.locator('.rv-minus')).toContainText('toBe(0)');
+  await expect(code.locator('.rv-plus')).toContainText('toBe(50)');
+  await expect(page.locator('.rv-outcome').last()).toContainText('Повтор не нужен');
+  await expect(page.locator('.rv-side')).toContainText('с принятой версией');
+  await project.selectOption('id-format');
+  await expect(page).toHaveURL(origin + '/?exercise=5');
+  await expect(page.getByRole('heading', {name:'Из теста удалили проверку'})).toBeVisible();
+  await expect(page.locator('.rv-passed')).toHaveCount(2);
+  await expect(code).toContainText("toBe('ID-4')");
+  await expect(button('Одобрить')).toBeDisabled();
+  await expect(page.locator('.probe')).toHaveCount(0);
+  await text.fill('Обсудить формат');
+  await project.selectOption('path-utils');
+  await expect(page).toHaveURL(origin + '/?exercise=7');
+  await expect(text).toHaveValue('');
+  await expect(code).toContainText('value.slice(0, -1)');
+  await expect(page.locator('.rv-test-list')).toContainText('preserves trailing slash');
+  await expect(page.locator('.rv-criterion')).toHaveCount(0);
+  await page.locator('.rv-test-list button').click();
+  await expect(code).toContainText("toBe('/docs/')");
+  await text.fill('Вернуть слеш');
+  await project.selectOption('id-format');
+  await expect(text).toHaveValue('Обсудить формат');
+  await version.selectOption('4');
+  await expect(button('На доработку')).toHaveCount(0);
+  await expect(page.getByRole('heading', {name:'Результат принят'})).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
+test('narrow review keeps the implementation in the first viewport with keyboard access', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin + '/?exercise=2');
+  await expect(page.locator('.rv-code [data-current=true]')).toBeInViewport();
+  await page.getByRole('link', {name:'Условия',exact:true}).click();
+  await page.getByRole('button', {name:'entry.test.ts:3',exact:true}).click();
+  await expect(page.locator('.rv-diff')).toBeFocused();
+  await expect(page.locator('.rv-code [data-current=true]')).toBeInViewport();
+  await expect(page.locator('.rv-code [data-current=true]')).toContainText('toBe(0)');
+  await page.getByRole('link', {name:'Решение',exact:true}).click();
+  await expect(page.getByLabel('Заметка к этой версии')).toBeInViewport();
+  for (const value of ['path-utils','id-format','cashback-service']) {
+    await page.setViewportSize({width:320,height:650});
+    await page.getByLabel('Проект для ревью').selectOption(value);
+    await expect(page.locator('.rv-code')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
 });

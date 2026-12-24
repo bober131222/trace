@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useId, type ReactNode } from 'react';
-import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import { ArrowUpRight, FileCode2, FlaskConical, CircleCheck, CircleX, CircleAlert, Files, ListChecks } from 'lucide-react';
 import type { makeReport, fileDiff } from '../src/report.js';
 import { changes, highlight } from './Source.js';
 import { request } from './client.js';
@@ -13,6 +13,7 @@ type Props = {
   query: string;
   files?: Record<string, Diff>;
   exercise?: ReactNode;
+  examples?: ReactNode;
   probe?: (open: (file: string, line: number, name: string) => void) => ReactNode;
   locked: boolean;
   updating: boolean;
@@ -22,19 +23,21 @@ type Props = {
 const tail = (path: string) => path.split('/').at(-1);
 function Code({
   pos,
+  onPick,
   query,
   files,
   noBaseline,
 }: {
   pos: Location;
+  onPick: (pos: Location) => void;
   query: string;
   files?: Record<string, Diff>;
   noBaseline: boolean;
 }) {
-  const [reply, set] = useState<Diff>();
+  const [reply, set] = useState<Diff | undefined>(() => files && Object.hasOwn(files, pos.file) ? files[pos.file] : undefined);
   const [error, warn] = useState('');
   const code = useRef<HTMLDivElement>(null);
-  const [offset, slide] = useState<number>();
+  const [offset, slide] = useState<{ page: number; pos: Location }>();
   useEffect(() => {
     if (files) {
       if (Object.hasOwn(files, pos.file)) set(files[pos.file]);
@@ -54,19 +57,28 @@ function Code({
     };
   }, [pos.file, query, files]);
   const diff = useMemo(() => reply && changes(reply.before ?? '', reply.after ?? ''), [reply]);
-  const index =
-    diff?.rows.findIndex((r) =>
-      pos.line ? (pos.before ? r.old : r.current) === pos.line : !r.current || !r.old,
-    ) ?? 0;
-  const start = offset ?? Math.max(0, index - 65);
+  const target = diff?.rows.findIndex(r =>
+    pos.line ? (pos.before ? r.old : r.current) === pos.line : !r.current || !r.old) ?? -1;
+  const index = Math.max(0, target);
+  const start = offset?.pos === pos ? offset.page : Math.max(0, index - 65);
   useEffect(() => {
     const el = code.current;
     if (!el) return;
-    el.scrollTop = Math.max(0, (index - start - 3) * 24);
+    const row = el.querySelector<HTMLElement>('[data-current=true]');
+    if (!row) { el.scrollTop = 0; return; }
+    const y = row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    if (y < el.scrollTop || y + row.offsetHeight > el.scrollTop + el.clientHeight)
+      el.scrollTop = Math.max(0, y - 70);
   }, [diff, start, index]);
+  function pick(at: number) {
+    const row = diff?.rows[at];
+    if (!row) return;
+    onPick({ file: pos.file, line: row.current ?? row.old!, before: !row.current });
+  }
   return (
     <section className="rv-source">
       <div className="rv-source-head">
+        <FileCode2 aria-hidden="true" />
         <code>
           {pos.file}
           {pos.line ? ':' + pos.line : ''}
@@ -83,12 +95,23 @@ function Code({
       ) : diff ? (
         <>
           {diff.fallback && <p>Большой файл. Обе версии показаны последовательно.</p>}
-          <div className="rv-code" tabIndex={0} role="region" aria-label="Изменения кода" ref={code}>
-            {start > 0 && <button onClick={() => slide(Math.max(0, start - 120))}>Выше</button>}
+          <div className="rv-code" tabIndex={0} role="region" aria-label="Изменения кода" ref={code}
+            onKeyDown={event => {
+              if (event.target !== event.currentTarget || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+              event.preventDefault();
+              const active = index >= start && index < start + 160;
+              pick(active ? index + (event.key === 'ArrowUp' ? -1 : 1) : start);
+            }}>
+            {start > 0 && <button onClick={() => slide({ page: Math.max(0, start - 120), pos })}>Выше</button>}
             {diff.rows.slice(start, start + 160).map((r, i) => (
               <div
                 key={i + start}
-                data-current={i + start === index}
+                data-current={i + start === target}
+                onClick={() => {
+                  if (window.getSelection()?.isCollapsed === false) return;
+                  code.current?.focus({ preventScroll: true });
+                  pick(i + start);
+                }}
                 className={r.old === undefined ? 'rv-plus' : r.current === undefined ? 'rv-minus' : ''}
               >
                 <i>{r.old}</i>
@@ -98,7 +121,7 @@ function Code({
               </div>
             ))}
             {!diff.rows.length && <p>Файл пуст</p>}
-            {start + 160 < diff.rows.length && <button onClick={() => slide(start + 120)}>Ниже</button>}
+            {start + 160 < diff.rows.length && <button onClick={() => slide({ page: start + 120, pos })}>Ниже</button>}
           </div>
         </>
       ) : (
@@ -137,7 +160,7 @@ function Outcome({ title, status, extra }: { title: string; status?: string; ext
             : status === 'failed'
               ? 'Не прошла'
               : status === 'unchanged'
-                ? 'Условия те же'
+                ? 'Повтор не нужен'
                 : status === 'unavailable'
                   ? 'Сравнить не удалось'
                   : 'Нет данных'}
@@ -157,6 +180,7 @@ export function ReviewReport({
   act,
   files,
   exercise,
+  examples,
   probe,
 }: Props) {
   const { run, criteria, replay, testRun, requirement, changedFiles } = r;
@@ -180,29 +204,41 @@ export function ReviewReport({
   const conflict = replay?.status === 'failed' && testRun.status === 'passed';
   const identity = { taskId: r.taskId, runId: run.id, revision: run.revision };
   const issue = criteria?.changes.find((x) => x.file);
-  const first =
-    ((r.baseline.kind !== 'previous' && issue?.file) || undefined) ??
-    changedFiles[0]?.file ??
-    testRun.tests[0]?.file ??
-    r.graph.nodes[0]?.file;
-  const position =
-    loc ??
-    (first
-      ? {
-          file: first,
-          line: first === issue?.file ? (issue?.afterLine ?? issue?.beforeLine ?? 0) : 0,
-          before: first === issue?.file && !issue?.afterLine,
-        }
-      : undefined);
+  const first = changedFiles[0]?.file ?? testRun.tests[0]?.file ?? r.graph.nodes[0]?.file;
+  // Only prefer an implementation if this specific test calls a changed function.
+  // A static link is a navigation hint, never a claim about runtime execution.
+  const link = issue?.file && issue.afterLine && r.baseline.kind !== 'previous' && r.graph.edges.find(edge =>
+    edge.kind === 'call' && edge.file === issue.file && edge.after?.line === issue.afterLine &&
+    edge.after?.to && r.graph.nodes.some(n => n.id === edge.to && n.state === 'changed'
+      && changedFiles.some(f => f.file === n.file && f.kind === 'implementation')));
+  const target = link && r.graph.nodes.find(n => n.id === link.to);
+  const branch = target && r.graph.edges.find(e => e.from === target.id && e.kind === 'call'
+    && e.state === 'added' && e.after);
+  const primary = (target && target.file) || (r.baseline.kind !== 'previous' && issue?.file) || first;
+  const position: Location | undefined = loc ?? (primary ? {
+    file: primary,
+    line: (branch && branch.line) || (target && target.start) ||
+      (primary === issue?.file && r.baseline.kind !== 'previous' ? issue?.afterLine ?? issue?.beforeLine : 0) || 0,
+    before: primary === issue?.file && !issue?.afterLine && r.baseline.kind !== 'previous',
+    name: target ? target.name : undefined,
+  } : undefined);
   function open(file: string, line: number, name?: string, before?: boolean) {
     go({ file, line, name, before });
     requestAnimationFrame(() => {
       const el = source.current;
-      if (el && (el.getBoundingClientRect().top > window.innerHeight - 180 || el.getBoundingClientRect().top < 0))
-        el.scrollIntoView({ block: 'center' });
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: 'nearest' });
     });
   }
+  function openTest(file: string) {
+    const testsInFile = testRun.tests.filter(t => t.file === file);
+    const candidates = r.graph.nodes.filter(n => n.file === file && n.after && n.kind !== 'module'
+      && n.name === '<anonymous>');
+    open(file, testsInFile.length === 1 && candidates.length === 1 ? candidates[0].start : 0);
+  }
   const tests = testRun.tests;
+  const removed = criteria?.changes.some(c => c.assertionRemoved);
   const risk =
     run.stale ||
     updating ||
@@ -217,9 +253,9 @@ export function ReviewReport({
       : criteria?.incomplete
         ? 'Сравнение неполное'
         : conflict
-          ? 'Прежнее условие нарушено'
+          ? 'Новый тест прошёл, прежний упал'
           : criteria?.changed
-            ? 'Проверьте новые условия'
+            ? removed ? 'Из теста удалили проверку' : 'Проверьте новые условия'
             : run.accepted
               ? 'Результат принят'
               : testRun.status === 'failed'
@@ -233,6 +269,7 @@ export function ReviewReport({
     <>
       <section className={'rv-panel rv-verdict ' + (risk ? 'rv-risk' : '')} aria-live="polite">
         <div className="rv-summary">
+          {risk ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
           <div>
             <h2>{info}</h2>
             <p>
@@ -262,28 +299,13 @@ export function ReviewReport({
               : ''
           }
         />
-        {r.mode === 'native' && <Outcome title="Прежняя проверка" status={replay?.status} />}
+        {r.mode === 'native' && <Outcome title="Прежняя проверка на новом коде" status={replay?.status} />}
       </section>
-      {probe?.(open)}
       <div className="rv-grid">
-        <div className="rv-left">
-          <section className="rv-panel">
-            <ImpactMap report={r} open={open} selected={position?.file} />
-          </section>
-          <div ref={source}>
-            {position && (
-              <Code
-                key={JSON.stringify(position)}
-                pos={position}
-                query={query}
-                files={files}
-                noBaseline={noBaseline}
-              />
-            )}
-          </div>
+        <div className="rv-tree">
           <section className="rv-panel rv-box">
             <h2>
-              Изменённые файлы{' '}
+              <Files aria-hidden="true" /> Изменённые файлы{' '}
               <small>
                 {noBaseline || r.limitations.includes('missing_snapshot') ? '—' : changedFiles.length}
               </small>
@@ -292,15 +314,15 @@ export function ReviewReport({
               <button
                 className="rv-file"
                 key={f.file}
+                aria-current={position?.file === f.file ? 'true' : undefined}
                 aria-describedby={fileMeta + index}
                 onClick={() => open(f.file, 0)}
               >
+                {f.kind === 'test' ? <FlaskConical aria-hidden="true" /> : <FileCode2 aria-hidden="true" />}
                 <code><span className="rv-open">Открыть </span>{f.file}</code>
                 <span id={fileMeta + index} aria-hidden="true">
-                  {f.kind === 'test' && 'Тест · '}
                   {f.state === 'removed' ? 'Удалён' : f.state === 'added' ? 'Добавлен' : 'Изменён'}
                 </span>
-                <ChevronRight aria-hidden="true" />
               </button>
             ))}
             {!changedFiles.length && (
@@ -313,20 +335,61 @@ export function ReviewReport({
               </p>
             )}
           </section>
+          <section className="rv-panel rv-box rv-results">
+            <h2><ListChecks aria-hidden="true" /> Тесты <small>{tests.length}</small></h2>
+            <div className="rv-test-list">
+              {tests.map((t, i) => (
+                <button className="rv-test" data-status={t.status} key={i} onClick={() => openTest(t.file)}>
+                  {t.status === 'passed' ? <CircleCheck /> : t.status === 'failed' ? <CircleX /> : <CircleAlert />}
+                  <span>{t.name}<small>{t.status === 'passed' ? 'Прошёл' : t.status === 'failed' ? 'Упал' : t.status}</small></span>
+                </button>
+              ))}
+              {!tests.length && <p>Нет результатов</p>}
+            </div>
+            {probe?.(open)}
+          </section>
+          {examples}
+        </div>
+        <div className="rv-left">
+          {position && (
+            <div ref={source} className="rv-diff" role="group" tabIndex={-1}
+              aria-label={position.file + (position.line ? ', строка ' + position.line : '')}>
+              <Code
+                key={position.file}
+                pos={position}
+                onPick={go}
+                query={query}
+                files={files}
+                noBaseline={noBaseline}
+              />
+            </div>
+          )}
+          <div className="rv-mobile-actions">
+            <a href="#rv-findings">Условия</a>
+            {(exercise || r.mode === 'native') && <a href="#rv-decision">Решение</a>}
+          </div>
+          <section className="rv-panel rv-graph">
+            <ImpactMap report={r} open={open} selected={position?.file} line={position?.line}
+              before={position?.before} name={position?.name} />
+          </section>
         </div>
         <aside className="rv-side">
-          <section className="rv-panel rv-box">
-            <h2>Условия проверки</h2>
+          <section id="rv-findings" tabIndex={-1} className="rv-panel rv-box">
+            <h2 className={criteria?.changed ? 'rv-amber' : undefined}>
+              {criteria?.changed ? 'Условия изменены' : 'Условия проверки'}
+            </h2>
             {criteria?.changed ? (
               <>
-                <strong className="rv-amber">Условия изменены</strong>
+                {removed && replay?.status === 'passed' &&
+                  <p>Старый тест проходит на этом коде. Где теперь проверяется прежнее условие?</p>}
                 {criteria.changes.map((c, i) => (
                   <div className="rv-criterion" key={i}>
                     {c.file ? (
                       <button
                         title={c.file}
                         onClick={() =>
-                          open(c.file!, c.afterLine ?? c.beforeLine ?? 0, undefined, !c.afterLine)
+                          open(c.file!, c.afterLine ?? (r.baseline.kind === 'previous' ? 0 : c.beforeLine ?? 0),
+                            undefined, !c.afterLine && r.baseline.kind !== 'previous')
                         }
                       >
                         <code>
@@ -336,11 +399,11 @@ export function ReviewReport({
                         <ArrowUpRight />
                       </button>
                     ) : null}
-                    <p>{c.reason}</p>
+                    {c.reason !== 'Изменилось проверяемое условие' && <p>{c.reason}</p>}
                     <span>Было</span>
                     <code>{c.before ?? 'Нет условия'}</code>
                     <span>Стало</span>
-                    <code>{c.after ?? 'Условие удалено'}</code>
+                    <code className={c.after == null ? 'rv-deleted' : undefined}>{c.after ?? 'Условие удалено'}</code>
                   </div>
                 ))}
                 {run.criteriaApproved && <p>Изменение согласовано для этой попытки.</p>}
@@ -383,7 +446,7 @@ export function ReviewReport({
               <details>
                 <summary>Результаты Vitest · {tests.length}</summary>
                 {tests.map((t, i) => (
-                  <button className="rv-test" data-status={t.status} key={i} onClick={() => open(t.file, 0)}>
+                  <button className="rv-test" data-status={t.status} key={i} onClick={() => openTest(t.file)}>
                     {t.name} · {t.status}
                   </button>
                 ))}
@@ -403,9 +466,9 @@ export function ReviewReport({
               <p key={i}>{s}</p>
             ))}
           </section>
-          {exercise}
+          {exercise && <div id="rv-decision" tabIndex={-1}>{exercise}</div>}
           {!exercise && r.mode === 'native' && (
-            <section className="rv-panel rv-box">
+            <section id="rv-decision" tabIndex={-1} className="rv-panel rv-box">
               <h2>Решение</h2>
               {run.accepted ? (
                 <strong>{run.stale ? 'Принято в истории' : 'Результат принят'}</strong>

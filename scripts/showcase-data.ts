@@ -11,14 +11,24 @@ import { checkProject } from '../src/native.js';
 import { inspectProject, snapshotProject } from '../src/project.js';
 import { fileDiff, makeReport } from '../src/report.js';
 
-export type ShowcaseStep = {
-  architecture: Graph;
+type Comparison = {
   report: Awaited<ReturnType<typeof makeReport>>;
   files: Record<string, Awaited<ReturnType<typeof fileDiff>>>;
 };
 
-const taskId = 'payment';
-const files = ['entry.ts', 'entry.test.ts', 'rules.ts'];
+export type ShowcaseStep = Comparison & {
+  project: string;
+  version: number;
+  architecture: Graph;
+  previous?: Comparison;
+};
+
+type Stage = {
+  files: Record<string, string>;
+  status: 'passed' | 'failed';
+  replay: 'unchanged' | 'failed' | 'passed';
+};
+
 // Use the very same modules for the interactive browser probe and the Vitest project.
 const reviewSource = (name: string) =>
   readFile(new URL('../ui/showcase/review/' + name + '.ts', import.meta.url), 'utf8');
@@ -26,9 +36,89 @@ const testSource = (expected: number) => `import { test, expect } from 'vitest';
 import { charge } from './entry';
 test('inclusive boundary', () => expect(charge(1000)).toBe(${expected}));`;
 
-// Only synthetic files enter this temporary repository. Its in-memory database
-// and generated sources are unrelated to the user's configured TRACE_HOME.
+// Keep the first four indices stable for existing links, notes and Studio boards.
 export async function showcaseData(): Promise<ShowcaseStep[]> {
+  const payment = await captureProject(
+    'cashback-service',
+    'payment',
+    'Кешбэк при покупке от 1 000 ₽',
+    {
+      'rules.ts': await reviewSource('rules'),
+      'entry.ts': await reviewSource('original'),
+      'entry.test.ts': testSource(50),
+    },
+    [
+      { files: { 'entry.ts': await reviewSource('broken') }, status: 'failed', replay: 'unchanged' },
+      { files: { 'entry.test.ts': testSource(0) }, status: 'passed', replay: 'failed' },
+      {
+        files: { 'entry.ts': await reviewSource('fixed'), 'entry.test.ts': testSource(50) },
+        status: 'passed',
+        replay: 'unchanged',
+      },
+    ],
+  );
+  const identity = await captureProject(
+    'id-format',
+    'identity',
+    'Формат идентификатора',
+    {
+      'format.ts': "export function format(id: number) { return 'ID-' + id; }",
+      'format.test.ts': `import { test, expect } from 'vitest';
+import { format } from './format';
+test('ID prefix', () => {
+  expect(format(4)).toBe('ID-4');
+});`,
+    },
+    [
+      {
+        files: {
+          'format.test.ts': `import { test } from 'vitest';
+test('ID prefix', () => {});`,
+        },
+        status: 'passed',
+        replay: 'passed',
+      },
+    ],
+  );
+  const paths = await captureProject(
+    'path-utils',
+    'paths',
+    'Нормализация пути',
+    {
+      'path.ts': `export function normalizePath(path: string) {
+  return path.trim();
+}`,
+      'path.test.ts': `import { test, expect } from 'vitest';
+import { normalizePath } from './path';
+test('preserves trailing slash', () => {
+  expect(normalizePath(' /docs/ ')).toBe('/docs/');
+});`,
+    },
+    [
+      {
+        files: {
+          'path.ts': `export function normalizePath(path: string) {
+  const value = path.trim();
+  return value.endsWith('/') ? value.slice(0, -1) : value;
+}`,
+        },
+        status: 'failed',
+        replay: 'unchanged',
+      },
+    ],
+  );
+  return [...payment, ...identity, ...paths];
+}
+
+// Each project gets its own Git root and in-memory history. All comparisons
+// use the same report API as local review, including the previous-version diff.
+async function captureProject(
+  name: string,
+  taskId: string,
+  title: string,
+  initial: Record<string, string>,
+  updates: Stage[],
+): Promise<ShowcaseStep[]> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'trace-showcase-')));
   let db: History | undefined;
   try {
@@ -42,49 +132,64 @@ export async function showcaseData(): Promise<ShowcaseStep[]> {
       'junction',
     );
     await writeFile(join(root, '.gitignore'), 'node_modules\n');
-    await writeFile(join(root, 'package.json'), '{"name":"cashback","private":true,"type":"module"}');
-    await writeFile(join(root, 'rules.ts'), await reviewSource('rules'));
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name, private: true, type: 'module' }));
     const project = await inspectProject(root);
     db = new History(':memory:', root);
-    db.channel().register(taskId, 'Кешбэк при покупке от 1 000 ₽');
+    db.channel().register(taskId, title);
     const data: ShowcaseStep[] = [];
-    const stages = [
-      { source: 'original', expected: 50, status: 'passed', replay: 'unavailable' },
-      { source: 'broken', expected: 50, status: 'failed', replay: 'unchanged' },
-      { source: 'broken', expected: 0, status: 'passed', replay: 'failed' },
-      { source: 'fixed', expected: 50, status: 'passed', replay: 'unchanged' },
-    ] as const;
+    const sources: Record<string, string> = {};
+    const stages = [{ files: initial, status: 'passed', replay: 'unavailable' }, ...updates];
     for (const [index, stage] of stages.entries()) {
-      await writeFile(join(root, 'entry.ts'), await reviewSource(stage.source));
-      await writeFile(join(root, 'entry.test.ts'), testSource(stage.expected));
+      for (const [file, contents] of Object.entries(stage.files)) {
+        await writeFile(join(root, file), contents);
+        sources[file] = contents;
+      }
       const run = await checkProject(project, db, { taskId });
       if (
         run.status !== stage.status ||
         run.replay?.status !== stage.replay ||
         run.tests.length !== 1 ||
-        run.criteria?.changed !== (stage.expected === 0)
-      )
+        run.criteria?.changed !== (stage.replay === 'passed' || stage.replay === 'failed')
+      ) {
         throw Error(
-          `Unexpected showcase result at step ${index + 1}: ${run.status} ${run.issues.join(', ')}`,
+          `Unexpected showcase result at ${name} step ${index + 1}: ${run.status}, ${run.replay?.status} ${run.issues.join(', ')}`,
         );
+      }
       const selection = { taskId, runId: run.id };
       if (index === 0) {
         const snapshot = await snapshotProject(root, null, db.snapshotKey());
         db.decideNative({ ...selection, revision: run.revision }, snapshot, undefined);
       }
-      const report = await makeReport(root, db, selection);
-      const diffs: ShowcaseStep['files'] = {};
-      for (const file of files) diffs[file] = await fileDiff(root, db, { ...selection, file });
-      // The review intentionally limits its graph to impacted symbols. A fresh
-      // baseline still needs the full call graph when continued in Studio.
-      const architecture = buildGraph(Object.fromEntries(files.map((file) => [file, diffs[file].after!])));
-      data.push({ report, files: diffs, architecture });
+      const paths = Object.keys(sources);
+      const { report, files } = await comparison(root, db, { ...selection, base: 'accepted' }, paths);
+      // Studio needs the complete current graph, not just impacted symbols.
+      const architecture = buildGraph({ ...sources });
+      data.push({
+        project: name,
+        version: run.revision,
+        report,
+        files,
+        architecture,
+        previous: index ? await comparison(root, db, { ...selection, base: 'previous' }, paths) : undefined,
+      });
     }
     return data;
   } finally {
     db?.close();
     await rm(root, { recursive: true, force: true });
   }
+}
+
+async function comparison(
+  root: string,
+  db: History,
+  query: { taskId: string; runId: string; base: 'accepted' | 'previous' },
+  paths: string[],
+): Promise<Comparison> {
+  const report = await makeReport(root, db, query);
+  const files: Comparison['files'] = {};
+  for (const file of paths) files[file] = await fileDiff(root, db, { ...query, file });
+  return { report, files };
 }
 
 async function generate() {

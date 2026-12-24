@@ -25,6 +25,7 @@ test.each([
     expect(change.before).toContain('toBe(50)');
     expect(change.beforeLine).toBe(2);
     expect(change.possibleWeakening).toBe(true);
+    expect(!!change.assertionRemoved).toBe(!expected);
     if (expected) {
       expect(change.after).toContain(expected);
       expect(change.afterLine).toBe(2);
@@ -149,4 +150,11 @@ test('classifies nonstandard test names and separates product sources from confi
   expect(fileRole('trace-adapter/scenarios.ts', files)).toBe('adapter');
   expect(fileRole('vitest.workspace.ts', files)).toBe('config');
   expect(fileRole('src/vitestUtils.ts', files)).toBe('implementation');
+});
+
+test('deleting a log statement from a test file does not report a removed assertion', () => {
+  const before = evidence(suite(assertion) + '\nconsole.log(1);');
+  const result = compareCriteria(before, evidence());
+  expect(result.changed).toBe(true);
+  expect(result.changes.some(change => change.assertionRemoved)).toBe(false);
 });

@@ -1,9 +1,9 @@
 .rv .probe {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 16px 24px;
-  padding: 18px 20px;
+  padding: 12px 0 0; border: 0;
   margin-bottom: 18px;
 }
 .probe h2 { font-size: 17px; }
@@ -13,7 +13,7 @@
 }
 .probe p { margin: 5px 0 0; line-height: 1.45; }
 .probe label, .probe-input, .probe output { display: grid; gap: 6px; }
-.probe label { display: flex; align-items: center; justify-content: space-between; }
+.probe label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .probe input {
   font: 600 16px var(--mono);
   min-width: 0;
@@ -33,10 +33,3 @@
 }
 .probe output strong { color: var(--green); font-size: 16px; }
 .probe output[data-mismatch=true] strong { color: var(--red); }
-@media (max-width: 1100px) {
-  .rv .probe { grid-template-columns: 1fr 1fr; }
-}
-@media (max-width: 650px) {
-  .rv .probe { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
-  .probe-input button { min-height: 38px; }
-}

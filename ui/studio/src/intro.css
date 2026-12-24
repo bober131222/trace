@@ -28,7 +28,7 @@
   letter-spacing: -0.069em;
   color: #faf8f6;
 }
-.studioIntro.paymentIntro h2 {
+.studioIntro.reviewIntro h2 {
   font-size: clamp(39px, 4.35vw, 62px);
 }
 .studioIntro h2 span {
@@ -161,7 +161,7 @@
   .pathPreview {
     gap: 16px;
   }
-  .studioIntro.paymentIntro h2 {
+  .studioIntro.reviewIntro h2 {
     font-size: clamp(38px, 3.8vw, 55px);
   }
 }
@@ -175,14 +175,14 @@
   .studioIntro {
     display: none;
   }
-  .paymentIntro.studioIntro {
+  .reviewIntro.studioIntro {
     display: block;
     text-align: left;
   }
-  .paymentIntro > :not(.lessonName) {
+  .reviewIntro > :not(.lessonName) {
     display: none;
   }
-  .paymentIntro .lessonName {
+  .reviewIntro .lessonName {
     margin: 0;
     font-size: 13px;
   }
