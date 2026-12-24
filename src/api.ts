@@ -3,6 +3,8 @@ import { makeReport, fileDiff } from './report.js';
 import Fastify from 'fastify';
 import serve from '@fastify/static';
 import { randomUUID } from 'node:crypto';
+import { lstatSync, readdirSync, watch, type FSWatcher } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import { DraftConflict, History, type Run, type Task } from './history.js';
 import { inspectProject, snapshotProject } from './project.js';
@@ -27,6 +29,15 @@ export type State = {
   warning?: string;
 };
 export type Sources = { before: Record<string, string>; after: Record<string, string> };
+export type Workspace = ReturnType<History['workspace']> & {
+  project: string;
+  projectId: string;
+  demo: boolean;
+  trusted: boolean;
+  busy: boolean;
+  generation: number;
+  generationAvailable: boolean;
+};
 type Options = {
   project: string;
   database: string;
@@ -40,11 +51,76 @@ const revision = z.number().int().positive();
 const idSchema = z.string().uuid();
 const variant = z.enum(['boundary', 'double', 'correct']);
 
+// A hint to refresh an open report, never a proof of freshness. Do not start
+// tests, read file contents or depend on a working watcher to serve the API.
+function workspaceEvents(root: string) {
+  const recursive = process.platform === 'darwin' || process.platform === 'win32';
+  const handles = new Map<string, FSWatcher>();
+  const state = { generation: 0, generationAvailable: true };
+  const ignored = /(^|\/)(?:\.git|node_modules)(?:\/|$)|^\.trace\/(?:approved\.json|report\.json|v2\/(?:[a-f0-9]{64}\.json|\.[\w-]+\.tmp))$/;
+  function close() {
+    state.generationAvailable = false;
+    for (const handle of handles.values()) handle.close();
+    handles.clear();
+  }
+  function failed() {
+    if (!state.generationAvailable) return;
+    state.generation++;
+    close();
+  }
+  function subscribe(dir: string) {
+    if (handles.size >= 10000) throw Error('Too many directories');
+    const handle = watch(dir, { recursive, persistent: false }, (event, name) => {
+      if (!state.generationAvailable || handles.get(dir) !== handle) return;
+      if (!name) {
+        if (recursive) state.generation++;
+        else failed(); // A renamed directory may now be missing a subscription.
+        return;
+      }
+      const path = join(dir, name);
+      const file = relative(root, path).split(sep).join('/');
+      if (ignored.test(file)) return;
+      state.generation++;
+      if (recursive || event !== 'rename') return;
+      try {
+        if (handles.has(path)) {
+          for (const [location, old] of handles) {
+            if (location === path || location.startsWith(path + sep)) {
+              handles.delete(location);
+              old.close();
+            }
+          }
+        }
+        if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) subscribe(path);
+      } catch {
+        failed();
+      }
+    });
+    handles.set(dir, handle);
+    handle.on('error', failed);
+    // On Linux subscribe explicitly, avoiding traversal into dependencies
+    // and links. Only a newly created subtree is walked after startup.
+    if (!recursive) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory() && !ignored.test(entry.name)) subscribe(join(dir, entry.name));
+      }
+    }
+  }
+  try {
+    subscribe(root);
+  } catch {
+    failed();
+  }
+  return { state, close };
+}
+
 export async function server(options: Options) {
   const app = Fastify({ bodyLimit: 1024 * 1024 });
   const project = await inspectProject(options.project);
   const { root } = project;
   const db = new History(options.database, root);
+  const channel = db.channel();
+  const projectId = db.projectId();
   const key = db.snapshotKey();
   const snapshot = (testFile: string) => snapshotProject(root, testFile, key);
   let trusted = false;
@@ -67,6 +143,7 @@ export async function server(options: Options) {
     return queue;
   }
   await syncDraft();
+  const events = workspaceEvents(root);
   let ticking = false;
   const timer = setInterval(() => {
     if (locked || ticking) return;
@@ -78,6 +155,7 @@ export async function server(options: Options) {
   timer.unref();
   app.addHook('onClose', async () => {
     clearInterval(timer);
+    events.close();
     await queue;
     active?.abort();
     db.close();
@@ -107,6 +185,16 @@ export async function server(options: Options) {
     reply.code(e instanceof DraftConflict ? 409 : 400).send({ error: message(e) }),
   );
   if (options.ui) await app.register(serve, { root: options.ui, dotfiles: 'deny' });
+
+  app.get('/api/workspace', async (): Promise<Workspace> => ({
+    project: project.name,
+    projectId,
+    demo: !!options.demo,
+    trusted,
+    busy: locked,
+    ...events.state,
+    ...db.workspace(),
+  }));
 
   app.get<{ Querystring: { id?: string } }>('/api/state', async (req) => {
     let notice = importWarning ?? warning;
@@ -273,6 +361,11 @@ export async function server(options: Options) {
     if (action === 'ready')
       return { queued: db.channel().ready(body as Parameters<ReturnType<History['channel']>['ready']>[0]) };
     if (action === 'feedback') return feedback(db, body);
+    if (action === 'stop') {
+      const { taskId } = z.strictObject({ taskId: taskName }).parse(body);
+      channel.stop(taskId);
+      return { ok: true };
+    }
     if (locked) throw Error('Дождитесь завершения текущей операции');
     locked = true;
     try {
