@@ -512,9 +512,10 @@ export function Canvas({
               onKeyDown={(e) => {
                 if (inspecting && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault();
-                  inspect(n);
+                  return inspect(n);
                 }
                 if (e.target === e.currentTarget && e.key === 'Enter' && !locked) {
+                  e.preventDefault();
                   if (tool === 'link') start && node(start) ? link(start, n.id) : setStart(n.id);
                   else modal({ type: 'edit', n });
                 }
@@ -559,7 +560,10 @@ export function Canvas({
               onPointerDown={(e) => pointer(e, n)}
               onDoubleClick={() => !locked && tool === 'select' && setDraft(n)}
               onKeyDown={(e) => {
-                if (e.target === e.currentTarget && e.key === 'Enter' && !locked) setDraft(n);
+                if (e.target === e.currentTarget && e.key === 'Enter' && !locked) {
+                  e.preventDefault();
+                  setDraft(n);
+                }
               }}
             >
               <span>{n.text}</span>

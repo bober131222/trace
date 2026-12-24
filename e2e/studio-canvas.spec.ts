@@ -36,6 +36,9 @@ test('Studio selects a group, moves it, aligns, duplicates internal edges and un
   await setup(page, origin);
   const one = button(page, 'register');
   const two = button(page, 'signup');
+  await two.press('Enter');
+  await expect(page.getByLabel('Имя узла')).toHaveValue('signup');
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
   await one.click();
   await two.click({ modifiers: ['Shift'] });
   await countSelected(page, 2);
@@ -86,6 +89,9 @@ test('Studio marquee selects linked nodes and notes persist separately from the 
   await button(page, 'Сохранить заметку').click();
   const memo = button(page, 'Заметка Проверить дубли писем');
   await expect(memo).toBeVisible();
+  await memo.press('Enter');
+  await expect(page.getByLabel('Текст заметки')).toHaveValue('Проверить дубли писем');
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
   await capture(page, 'note');
   await page.reload();
   await button(page, 'Открыть пример').click();
