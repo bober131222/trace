@@ -1,7 +1,7 @@
 .history {
-  --hist-good: #127653;
-  --hist-bad: #b0392c;
-  --hist-warn: #91570a;
+  --hist-good: var(--green);
+  --hist-bad: var(--red);
+  --hist-warn: var(--amber);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -33,7 +33,6 @@
   line-height: 1.5;
 }
 .history .hist-caption { padding-left: 3px; margin-bottom: 14px; }
-.history .hist-caption svg { color: var(--accent); }
 .history .hist-caption h3 { font-size: 15px; color: var(--ink); margin: 0 4px 0 0; }
 .history .hist-run { position: relative; padding-left: 40px; }
 .history .hist-run:not(:last-child) { padding-bottom: 16px; }
@@ -49,12 +48,12 @@
   position: absolute;
   top: 20px;
   left: 0;
-  background: white;
-  box-shadow: 0 0 0 5px white;
+  background: var(--panel);
+  box-shadow: 0 0 0 5px var(--paper);
   border-radius: 50%;
 }
 .history .hist-card {
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 20px 22px;
@@ -63,7 +62,7 @@
 .history .hist-top button { display: inline-flex; align-items: center; gap: 8px; }
 .history .hist-title { gap: 8px 14px; font-size: 14px; font-weight: 500; }
 .history .hist-title strong { font-size: 16px; letter-spacing: -.01em; }
-.history .hist-stale { padding: 1px 7px; background: #f3f4f7; border-radius: 4px; }
+.history .hist-stale { padding: 1px 7px; background: var(--raised); border-radius: 4px; }
 .history .hist-meta { margin-top: 5px; gap: 4px 16px; font-variant-numeric: tabular-nums; }
 .history .hist-meta code { font-size: 12px; }
 .history .hist-deltas {
@@ -77,7 +76,7 @@
 .history .hist-group code {
   max-width: 100%;
   font-size: 12px;
-  background: #f5f6fa;
+  background: var(--raised);
   color: var(--ink);
   padding: 3px 7px;
   border-radius: 5px;
@@ -96,7 +95,7 @@
   font-weight: 550;
 }
 .history.history-changes {
-  background: #f7f8fc;
+  background: var(--panel);
   padding: 12px 16px;
   font-size: 13px;
   border-radius: 12px;
@@ -115,12 +114,12 @@
   padding: 2px 6px;
   border-radius: 4px;
   text-decoration: none;
-  font: 12px/1.5 ui-monospace, monospace;
+  font: 12px/1.5 var(--mono);
   white-space: pre-wrap;
   max-width: 100%;
 }
-.history .hist-change del { color: var(--hist-bad); background: #ffebe8; }
-.history .hist-change ins { color: var(--hist-good); background: #e2f5ee; }
+.history .hist-change del { color: var(--hist-bad); background: var(--red-bg); }
+.history .hist-change ins { color: var(--hist-good); background: var(--green-bg); }
 @media (max-width: 620px) {
   .history .hist-run { padding-left: 0; }
   .history .hist-mark { left: 14px; top: 15px; width: 18px; height: 18px; }

@@ -25,8 +25,8 @@ const system = `You edit an architecture diagram. Follow the user's role and pro
 1. removeEdges: list existing edges to disconnect first.
 2. edges: list NEW directed connections using exact IDs (from, to).
 3. nodes: define ONLY the brand-new IDs introduced by the edit. Do not include existing nodes. Use the exact requested identifier following the kind as name. For example, "сервис sendNow ... с id s" means name="sendNow" and id="s". kind queue = очередь, database = база, service = сервис, test = тест, function = функция, module = модуль.
-4. message: one short sentence in Russian.
-Example: insert validation validate (id v) between A and B.
+4. message: one short sentence in Russian.`;
+const editExample = `Example: insert validation validate (id v) between A and B.
 {"removeEdges":[{"from":"A","to":"B"}],"edges":[{"from":"A","to":"v"},{"from":"v","to":"B"}],"nodes":[{"id":"v","name":"validate","kind":"function","file":"validate.ts"}],"message":"Добавлена проверка."}`;
 
 const invalid = () => new Error('Проверьте модель, запрос и выбранные узлы.');
@@ -84,7 +84,15 @@ export function buildRequest({ role, prompt, nodes, edges, model }) {
     options: { num_predict: 512, temperature: 0, seed: 42 },
     format: schema,
     messages: [
-      { role: 'system', content: system },
+      {
+        role: 'system',
+        content:
+          system +
+          '\n' +
+          (context.length
+            ? editExample
+            : 'No nodes exist yet. Define all referenced nodes, link only those nodes, and leave removeEdges empty.'),
+      },
       { role: 'user', content },
     ],
   };

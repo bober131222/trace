@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { diffLines } from 'diff';
-import { ChevronDown, ChevronUp, FileCode2, FlaskConical, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { Sources } from '../src/api.js';
 import type { Plan } from '../src/plan.js';
 import './source.css';
@@ -118,9 +118,9 @@ export function Source({ files, plan }: { files: Sources; plan: Plan }) {
       </div>
       <div className="src-actions">
         <button type="button" disabled={!paths.includes(plan.testFile)} title={plan.testFile}
-          onClick={() => openFile(plan.testFile)}><FlaskConical size={16}/>К тесту</button>
+          onClick={() => openFile(plan.testFile)}>К тесту</button>
         <button type="button" onClick={() => search(match + 1)}>
-          <Search size={16}/>Найти <code>{method}()</code>
+          Найти <code>{method}()</code>
         </button>
       </div>
     </div>
@@ -135,7 +135,7 @@ export function Source({ files, plan }: { files: Sources; plan: Plan }) {
     <div className="src-code">
       <div className="src-toolbar">
         <label title={path}>
-          <FileCode2 size={17}/><span>{path}</span><ChevronDown size={15}/>
+          <span>{path}</span><ChevronDown size={15}/>
           <select aria-label="Выбрать файл" value={path} onChange={event => openFile(event.target.value)}>
             {paths.map(name => <option key={name} value={name}>
               {files.before[name] !== files.after[name] ? '● ' : ''}{name}

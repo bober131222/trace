@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Boxes,
-  FileCode2,
-  FlaskConical,
-  FunctionSquare,
-  GitFork,
-  List,
-  Minus,
-  Plus,
-  Workflow,
-} from 'lucide-react';
+import { ArrowRight, List, Minus, Plus, Workflow } from 'lucide-react';
 import './impact-map.css';
 
 type Report = Awaited<ReturnType<typeof import('../src/report.js').makeReport>>;
@@ -142,6 +131,7 @@ export function ImpactMap({ report, open, selected }: Props) {
   const [list, setList] = useState(false);
   const [mobileMap, setMobileMap] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const percent = Math.round(zoom * 100) + '%';
   const panel = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(760);
@@ -213,7 +203,6 @@ export function ImpactMap({ report, open, selected }: Props) {
     const { file, line } = source(n);
     const point = layout.points.get(n.id)!;
     const module = n.kind === 'module';
-    const Icon = test ? FlaskConical : module ? FileCode2 : n.kind === 'class' ? Boxes : FunctionSquare;
     const type = test
       ? 'Тест'
       : module
@@ -223,7 +212,8 @@ export function ImpactMap({ report, open, selected }: Props) {
           : n.kind === 'method'
             ? 'Метод'
             : 'Функция';
-    const text = `${type} ${title}, ${label[n.state]}, ${file}:${line}`;
+    const displayFile = module ? file : short(file);
+    const text = `${type} ${title}, ${displayFile}:${line}, ${label[n.state]}`;
     return (
       <button
         type="button"
@@ -237,22 +227,21 @@ export function ImpactMap({ report, open, selected }: Props) {
           width: cardWidth,
           height: cardHeight,
         }}
-        title={text}
+        title={`${type} ${title}, ${label[n.state]}, ${file}:${line}`}
         aria-label={text}
         onClick={() => visit(n)}
       >
         <span className="im-kicker">
-          <Icon aria-hidden="true" />
           {type}
           {n.state !== 'context' && (
             <span className="im-mark" aria-hidden="true">
               {mark[n.state]}
             </span>
           )}
-        </span>
-        <span className="im-name">{title}</span>
+        </span>{' '}
+        <span className="im-name">{title}</span>{' '}
         <span className="im-path">
-          <span>{module ? file : short(file)}</span>
+          <span>{displayFile}</span>
           <span>:{line}</span>
         </span>
       </button>
@@ -289,7 +278,6 @@ export function ImpactMap({ report, open, selected }: Props) {
           </span>
         </div>
         <button type="button" className="im-view-toggle" onClick={() => setMobileMap(!mobileMap)}>
-          {mobileMap ? <List /> : <Workflow />}
           {mobileMap ? 'Список' : 'Схема'}
         </button>
         <div className="im-controls">
@@ -331,7 +319,6 @@ export function ImpactMap({ report, open, selected }: Props) {
       <div ref={stage} className="im-stage" role="region" aria-label="Схема связей" tabIndex={0}>
         {!nodes.length ? (
           <div className="im-empty">
-            <GitFork />{' '}
             {empty ? 'Нет связей для этого вида' : 'Цели вызовов не определены. Откройте список.'}
           </div>
         ) : (
@@ -382,7 +369,7 @@ export function ImpactMap({ report, open, selected }: Props) {
                         {e.state !== 'context' && (
                           <g transform={`translate(${x},${y})`}>
                             <circle r="10" fill="currentColor" />
-                            <text y=".35em" textAnchor="middle" fill="white">
+                            <text y=".35em" textAnchor="middle" fill="var(--paper)">
                               {mark[e.state]}
                             </text>
                           </g>
@@ -411,12 +398,13 @@ export function ImpactMap({ report, open, selected }: Props) {
               onClick={() => visit(edge)}
             >
               <span className="im-pair">
-                <span>{from}</span>
-                <ArrowRight />
+                <span className="im-list-meta">{action[edge.kind]}</span>{' '}
+                <span>{from}</span>{' '}
+                <ArrowRight aria-hidden="true" />
                 <span>{to}</span>
-              </span>
+              </span>{' '}
               <span className="im-list-meta">
-                {action[edge.kind]} · {label[edge.state]} · {file}:{line}
+                {label[edge.state]} · {file}:{line}
               </span>
             </button>
           );
@@ -459,8 +447,8 @@ export function ImpactMap({ report, open, selected }: Props) {
           >
             <Minus />
           </button>
-          <button type="button" aria-label="Сбросить масштаб" onClick={() => setZoom(1)}>
-            {Math.round(zoom * 100)}%
+          <button type="button" aria-label={`Сбросить масштаб, ${percent}`} onClick={() => setZoom(1)}>
+            {percent}
           </button>
           <button
             type="button"

@@ -15,14 +15,6 @@ import {
   Plus,
   Minus,
   Maximize,
-  Database,
-  Server,
-  Mail,
-  KeyRound,
-  Blocks,
-  Braces,
-  SquareFunction,
-  FlaskConical,
   Spline,
   Pencil,
   Undo2,
@@ -35,21 +27,20 @@ import { alignGroup, duplicateGroup, moveGroup, items, bounds, connector } from 
 import { CanvasDialog, MiniMap } from './CanvasExtras';
 import './canvas.css';
 const kinds = {
-  service: [Server, 'API', '#83bfff'],
-  function: [SquareFunction, 'Функция', '#d7adff'],
-  database: [Database, 'Данные', '#71dbbb'],
-  mail: [Mail, 'Почта', '#ffb67f'],
-  key: [KeyRound, 'Сессия', '#8f9eff'],
-  queue: [Blocks, 'Очередь', '#ee9bc9'],
-  test: [FlaskConical, 'Тест', '#ffb67f'],
-  module: [Braces, 'Модуль', '#80d7ea'],
+  service: ['API', '#90baf7'],
+  function: ['Функция', '#b5a3f4'],
+  database: ['Данные', '#77c9ab'],
+  mail: ['Почта', '#ffb67f'],
+  key: ['Сессия', '#93bed1'],
+  queue: ['Очередь', '#eda5c9'],
+  test: ['Тест', '#e7cd85'],
+  module: ['Модуль', '#9cdae7'],
 };
 export const types = Object.keys(kinds);
 export function Glyph({ kind, tag = false }) {
-  const [Icon, label, color] = kinds[kind] ?? kinds.function;
+  const [label, color] = kinds[kind] ?? kinds.function;
   return (
-    <span className={tag ? 'tag' : 'glyph'} style={{ '--tint': color }}>
-      <Icon size={tag ? 17 : 16} />
+    <span className={tag ? 'tag' : 'glyph'} style={{ '--tint': color }} aria-hidden={!tag}>
       {tag && label}
     </span>
   );
@@ -446,8 +437,11 @@ export function Canvas({
     <div
       ref={area}
       tabIndex={-1}
-      className={'canvas ' + (inspecting ? 'inspect hand' : tool)}
-      style={{ backgroundPosition: view.x + 'px ' + view.y + 'px' }}
+      className={'canvas ' + (inspecting ? 'inspect hand' : tool) + (view.z < 0.75 ? ' compact-graph' : '')}
+      style={{
+        backgroundPosition: view.x + 'px ' + view.y + 'px',
+        '--edit-scale': Math.min(2.6, Math.max(1, 1 / view.z)),
+      }}
       onPointerDown={pointer}
       onPointerMove={movePointer}
       onPointerCancel={cancelDrag}
@@ -496,82 +490,91 @@ export function Canvas({
           })}
         </svg>
         {points.map((n) => (
-          <div
-            key={n.id}
-            style={{ left: n.x, top: n.y }}
-            className={
-              'node ' +
-              (selected.has(n.id) ? 'chosen ' : '') +
-              (start === n.id ? 'linking ' : '') +
-              (proposal?.fresh.includes(n.id) ? 'fresh' : '')
-            }
-            onPointerDown={(e) => pointer(e, n)}
-            onDoubleClick={() => !locked && tool === 'select' && modal({ type: 'edit', n })}
-            role="button"
-            aria-label={title(n)}
-            data-object-id={n.id}
-            aria-pressed={selected.has(n.id)}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (inspecting && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                inspect(n);
+          <div className="nodeWrap" key={n.id} style={{ left: n.x, top: n.y }}>
+            <div
+              className={
+                'node ' +
+                (selected.has(n.id) ? 'chosen ' : '') +
+                (start === n.id ? 'linking ' : '') +
+                (proposal?.fresh.includes(n.id) ? 'fresh' : '')
               }
-              if (e.target === e.currentTarget && e.key === 'Enter' && !locked) {
-                if (tool === 'link') start && node(start) ? link(start, n.id) : setStart(n.id);
-                else modal({ type: 'edit', n });
-              }
-            }}
-          >
-            <i className="port leftport" />
-            <i className="port rightport" />
-            <div className="nodehead">
-              <Glyph tag kind={n.kind} />
-              {!inspecting && (
-                <button
-                  title="Свойства узла"
-                  aria-label={'Изменить ' + n.name}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => modal({ type: 'edit', n })}
-                  disabled={locked}
-                >
-                  <Pencil size={13} />
-                </button>
-              )}
+              onPointerDown={(e) => pointer(e, n)}
+              onDoubleClick={() => !locked && tool === 'select' && modal({ type: 'edit', n })}
+              role="button"
+              aria-label={title(n)}
+              aria-description={[
+                (kinds[n.kind] ?? kinds.function)[0],
+                (n.file || 'Без файла') + (n.line ? ':' + n.line : ''),
+              ].join(' · ')}
+              title={title(n) + (n.file ? ' · ' + n.file : '')}
+              data-object-id={n.id}
+              aria-pressed={selected.has(n.id)}
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (inspecting && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  inspect(n);
+                }
+                if (e.target === e.currentTarget && e.key === 'Enter' && !locked) {
+                  if (tool === 'link') start && node(start) ? link(start, n.id) : setStart(n.id);
+                  else modal({ type: 'edit', n });
+                }
+              }}
+            >
+              <i className="port leftport" />
+              <i className="port rightport" />
+              <div className="nodehead" aria-hidden="true">
+                <Glyph tag kind={n.kind} />
+              </div>
+              <strong>{title(n)}</strong>
+              <small aria-hidden="true">
+                {n.file?.split('/').at(-1) || 'Без файла'}
+                {n.line ? ':' + n.line : ''}
+              </small>
             </div>
-            <strong>{title(n)}</strong>
-            <small>
-              {n.file?.split('/').at(-1) || 'Без файла'}
-              {n.line ? ':' + n.line : ''}
-            </small>
+            {!inspecting && (
+              <button
+                className="nodeEdit"
+                title="Свойства узла"
+                aria-label={'Изменить ' + title(n)}
+                aria-description={n.file || undefined}
+                onPointerDown={stop}
+                onClick={() => modal({ type: 'edit', n })}
+                disabled={locked}
+              >
+                <Pencil size={13} />
+              </button>
+            )}
           </div>
         ))}
         {preview.notes?.map((n) => (
-          <div
-            key={n.id}
-            role="button"
-            tabIndex={0}
-            aria-label={'Заметка ' + n.text}
-            style={{ left: n.x, top: n.y }}
-            title={n.text}
-            data-object-id={n.id}
-            aria-pressed={selected.has(n.id)}
-            className={'node memo' + (selected.has(n.id) ? ' chosen' : '')}
-            onPointerDown={(e) => pointer(e, n)}
-            onDoubleClick={() => !locked && tool === 'select' && setDraft(n)}
-            onKeyDown={(e) => {
-              if (e.target === e.currentTarget && e.key === 'Enter' && !locked) setDraft(n);
-            }}
-          >
+          <div className="nodeWrap" key={n.id} style={{ left: n.x, top: n.y }}>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={'Заметка ' + n.text}
+              title={n.text}
+              data-object-id={n.id}
+              aria-pressed={selected.has(n.id)}
+              className={'node memo' + (selected.has(n.id) ? ' chosen' : '')}
+              onPointerDown={(e) => pointer(e, n)}
+              onDoubleClick={() => !locked && tool === 'select' && setDraft(n)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && e.key === 'Enter' && !locked) setDraft(n);
+              }}
+            >
+              <span>{n.text}</span>
+            </div>
             <button
+              className="memoEdit"
               aria-label="Изменить заметку"
+              aria-description={n.text}
               disabled={locked}
               onPointerDown={stop}
               onClick={() => setDraft(n)}
             >
               <Pencil />
             </button>
-            <span>{n.text}</span>
           </div>
         ))}
       </div>
@@ -663,7 +666,7 @@ export function Canvas({
               <IconBtn icon={X} label="Снять выделение" onClick={() => choose([])} />
             </div>
           )}
-          <div className="float tools" onPointerDown={stop}>
+          <div className="float tools" role="group" aria-label="Инструменты холста" onPointerDown={stop}>
             {[
               ['select', MousePointer2, 'Выбор'],
               ['box', MousePointerSquareDashed, 'Выделить рамкой'],
@@ -702,7 +705,7 @@ export function Canvas({
           }}
         />
       )}
-      <div className="float zoom" onPointerDown={stop}>
+      <div className="float zoom" role="group" aria-label="Масштаб и обзор" onPointerDown={stop}>
         <IconBtn icon={Minus} label="Уменьшить" onClick={() => zoom(0.82)} />
         <button onClick={() => zoom(1 / view.z)} title="Масштаб 100%">
           {Math.round(view.z * 100)}%

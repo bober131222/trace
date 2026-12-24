@@ -1,8 +1,8 @@
 .im-map {
-  --im-accent: #5b4ae9;
-  --im-muted: #616a82;
-  --im-rule: #e4e6f0;
-  color: #1c2136;
+  --im-accent: var(--accent-text);
+  --im-muted: var(--muted);
+  --im-rule: var(--line);
+  color: var(--ink);
   container: im / inline-size;
   min-width: 0;
   font:
@@ -25,11 +25,11 @@
   cursor: pointer;
 }
 .im-map button:hover:not(:disabled) {
-  background: #eeecff;
-  color: #4b3acf;
+  background: var(--accent-bg);
+  color: var(--accent-text);
 }
 .im-map button:focus-visible {
-  outline: 3px solid #8578f4;
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .im-map button:disabled {
@@ -74,7 +74,7 @@
   display: block;
   margin-top: 3px;
   color: var(--im-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   font-weight: 600;
 }
@@ -83,7 +83,7 @@
 }
 .im-switch {
   padding: 3px;
-  background: #f2f3f8;
+  background: var(--field);
   border-radius: 9px;
   gap: 2px;
 }
@@ -94,15 +94,12 @@
   font-size: 12px;
   font-weight: 700;
   line-height: 1.35;
-  color: #60697d;
+  color: var(--muted);
   white-space: nowrap;
 }
 .im-switch button[aria-pressed='true'] {
-  background: white;
-  box-shadow:
-    0 1px 3px #22214c21,
-    0 0 0 1px #23205206;
-  color: #4c3bd0;
+  background: var(--raised);
+  color: var(--accent-text);
 }
 .im-map .im-list-toggle {
   padding: 8px;
@@ -111,9 +108,9 @@
   border-radius: 8px;
 }
 .im-map .im-list-toggle[aria-pressed='true'] {
-  background: #eeecff;
+  background: var(--accent-bg);
   color: var(--im-accent);
-  border-color: #d6d0fb;
+  border-color: var(--accent-border);
 }
 .im-map .im-list-toggle svg {
   width: 17px;
@@ -123,13 +120,13 @@
 .im-list {
   border-block: 1px solid var(--im-rule);
   overflow: auto;
-  max-height: 264px;
+  max-height: 290px;
   overscroll-behavior: contain;
 }
 .im-stage {
-  min-height: 248px;
-  background-color: #f8f9fe;
-  background-image: radial-gradient(circle, #d6daec 1px, transparent 1.15px);
+  min-height: 256px;
+  background-color: var(--paper);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.15px);
   background-size: 16px 16px;
   background-position: 0 0;
   display: grid;
@@ -147,28 +144,28 @@
   transform-origin: top left;
 }
 .im-map [data-state='context'] {
-  --im-color: #776bd8;
-  --im-tint: #f0effc;
-  --im-stroke: #d0d5e6;
-  --im-text: #5b6187;
+  --im-color: var(--subtle);
+  --im-tint: var(--raised);
+  --im-stroke: var(--edge);
+  --im-text: var(--muted);
 }
 .im-map [data-state='changed'] {
-  --im-color: #d88b0a;
-  --im-tint: #fff4da;
-  --im-stroke: #e7ad44;
-  --im-text: #97580b;
+  --im-color: var(--amber);
+  --im-tint: var(--amber-bg);
+  --im-stroke: #997140;
+  --im-text: var(--amber);
 }
 .im-map [data-state='added'] {
-  --im-color: #11976e;
-  --im-tint: #dcf7ed;
-  --im-stroke: #3cb58e;
-  --im-text: #087555;
+  --im-color: var(--green);
+  --im-tint: var(--green-bg);
+  --im-stroke: #3d946e;
+  --im-text: var(--green);
 }
 .im-map [data-state='removed'] {
-  --im-color: #d84e59;
-  --im-tint: #ffe9eb;
-  --im-stroke: #ed8189;
-  --im-text: #b13143;
+  --im-color: var(--red);
+  --im-tint: var(--red-bg);
+  --im-stroke: #ad5758;
+  --im-text: var(--red);
 }
 .im-map .im-node {
   display: flex;
@@ -177,14 +174,12 @@
   justify-content: center;
   gap: 4px;
   padding: 9px 13px;
-  border: 1.5px solid var(--im-stroke);
+  border: 1px solid var(--im-stroke);
   border-radius: 12px;
   text-align: left;
   position: absolute;
-  background: white;
-  box-shadow:
-    0 3px 8px #2c30520c,
-    0 1px 2px #2c305208;
+  background: var(--panel);
+  box-shadow: 0 6px 12px #0002;
   white-space: nowrap;
   line-height: 1.2;
 }
@@ -192,15 +187,14 @@
   border-style: dashed;
 }
 .im-map .im-node[data-selected='true'] {
-  box-shadow:
-    0 0 0 3px #6e5df331,
-    0 2px 8px #29294f0f;
+  background: var(--raised);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--im-color) 20%, transparent);
 }
 .im-map .im-node:hover:not(:disabled) {
   color: inherit;
   border-color: var(--im-accent);
-  box-shadow: 0 0 0 3px #5b4ae921;
-  background: #fff;
+  background: var(--raised);
+  box-shadow: 0 0 0 3px var(--accent-bg);
 }
 .im-kicker {
   height: 19px;
@@ -208,9 +202,6 @@
   gap: 5px;
   font-weight: 650;
   font-size: 11px;
-}
-.im-kicker svg {
-  color: var(--im-accent);
 }
 .im-mark,
 .im-legend b {
@@ -240,7 +231,7 @@
 }
 .im-path {
   display: flex;
-  color: #646b84;
+  color: var(--muted);
   font-size: 11px;
   line-height: 1.4;
   font-weight: 475;
@@ -310,11 +301,11 @@
   border-radius: 4px;
 }
 .im-legend [data-state='context'] b {
-  background: #fff;
-  border: 1px solid #bdc3d6;
+  background: var(--raised);
+  border: 1px solid var(--edge);
 }
 .im-map .im-extra {
-  color: #5242d3;
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
   padding: 4px;
@@ -323,13 +314,12 @@
   gap: 2px;
   border: 1px solid var(--im-rule);
   border-radius: 7px;
-  overflow: hidden;
 }
 .im-zoom button {
   justify-content: center;
   font-size: 11px;
-  height: 26px;
-  padding: 0 6px;
+  height: 31px;
+  padding: 0 9px;
 }
 .im-zoom button:nth-child(2) {
   min-width: 45px;
@@ -349,8 +339,12 @@
   overflow-wrap: anywhere;
   text-align: left;
   font: 600 12px/1.5 var(--mono, monospace);
-  padding: 9px 7px;
+  padding: 11px 7px;
   justify-content: stretch;
+}
+.im-list button + button {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
 }
 .im-map .im-list h3 {
   margin: 8px 7px 4px;
@@ -390,7 +384,7 @@
   display: none;
 }
 .im-stage:focus-visible {
-  outline: 2px solid #8578f4;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 @container im (max-width: 700px) {
@@ -415,29 +409,30 @@
     align-items: center;
     gap: 5px;
     color: var(--im-accent);
-    background-color: #f1efff;
-    padding: 7px 9px;
+    background-color: var(--accent-bg);
+    padding: 10px 13px;
     font-weight: 700;
     font-size: 12px;
   }
   .im-controls {
     flex-basis: 100%;
-  }
-  .im-controls {
     gap: 6px;
     flex-wrap: wrap;
   }
   .im-switch button {
-    font-size: 11px;
-    padding: 6px 7px;
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+  .im-legend {
+    gap: 8px;
   }
   .im-foot {
     padding: 9px 12px;
   }
 }
-
-@media (max-width: 349px) {
-  .im-map .im-view-toggle {
-    display: none;
+@container im (max-width: 340px) {
+  .im-switch button {
+    font-size: 11px;
+    padding-inline: 6px;
   }
 }

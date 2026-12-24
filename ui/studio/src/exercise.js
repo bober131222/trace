@@ -2,7 +2,7 @@ import { fromReport } from './trace';
 
 const value = new URLSearchParams(location.search).get('exercise');
 export const exercise = import.meta.env.MODE === 'showcase' && /^[0-3]$/.test(value) ? Number(value) : null;
-export const reviewLink = exercise === null ? './' : '?exercise=' + exercise;
+export const reviewLink = import.meta.env.MODE === 'showcase' ? '?exercise=' + (exercise ?? 2) : './';
 export const stages = ['Исходный тест', 'Ошибка на границе', 'Тест изменён', 'Исправление'];
 
 export async function paymentMap() {

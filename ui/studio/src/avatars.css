@@ -1,0 +1,13 @@
+.traceAvatar {
+  display: inline-block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: url('../../identity/studio-team.webp') left center / 300% 100% no-repeat;
+}
+.traceAvatar.plush-1 {
+  background-position: 50% 50%;
+}
+.traceAvatar.plush-2 {
+  background-position: 100% 50%;
+}

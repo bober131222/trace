@@ -8,16 +8,10 @@
   padding-bottom: 13px;
 }
 .origin strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  text-overflow: ellipsis;
   overflow: hidden;
   font-size: 13px;
   white-space: nowrap;
-}
-.origin strong svg {
-  color: var(--violet);
-  flex-shrink: 0;
 }
 .switcher {
   display: flex;
@@ -32,8 +26,8 @@
   flex: 1;
 }
 .switcher .here {
-  background: #38333d;
-  color: #e3c4fd;
+  background: #303033;
+  color: #faf9f7;
 }
 .origin .link {
   margin: 6px 0 0 8px;
@@ -41,9 +35,10 @@
 .bottom .back {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  border-radius: 9px;
   font-size: 12px;
-  color: var(--violet);
+  color: var(--accent-text);
   text-decoration: none;
   padding: 10px;
 }
@@ -126,7 +121,7 @@ dialog pre:has(.hot) {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: var(--violet);
+  color: var(--accent-text);
   text-decoration: none;
   font-size: 14px;
 }
@@ -138,4 +133,84 @@ dialog [role='alert'] {
 }
 dialog textarea {
   resize: vertical;
+}
+
+/* Keep the request button reachable on laptops and in phone drawers. */
+@media (max-height: 900px) {
+  .right {
+    padding-bottom: 12px;
+  }
+  .author {
+    padding: 12px 0;
+  }
+  .right .section {
+    margin: 10px 0 5px;
+  }
+  .scope {
+    padding-block: 6px;
+  }
+  .view,
+  .usage {
+    padding-block: 9px;
+  }
+  .usage {
+    margin: 2px 0 10px;
+  }
+  .assistant {
+    gap: 9px;
+    padding-top: 0;
+  }
+}
+@media (max-height: 760px) {
+  .author {
+    padding: 8px 0;
+  }
+  .usage {
+    margin-bottom: 6px;
+  }
+  .assistant {
+    gap: 7px;
+  }
+  .assistant select,
+  .assistant textarea {
+    padding: 7px 10px;
+  }
+  .assistant .accent {
+    padding-block: 9px;
+  }
+}
+@media (pointer: coarse) {
+  .app :is(input:not([type='checkbox']), textarea, select) {
+    font-size: 16px;
+  }
+  .scope {
+    min-height: 44px;
+  }
+}
+
+.boardCopy {
+  position: fixed;
+  z-index: 12;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 460px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #262321;
+  color: #faf9f7;
+  border: 1px solid #735343;
+  box-shadow: 0 6px 26px #0005;
+  font-size: 13px;
+}
+.boardCopy button {
+  grid-column: 2;
+  grid-row: 1;
+}
+.boardCopy a {
+  color: var(--accent-text);
 }

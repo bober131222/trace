@@ -3,26 +3,8 @@ import '@fontsource-variable/jetbrains-mono';
 import './style.css';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  Activity,
-  AppWindow,
-  Braces,
-  Check,
-  ChevronDown,
-  Clipboard,
-  ClipboardCheck,
-  FileCode2,
-  FolderGit2,
-  History as Clock,
-  ListChecks,
-  Pencil,
-  Play,
-  Plus,
-  RotateCw,
-  ShieldCheck,
-  Square,
-  X,
-} from 'lucide-react';
+import { ChevronDown, Plus, Square, X } from 'lucide-react';
+import { TraceBrand } from './TraceBrand.js';
 import type { State, Sources } from '../src/api.js';
 import type { Run } from '../src/history.js';
 import type { Plan } from '../src/plan.js';
@@ -34,11 +16,7 @@ import { Editor } from './Editor.js';
 import { Review } from './Review.js';
 
 const online = import.meta.env.MODE === 'showcase';
-const tabs = [
-  ['План', ListChecks],
-  ['Проверка', Activity],
-  ['История', Clock],
-] as const;
+const tabs = ['План', 'Проверка', 'История'] as const;
 const variants = [
   ['boundary', 'Ошибка на границе'],
   ['double', 'Двойной вызов'],
@@ -156,26 +134,20 @@ function App() {
   const needsPlan = !!(task && (!version || changed));
   return (
     <>
-      <header className="top">
+      <header className="top plans-top">
         <div className="wrap">
-          <div className="brand">
-            <svg viewBox="0 0 34 34" fill="none" aria-hidden="true">
-              <rect width="34" height="34" rx="9" fill="#7465ff" />
-              <path d="M7 23h7V11h13M20 19h7" stroke="white" strokeWidth="3.3" />
-            </svg>
-            TRACE
-          </div>
-          <div className="project" title={state?.root}>
-            <FolderGit2 />
-            {state?.project ?? 'Проект'}
-          </div>
+          {online ? (
+            <a className="brand" href="./" aria-label="На главную TRACE"><TraceBrand /></a>
+          ) : (
+            <div className="brand"><TraceBrand /></div>
+          )}
+          <div className="project" title={state?.root}><strong>{state?.project ?? 'Проект'}</strong></div>
           <div className="live">
             <i className={offline ? 'off' : ''} />
             {offline ? 'Нет связи' : online ? 'В браузере' : 'Локально'}
           </div>
           {state && !online && (
             <label className="pick">
-              <AppWindow />
               Задачи <ChevronDown />
               <select
                 aria-label="Недавние задачи"
@@ -195,8 +167,7 @@ function App() {
             </label>
           )}
           <a className="rv-switch" href="?view=studio">Studio</a>
-          {online && <a className="rv-switch" href="./">Карта изменений</a>}
-          {!online && <a className="rv-switch" href="?view=map">Карта изменений</a>}
+          <a className="rv-switch" href={online ? '?exercise=2' : '?view=map'}>Карта изменений</a>
           {online ? (
             <a
               className="download"
@@ -204,7 +175,7 @@ function App() {
               target="_blank"
               rel="noopener"
             >
-              Установить TRACE ↗
+              Установить TRACE
             </a>
           ) : (
             <button
@@ -239,9 +210,8 @@ function App() {
         {!state && !offline && <p>Загружаем проект…</p>}
         {state && !task && (
           <section className="empty">
-            <Braces />
             <h1>Что нужно проверить?</h1>
-            <p>Есть обычные тесты Vitest? <a href="?view=map">Откройте карту проекта без плана</a></p>
+            <p>Есть обычные тесты Vitest? <a href={online ? '?exercise=2' : '?view=map'}>Откройте карту проекта без плана</a></p>
             <p>
               Подключите адаптер и попросите Codex прочитать <code>.trace/CODEX.md</code>. Черновик появится
               здесь автоматически.
@@ -268,17 +238,11 @@ function App() {
             </div>
             <h1>{shown?.task ?? draft.task}</h1>
             <div className="meta">
-              <span>
-                <FileCode2 />
-                {shown?.testFile ?? draft.testFile}
-              </span>
-              <span>
-                <Braces />
-                {shown?.point ?? draft.point}
-              </span>
+              <span>{shown?.testFile ?? draft.testFile}</span>
+              <span>{shown?.point ?? draft.point}</span>
             </div>
             <nav>
-              {tabs.map(([title, Icon], i) => (
+              {tabs.map((title, i) => (
                 <button
                   key={title}
                   aria-current={tab === i ? 'page' : undefined}
@@ -288,7 +252,6 @@ function App() {
                   }}
                   disabled={i === 1 && !version}
                 >
-                  <Icon />
                   {title}
                   {i === 2 && <b>{task.runs.length}</b>}
                 </button>
@@ -319,7 +282,6 @@ function App() {
                     <div className="actions">
                       {!online && (
                         <button disabled={working} onClick={() => editor({ id: task.id, plan: draft, revision: task.revision })}>
-                          <Pencil />
                           Изменить
                         </button>
                       )}
@@ -334,7 +296,6 @@ function App() {
                             })
                           }
                         >
-                          <Check />
                           Утвердить план
                         </button>
                       ) : (
@@ -371,7 +332,6 @@ function App() {
                     <div className="actions">
                       {accepted ? (
                         <span className="accepted">
-                          <ClipboardCheck />
                           Принято
                         </span>
                       ) : (
@@ -381,7 +341,6 @@ function App() {
                             disabled={working||!!task.proposals.length}
                             onClick={() => act('accept', { ...scope, runId: run.id })}
                           >
-                            <Check />
                             Принять результат
                           </button>
                         )
@@ -393,7 +352,6 @@ function App() {
                         </button>
                       ) : (
                         <button className="primary" disabled={offline} onClick={start}>
-                          {run ? <RotateCw /> : <Play />}
                           {run ? 'Повторить проверку' : 'Запустить проверку'}
                         </button>
                       )}
@@ -406,10 +364,7 @@ function App() {
               <>
                 {state.demo && (
                   <section className="variants">
-                    <label>
-                      <FileCode2 />
-                      payment.ts
-                    </label>
+                    <label>payment.ts</label>
                     {variants.map(([id, label]) => (
                       <button
                         key={id}
@@ -484,7 +439,6 @@ function App() {
           }}
           onCancel={() => ask(false)}
         >
-          <ShieldCheck />
           <h2>Доверяете проекту?</h2>
           <p>Vitest выполнит тест и конфигурацию проекта с правами вашего пользователя.</p>
           <code>{state?.root}</code>
@@ -531,7 +485,6 @@ function App() {
                   .catch(() => fail('Скопируйте выделенный текст вручную'))
               }
             >
-              <Clipboard />
               {copied ? 'Скопировано' : 'Скопировать'}
             </button>
           </div>

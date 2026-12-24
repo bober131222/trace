@@ -8,8 +8,8 @@
 .canvas .marquee {
   position: absolute;
   pointer-events: none;
-  background: #ce99ff24;
-  border: 1px solid #dcb4ff;
+  background: #ff784e24;
+  border: 1px solid var(--accent);
   border-radius: 3px;
 }
 .canvas .memo {
@@ -23,12 +23,6 @@
 .canvas .memo.chosen {
   border-color: #ffc675;
   box-shadow: 0 0 0 4px #ffc6751a;
-}
-.canvas .memo button {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  padding: 6px;
 }
 .memo span {
   display: -webkit-box;
@@ -52,10 +46,10 @@
 .canvas .selectionBar b {
   padding-inline: 7px;
   font: 600 12px var(--mono);
-  color: var(--violet);
+  color: var(--accent-text);
 }
 .canvas .selectionBar .ctx {
-  color: var(--violet);
+  color: var(--accent-text);
   font-size: 12px;
   padding: 7px;
 }
@@ -90,7 +84,7 @@
 .canvasKeys dd {
   margin: 0;
   text-align: right;
-  color: var(--violet);
+  color: var(--accent-text);
 }
 @container board (max-width: 795px) {
   .canvas .tools {
@@ -111,7 +105,16 @@
     bottom: 14px;
   }
   .canvas .tools .icon {
+    width: clamp(36px, 10.5cqw, 42px);
+    height: 40px;
+  }
+  .canvas .zoom .icon {
     width: 34px;
+    height: 34px;
+  }
+  .canvas.inspect .zoom,
+  .canvas .proposal ~ .zoom {
+    bottom: 14px;
   }
   .canvas .zoom {
     bottom: 74px;
@@ -129,13 +132,12 @@
     width: 32px;
   }
   .canvas .proposal {
-    bottom: 121px;
+    bottom: 68px;
+    padding: 12px;
   }
-  .canvas .canvasTitle {
-    max-width: calc(100% - 140px);
-  }
+
   .canvas .canvasTitle small {
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .canvas .canvasMap {
     width: 116px;
@@ -174,6 +176,12 @@
 .canvas .canvasTitle {
   max-width: calc(100% - 204px);
 }
+.canvas.inspect .canvasTitle {
+  max-width: calc(100% - 100px);
+}
+.canvas:has(.proposal) .canvasTitle {
+  max-width: calc(100% - 50px);
+}
 .findResults {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -198,22 +206,136 @@
 button.offerContext {
   margin: 3px 0;
   padding: 9px 12px;
-  color: #dec6ff;
-  background: #382d48;
-  border: 1px solid #56436d;
+  color: var(--accent-text);
+  background: #30231f;
+  border: 1px solid #69412f;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 button.offerContext:hover {
-  background: #463657;
+  background: #432d24;
 }
 .proposal small {
   display: block;
   margin-bottom: 10px;
-  color: #d2bedf;
+  color: #cccac8;
 }
 @media (max-width: 545px) {
   .canvas .canvasTitle {
     max-width: calc(100% - 176px);
+  }
+}
+
+/* At overview zoom, keep names readable without changing the map geometry. */
+.compact-graph .node:not(.memo) {
+  padding: 12px;
+}
+.compact-graph .nodehead {
+  height: 26px;
+}
+.compact-graph .tag {
+  font-size: 16px;
+}
+.compact-graph .tag::before {
+  width: 10px;
+  height: 10px;
+}
+.compact-graph .nodeEdit,
+.compact-graph .memoEdit {
+  width: 26px;
+  height: 26px;
+  top: 3px;
+  right: 3px;
+  transform-origin: 80% 34%;
+}
+.compact-graph .nodeEdit svg,
+.compact-graph .memoEdit svg {
+  width: 12px;
+  height: 12px;
+}
+.compact-graph .memo span {
+  padding-right: 32px;
+}
+.compact-graph .node strong {
+  margin: 4px 0 0;
+  font-size: 21px;
+}
+.compact-graph .node small {
+  display: none;
+}
+.compact-graph .node.fresh::before {
+  font-size: 18px;
+}
+
+.emptyBoard {
+  position: absolute;
+  pointer-events: none;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(80%, 340px);
+  text-align: center;
+  text-shadow: 0 2px 6px #000;
+}
+.emptyBoard p {
+  margin: 8px 0 0;
+  color: var(--hint);
+}
+@media (max-height: 490px) {
+  .emptyBoard {
+    display: none;
+  }
+}
+
+.generating {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: 90%;
+  padding: 10px 15px;
+  border-radius: 12px;
+  border: 1px solid #494240;
+  background: #242120;
+  color: #faf9f7;
+  font-size: 13px;
+  pointer-events: none;
+}
+.generating::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .generating::before {
+    animation: studioPulse 1.4s ease-in-out infinite alternate;
+  }
+  .nodeWrap .fresh {
+    animation: studioAppear 0.22s ease-out;
+  }
+}
+@keyframes studioPulse {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+    box-shadow: 0 0 0 4px #ff784e26;
+  }
+}
+@keyframes studioAppear {
+  from {
+    opacity: 0.5;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

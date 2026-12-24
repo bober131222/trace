@@ -1,32 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Shapes,
-  SquareCode,
   Upload,
   ChevronRight,
   ChevronDown,
   Plus,
   SlidersHorizontal,
-  Sparkles,
-  ChartNoAxesColumn,
-  Eye,
   ArrowUpRight,
   Trash2,
   X,
   RotateCcw,
-  FileJson,
   GitCompareArrows,
-  PanelLeft,
-  PanelRight,
   ArrowRight,
-  CircleHelp,
   Download,
 } from 'lucide-react';
 import { Canvas, Glyph, IconBtn, types } from './Canvas';
 import { id, title, agents, demo, restore, compare, additions, same, vacant } from './state';
 import { packet, readReply, usageTotal } from './personal';
-import { Connector, ManageUsage, ModelSelect, Setup } from './Agent';
+import { TraceBrand } from '../../TraceBrand';
+import { AgentAvatar as Avatar } from './AgentAvatar';
+import { Badge, Connector, ManageUsage, ModelSelect, Setup } from './Agent';
 import { connectWindow, execute, providers, isProvider } from './connection';
 import { attach, bindProfile, disconnect, restoreProfiles } from './profiles';
 import { reviewLink } from './exercise';
@@ -36,8 +29,19 @@ import { baselineFor, fromReport, toExpected } from './trace';
 import samples from './iterations.json';
 import './style.css';
 
-import { start, api, codeAt, lookup, useBoard, useSource, contextOf, showcase } from './workspace';
-import { History, Radio, GitBranch, ArrowLeft, RefreshCw, Waypoints } from 'lucide-react';
+import {
+  start,
+  persistDraft,
+  clearDraft,
+  api,
+  codeAt,
+  lookup,
+  useBoard,
+  useSource,
+  contextOf,
+  showcase,
+} from './workspace';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import './workspace.css';
 function download(name, data) {
   const a = document.createElement('a');
@@ -45,22 +49,6 @@ function download(name, data) {
   a.download = name + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2500);
-}
-function Avatar({ i }) {
-  return (
-    <span aria-hidden className={'avatar bot' + (i % 4)}>
-      <svg viewBox="0 0 24 24" fill="currentColor">
-        {i % 3 === 0 ? (
-          <path d="M5 5h14v2h2v3h2v7h-3v3H4v-3H1v-7h2V7h2zM11 2h2v4h-2z" />
-        ) : i % 3 === 1 ? (
-          <path d="M2 4h3v3h14V4h3v15H2zM5 19h4v2H5zm10 0h4v2h-4z" />
-        ) : (
-          <path d="M8 3h8v3h4v4h2v10h-4v-2h-3v2H9v-2H6v2H2V10h2V6h4z" />
-        )}
-        <path d="M6 10h3v5H6zm9 0h3v5h-3z" fill="var(--avatar)" />
-      </svg>
-    </span>
-  );
 }
 function Navigator({ graph, labels, focus, openEdge }) {
   const [query, search] = useState('');
@@ -193,11 +181,18 @@ function Edit({ n, submit, remove }) {
 }
 function App({ old, initial }) {
   const [accounts, storeAccounts] = useState(old.accounts);
+  // A verified connection at startup is not consent to transfer a saved task.
+  // Offer it only to the original profile, until the connection changes.
+  const [draftTarget, setDraftTarget] = useState(
+    old.boardId && old.profiles[0].prompt && !old.accounts[old.profiles[0].id] ? initial : null,
+  );
   function invalidateSession() {
+    setDraftTarget(null);
     storeAccounts((prev) => disconnect(prev, account));
     setProfiles((prev) => prev.map((a) => ({ ...a, include: false })));
   }
   function connected(session) {
+    setDraftTarget(null);
     storeAccounts((prev) => attach(prev, actor.id, session));
     setProfiles((prev) =>
       prev.map((a) => (a.id === actor.id ? bindProfile(a, session) : { ...a, include: false })),
@@ -205,19 +200,25 @@ function App({ old, initial }) {
     close();
   }
   const { key, ws } = old;
+  const draft = useRef({ key, boardId: old.boardId, snapshot: old.snapshot, owned: !old.snapshot });
+  const firstRender = useRef(true);
+  const [copy, showCopy] = useState(null);
+  const [pendingSave, setPendingSave] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const { live, error: sourceError, refresh } = useSource(old);
   const [following, follow] = useState(!showcase);
   const [actual, see] = useState(false);
   const [editingCanvas, setEditingCanvas] = useState(false);
   const [ledger, setLedger] = useState(() => {
     try {
+      if (Array.isArray(old.ledger)) return old.ledger;
       return showcase ? JSON.parse(localStorage.getItem(key + '.usage') || '[]') : [];
     } catch {
       return [];
     }
   });
   useEffect(() => {
-    if (showcase)
+    if (showcase && !old.boardId)
       try {
         localStorage.setItem(key + '.usage', JSON.stringify(ledger.slice(0, 1000)));
       } catch {}
@@ -253,7 +254,7 @@ function App({ old, initial }) {
       plan.nodes.find((n) => n.id === 'signup' || n.name === 'charge')?.id ?? plan.nodes[0]?.id,
     );
   const [tab, setTab] = useState(0),
-    [panel, setPanel] = useState(''),
+    [panel, setPanel] = useState(old.boardId && !plan.nodes.length ? 'right' : ''),
     [pop, setPop] = useState(),
     [toast, inform] = useState(''),
     [persist, setPersist] = useState(true);
@@ -404,6 +405,12 @@ function App({ old, initial }) {
     setProposal(null);
     resetView();
   }
+  function confirmReplacement(question) {
+    return confirm(
+      question +
+        ' Текущие задачи и выбранный контекст всех профилей, а также история правок будут удалены. Скопируйте нужные задачи отдельно.',
+    );
+  }
   function importGraph(g) {
     suggest(null);
     setPlan(g);
@@ -429,7 +436,7 @@ function App({ old, initial }) {
       if (f.size > 8000000) throw Error('Максимальный размер — 8 МБ');
       const raw = JSON.parse(await f.text());
       if (raw?.format === 'trace-studio-v1') {
-        if (confirm('Заменить холст сохранённым планом? Наборы контекста и история правок очистятся.'))
+        if (confirmReplacement('Заменить холст сохранённым планом?'))
           importGraph({ ...restore(raw), reference: true });
         return;
       }
@@ -488,6 +495,7 @@ function App({ old, initial }) {
     if (full || over || (cloud && used >= allowed)) return;
     close();
     run(async (signal) => {
+      setGenerating(true);
       const job = {
         type: 'ask',
         revision: account.revision,
@@ -532,6 +540,7 @@ function App({ old, initial }) {
         if (e.status === 409 && mode === 'chatgpt') invalidateSession();
         throw e;
       } finally {
+        setGenerating(false);
         void reloadUsage().catch((e) => inform(e.message));
       }
     });
@@ -541,20 +550,44 @@ function App({ old, initial }) {
       .then(fn)
       .catch((e) => inform(e.message));
   }
+  // Viewing a saved board must not write sanitized profiles or replace a
+  // newer version. From the first edit, save the graph and ledger together.
+  const boardLedger = old.boardId ? ledger : undefined;
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          ...(showcase ? { plan, base } : {}),
-          profiles: profileList.map(({ usage, ...a }) => a),
-        }),
-      );
-      setPersist(true);
-    } catch {
-      setPersist(false);
+    if (firstRender.current) {
+      firstRender.current = false;
+      if (old.snapshot) return;
     }
-  }, [plan, reference, profileList]);
+    let latest = true;
+    if (old.boardId) setPendingSave(true);
+    persistDraft(draft.current, {
+      ...(showcase ? { plan, base } : {}),
+      profiles: profileList.map(({ usage, ...a }) => a),
+      ledger: boardLedger,
+    })
+      .then((notice) => {
+        if (notice) showCopy(notice);
+        if (latest) setPersist(true);
+      })
+      .catch(() => {
+        if (latest) setPersist(false);
+      })
+      .finally(() => {
+        if (latest) setPendingSave(false);
+      });
+    return () => {
+      latest = false;
+    };
+  }, [plan, reference, profileList, boardLedger]);
+  useEffect(() => {
+    if (!old.boardId || (persist && !pendingSave)) return;
+    function warn(e) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [persist, pendingSave]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => inform(''), 6000);
@@ -629,47 +662,64 @@ function App({ old, initial }) {
   }
   if (pop?.type === 'provider') return <Setup done={connected} close={close} previous={account} />;
   const togglePanel = (v) => setPanel(panel === v ? '' : v);
+  const projectButton = (
+    <button
+      className="project"
+      title={plan.source}
+      disabled={locked}
+      onClick={() => setPop({ type: 'project' })}
+    >
+      <span>{plan.source}</span>
+      <ChevronDown size={14} />
+    </button>
+  );
   return (
     <div className={'app ' + (panel ? 'open-' + panel : '')}>
       <header>
         <div className="brand">
-          <a className="mark" aria-label="Вернуться в TRACE" href={reviewLink}>
-            <WorkflowIcon />
+          <a className="mark" aria-label="Вернуться в TRACE" href={old.boardId ? './' : reviewLink}>
+            <TraceBrand />
           </a>
-          <b>TRACE</b>
-          <span>/</span>
-          <button className="project" disabled={locked} onClick={() => setPop({ type: 'project' })}>
-            {plan.source}
-            <ChevronDown size={14} />
-          </button>
+          <span className="separator" aria-hidden>
+            /
+          </span>
+          {projectButton}
         </div>
-        <div className="tabs">
+        <div className="tabs" role="group" aria-label="Режим работы">
           {['Холст', 'Код', 'Сверка'].map((name, i) => {
-            const I = [Shapes, SquareCode, GitCompareArrows][i];
             return (
               <button
                 key={i}
                 disabled={!!proposal || busy}
                 className={tab === i ? 'on' : ''}
+                aria-pressed={tab === i}
                 onClick={() => {
                   if (i === 2) see(false);
                   setTab(i);
                   setPanel('');
                 }}
               >
-                <I />
                 {name}
               </button>
             );
           })}
         </div>
         <div className="actions">
-          <span className="status" title={ws.project}>
+          <span
+            className="status"
+            role="status"
+            data-warning={!persist || !!board.error || !!board.conflict}
+            title={ws.project}
+          >
             <i />
             {!persist
               ? 'Без сохранения'
               : showcase
-                ? 'Демо'
+                ? old.boardId
+                  ? pendingSave
+                    ? 'Сохранение…'
+                    : 'В браузере'
+                  : 'Демо'
                 : board.conflict
                   ? 'Конфликт'
                   : board.error
@@ -699,27 +749,35 @@ function App({ old, initial }) {
         </div>
       </header>
       <div className="mobile">
-        <IconBtn icon={PanelLeft} label="Агенты" onClick={() => togglePanel('left')} />
-        <button onClick={() => togglePanel('right')}>
+        <button
+          aria-controls="studio-agents"
+          aria-expanded={panel === 'left'}
+          onClick={() => togglePanel('left')}
+        >
+          Агенты
+        </button>
+        {projectButton}
+        <button
+          aria-controls="studio-context"
+          aria-expanded={panel === 'right'}
+          onClick={() => togglePanel('right')}
+        >
           <Avatar i={ai} />
-          {actor.name} · {active}/{all}
-          <PanelRight />
+          <span>{actor.name}</span> · {active}/{all}
         </button>
       </div>
       {panel && <div className="shade" onClick={() => setPanel('')} />}
-      <aside className="left">
+      <aside className="left" id="studio-agents" aria-label="Агенты и компоненты">
         {!showcase && (
           <div className="origin">
             <div className="line">
-              <strong title={ws.project}>
-                <GitBranch size={15} />
-                {ws.project}
-              </strong>
+              <strong title={ws.project}>{ws.project}</strong>
               <IconBtn label="Обновить код" icon={RefreshCw} onClick={refresh} />
             </div>
             <div className="switcher">
               <button
                 className={!actual ? 'here' : ''}
+                aria-pressed={!actual}
                 disabled={locked}
                 onClick={() => {
                   see(false);
@@ -730,6 +788,7 @@ function App({ old, initial }) {
               </button>
               <button
                 className={actual ? 'here' : ''}
+                aria-pressed={actual}
                 disabled={locked || !live || !!sourceError}
                 onClick={() => {
                   setTab(0);
@@ -739,7 +798,6 @@ function App({ old, initial }) {
                   fit((k) => k + 1);
                 }}
               >
-                <Radio />
                 Факт
               </button>
             </div>
@@ -767,7 +825,7 @@ function App({ old, initial }) {
                   disabled={!fact.nodes.length || !!sourceError}
                   className="link"
                   onClick={() => {
-                    if (confirm('Заменить план текущей схемой кода?')) {
+                    if (confirmReplacement('Заменить план текущей схемой кода?')) {
                       importGraph(fact);
                       follow(true);
                     }
@@ -793,16 +851,13 @@ function App({ old, initial }) {
           <button
             key={a.id}
             className={'agent ' + (i === ai ? 'picked' : '')}
+            aria-pressed={i === ai}
             disabled={locked}
             onClick={() => switchAgent(i)}
           >
             <Avatar i={i} />
             <b>{a.name}</b>
-            {i === ai ? (
-              <ChevronRight />
-            ) : (
-              <small>{nodes.filter((n) => a.ids.includes(n.id)).length}</small>
-            )}
+            <small aria-hidden={i === ai}>{nodes.filter((n) => a.ids.includes(n.id)).length}</small>
           </button>
         ))}
         <div className="line section split">
@@ -827,7 +882,6 @@ function App({ old, initial }) {
         <div className="bottom">
           {!showcase && (
             <button disabled={locked} onClick={() => safeAsync(versions)}>
-              <History />
               Версии холста
             </button>
           )}
@@ -843,17 +897,30 @@ function App({ old, initial }) {
             <ArrowLeft />
             Ревью TRACE
           </a>
-          <button onClick={() => setPop({ type: 'help' })}>
-            <CircleHelp />
-            Как это работает
-          </button>
+          <button onClick={() => setPop({ type: 'help' })}>Как это работает</button>
           <button disabled={locked} onClick={() => setPop({ type: 'project' })}>
-            <SlidersHorizontal />
             Проект
           </button>
         </div>
       </aside>
+      {copy && (
+        <div className="boardCopy" role="alert">
+          <span>{copy.message} Ваши правки сохранены в отдельной копии.</span>
+          {copy.original && (
+            <a href={copy.original} target="_blank" rel="noopener">
+              Открыть исходную схему
+            </a>
+          )}
+          <IconBtn label="Закрыть уведомление" icon={X} onClick={() => showCopy(null)} />
+        </div>
+      )}
       <main>
+        {old.boardId && !persist && (
+          <div role="alert" className="studioAlert">
+            Не удалось сохранить схему в браузере. Экспортируйте схему и скопируйте задачи отдельно. Они не
+            входят в экспорт.
+          </div>
+        )}
         {!showcase && (board.conflict || board.error || sourceError) && (
           <div role="alert" className="studioAlert">
             {board.conflict ? (
@@ -911,6 +978,21 @@ function App({ old, initial }) {
             canUndo={past.length > 0 && !locked && !actual}
             canRedo={future.length > 0 && !locked && !actual}
           />
+        )}
+        {generating && (
+          <div className="generating" role="status">
+            Ждём ответ агента
+          </div>
+        )}
+        {old.boardId && tab === 0 && !graph.nodes.length && !graph.notes?.length && (
+          <div className="emptyBoard">
+            <h2>Здесь появится схема</h2>
+            <p>
+              {actor.prompt && session
+                ? 'Проверьте запрос в панели агента и подтвердите отправку. Вы сможете принять или отклонить предложение.'
+                : 'Добавьте узел вручную или опишите задачу в панели агента.'}
+            </p>
+          </div>
         )}
         {tab === 1 && (
           <article>
@@ -991,25 +1073,27 @@ function App({ old, initial }) {
                   refresh();
                 }}
               >
-                <Radio />
                 {base.live ? 'Следим за кодом' : 'Сверять с проектом'}
               </button>
             )}
-            <p>
-              Сравнение по имени и файлу с{' '}
-              {base.live
-                ? 'текущим кодом проекта'
-                : base.sample
-                  ? 'исходной учебной схемой'
-                  : base.reference
-                    ? 'загруженной схемой'
-                    : base.files
-                      ? 'учебной попыткой №' + (base.exampleIndex + 1)
-                      : 'импортированным отчётом TRACE'}
-              . Это статические связи. {base.partial && 'Снимок неполный.'}
-            </p>
+            {base.empty ? (
+              <p>Импортируйте отчёт TRACE, чтобы сравнить схему с кодом проекта.</p>
+            ) : (
+              <p>
+                Сравнение по имени и файлу с{' '}
+                {base.live
+                  ? 'текущим кодом проекта'
+                  : base.sample
+                    ? 'исходной учебной схемой'
+                    : base.reference
+                      ? 'загруженной схемой'
+                      : base.files
+                        ? 'учебной попыткой №' + (base.exampleIndex + 1)
+                        : 'импортированным отчётом TRACE'}
+                . Это статические связи. {base.partial && 'Снимок неполный.'}
+              </p>
+            )}
             <button className="soft" disabled={locked} onClick={() => setPop({ type: 'import' })}>
-              <FileJson />
               Сверить с новым отчётом
             </button>
             {plan.sample && (
@@ -1030,40 +1114,41 @@ function App({ old, initial }) {
               </div>
             )}
             <div className="checks">
-              {compare(plan, base).map(({ from, to, state }, i) => (
-                <button
-                  className="line"
-                  key={i}
-                  aria-disabled={!site({ from, to, state })}
-                  onClick={() => {
-                    const loc = site({ from, to, state });
-                    if (loc) safeAsync(() => openLocation(loc));
-                  }}
-                >
-                  <span>
-                    {title(from)} → {title(to)}
-                    <small>
-                      {from.file} → {to.file}
-                    </small>
-                  </span>
-                  <b className={state}>
-                    {
+              {!base.empty &&
+                compare(plan, base).map(({ from, to, state }, i) => (
+                  <button
+                    className="line"
+                    key={i}
+                    aria-disabled={!site({ from, to, state })}
+                    onClick={() => {
+                      const loc = site({ from, to, state });
+                      if (loc) safeAsync(() => openLocation(loc));
+                    }}
+                  >
+                    <span>
+                      {title(from)} → {title(to)}
+                      <small>
+                        {from.file} → {to.file}
+                      </small>
+                    </span>
+                    <b className={state}>
                       {
-                        matched: 'Совпадает',
-                        missing: 'Нет в снимке',
-                        extra: 'Вне плана',
-                        unknown: 'Мало данных',
-                      }[state]
-                    }{' '}
-                    {site({ from, to, state }) ? '↗' : ''}
-                  </b>
-                </button>
-              ))}
+                        {
+                          matched: 'Совпадает',
+                          missing: 'Нет в снимке',
+                          extra: 'Вне плана',
+                          unknown: 'Мало данных',
+                        }[state]
+                      }{' '}
+                      {site({ from, to, state }) ? '↗' : ''}
+                    </b>
+                  </button>
+                ))}
             </div>
           </article>
         )}
       </main>
-      <aside className="right">
+      <aside className="right" id="studio-context" aria-label="Контекст и запрос">
         <div className="line author">
           <Avatar i={ai} />
           <h2>{actor.name}</h2>
@@ -1081,16 +1166,19 @@ function App({ old, initial }) {
               {active}/{all}
             </span>
           </h3>
-          <button
-            className="link"
-            disabled={locked}
-            onClick={() => update({ ids: active === all ? [] : nodes.map((n) => n.id) })}
-          >
-            {active === all ? 'Снять все' : 'Выбрать все'}
-          </button>
+          {!!all && (
+            <button
+              className="link"
+              disabled={locked}
+              onClick={() => update({ ids: active === all ? [] : nodes.map((n) => n.id) })}
+            >
+              {active === all ? 'Снять все' : 'Выбрать все'}
+            </button>
+          )}
         </div>
         {offer}
         <div className="contexts">
+          {!all && <small>Здесь появятся узлы схемы. Вы сможете выбрать, какие из них увидит агент.</small>}
           {nodes.map((n) => {
             const checked = actor.ids.includes(n.id);
             return (
@@ -1098,13 +1186,13 @@ function App({ old, initial }) {
                 role="switch"
                 aria-checked={checked}
                 className="scope"
+                title={title(n) + (n.file ? ' · ' + n.file : '')}
                 key={n.id}
                 disabled={locked}
                 onClick={() =>
                   update({ ids: checked ? actor.ids.filter((k) => k !== n.id) : [...actor.ids, n.id] })
                 }
               >
-                <Glyph kind={n.kind} />
                 <span>
                   {title(n)}
                   <small>{n.file || 'Без файла'}</small>
@@ -1138,7 +1226,6 @@ function App({ old, initial }) {
             })
           }
         >
-          <Eye />
           Посмотреть контекст
           <ChevronRight />
         </button>
@@ -1149,7 +1236,6 @@ function App({ old, initial }) {
             setPop({ type: 'usage' });
           }}
         >
-          <ChartNoAxesColumn />
           Токены <small>{usage.length ? total('input') + ' / ' + total('output') : 'Нет данных'}</small>
           <ChevronRight />
         </button>
@@ -1160,19 +1246,40 @@ function App({ old, initial }) {
             </button>
           )}
           <div className="line">
-            <h3>
-              <Sparkles />
-              {providers[mode].name}
-            </h3>
+            <div className="providerTitle">
+              <Badge id={mode} />
+              <h3>{providers[mode].name}</h3>
+            </div>
             <button disabled={locked} className="link" onClick={() => setPop({ type: 'provider' })}>
               Сменить агента
             </button>
           </div>
-          {!session && (
-            <small role="alert">
-              Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в браузере.
-            </small>
-          )}
+          {!session &&
+            (draftTarget && actor.id === old.profiles[0].id && actor.prompt ? (
+              <>
+                <small>Черновик сохранён. Можно перенести только текст, без узлов и кода.</small>
+                <button
+                  className="soft"
+                  disabled={locked}
+                  onClick={() => {
+                    connected(draftTarget);
+                    update({
+                      prompt: actor.prompt,
+                      privateDraft: actor.privateDraft,
+                      ids: [],
+                      include: false,
+                    });
+                  }}
+                >
+                  Использовать с {providers[draftTarget.provider].name} ·{' '}
+                  {draftTarget.models.find((m) => m.id === draftTarget.model)?.name ?? draftTarget.model}
+                </button>
+              </>
+            ) : (
+              <small role="alert">
+                Профиль отключён. Нажмите «Сменить агента» и выберите модель. Черновик останется в браузере.
+              </small>
+            ))}
           {account.accountLabel && <small>{account.accountLabel}</small>}
           <ModelSelect
             models={account.models}
@@ -1190,12 +1297,24 @@ function App({ old, initial }) {
             <details>
               <summary>Прежний черновик · не отправляется</summary>
               <textarea aria-label="Прежний черновик" readOnly value={actor.privateDraft} />
+              {old.boardId && session && !actor.prompt && (
+                <button
+                  className="link"
+                  disabled={locked}
+                  onClick={() =>
+                    update({ prompt: actor.privateDraft, privateDraft: '', ids: [], include: false })
+                  }
+                >
+                  Использовать черновик
+                </button>
+              )}
               <button className="link" disabled={locked} onClick={() => update({ privateDraft: '' })}>
                 Удалить черновик
               </button>
             </details>
           )}
           <textarea
+            aria-label="Что изменить в архитектуре?"
             placeholder="Что изменить в архитектуре?"
             disabled={locked || !session}
             rows="2"
@@ -1390,22 +1509,24 @@ function App({ old, initial }) {
                 <button className="primary">Сохранить</button>
               </form>
               <p>
-                Замена холста очищает историю правок, ввод и подборки контекста. Статистика профилей
-                останется.
+                Замена холста удалит историю правок, текущие задачи и выбранный контекст всех профилей.
+                Статистика сохранится.
               </p>
+              {!old.boardId && (
+                <button
+                  className="row"
+                  onClick={() => {
+                    if (confirmReplacement('Заменить холст учебным примером?')) importGraph(demo);
+                  }}
+                >
+                  <RotateCcw />
+                  Открыть пример регистрации
+                </button>
+              )}
               <button
                 className="row"
                 onClick={() => {
-                  if (confirm('Заменить холст учебным примером?')) importGraph(demo);
-                }}
-              >
-                <RotateCcw />
-                Открыть пример регистрации
-              </button>
-              <button
-                className="row"
-                onClick={() => {
-                  if (confirm('Заменить текущий холст пустым?'))
+                  if (confirmReplacement('Заменить текущий холст пустым?'))
                     importGraph({ title: 'Новая схема', source: 'Проект', nodes: [], edges: [] });
                 }}
               >
@@ -1414,18 +1535,26 @@ function App({ old, initial }) {
               </button>
               <button
                 className="row danger"
-                onClick={() => {
+                disabled={pendingSave}
+                onClick={async () => {
                   if (
                     confirm(
-                      'Очистить локальные настройки браузера? Версии и статистика останутся в базе TRACE.',
+                      old.boardId
+                        ? 'Удалить эту схему, её черновики и статистику из браузера?'
+                        : 'Очистить локальные настройки браузера? Версии и статистика останутся в базе TRACE.',
                     )
                   ) {
-                    localStorage.removeItem(key);
-                    location.reload();
+                    try {
+                      await clearDraft(draft.current);
+                      if (old.boardId) location.replace('?view=studio');
+                      else location.reload();
+                    } catch (e) {
+                      alert(e.message);
+                    }
                   }
                 }}
               >
-                Сбросить данные браузера
+                {old.boardId ? 'Удалить эту схему' : 'Сбросить данные браузера'}
               </button>
             </>
           )}
@@ -1669,7 +1798,7 @@ function App({ old, initial }) {
               <button
                 className="row"
                 onClick={() => {
-                  if (confirm('Заменить текущий план, подборки и историю правок?')) importGraph(pop.g);
+                  if (confirmReplacement('Заменить холст данными отчёта?')) importGraph(pop.g);
                 }}
               >
                 Заменить холст данными отчёта
@@ -1699,6 +1828,7 @@ function App({ old, initial }) {
                 Связи для плана TRACE
                 <Download />
               </button>
+              <p>Задачи профилей не входят в экспорт. Скопируйте их отдельно.</p>
               <p>
                 Второй файл содержит фрагмент expectedEdges. Добавьте его к существующему плану с тестами.
                 Холст не меняет файлы проекта.
@@ -1721,20 +1851,16 @@ function App({ old, initial }) {
     </div>
   );
 }
-function WorkflowIcon() {
-  return (
-    <svg viewBox="0 0 34 34">
-      <path d="M7 25V12Q7 7 12 7H26M16 25V17H26" fill="none" stroke="currentColor" strokeWidth="3.7" />
-      <path d="M4 22h6v6H4zm9 0h6v6h-6zM23 4h6v6h-6zm0 10h6v6h-6z" fill="currentColor" />
-    </svg>
-  );
-}
 const root = createRoot(document.getElementById('root'));
-function launch(initial) {
+function launch(initial, task) {
+  const prompt = showcase && typeof task === 'string' ? task.trim() : undefined;
   root.render(<p className="loader">Открываем TRACE Studio…</p>);
-  start()
+  start(prompt)
     .then((old) => {
       Object.assign(old, restoreProfiles(old.profiles, initial));
+      // Only a freshly typed task belongs to the account just connected.
+      // Saved drafts still go through the normal profile isolation checks.
+      if (prompt) old.profiles[0].prompt = prompt;
       root.render(<App old={old} initial={initial} />);
     })
     .catch((e) =>
@@ -1742,6 +1868,11 @@ function launch(initial) {
         <section className="loader">
           <h2>Не удалось открыть Studio</h2>
           <p>{e.message}</p>
+          {showcase && (
+            <a className="chatLink" href="?view=studio">
+              К началу Studio
+            </a>
+          )}
           <button className="primary" onClick={() => location.reload()}>
             Повторить
           </button>

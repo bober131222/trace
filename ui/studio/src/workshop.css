@@ -1,0 +1,83 @@
+.startPage {
+  position: relative;
+  isolation: isolate;
+}
+.startPage:before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 29% 42% at var(--beam-x, 50%) var(--beam-y, 54%),
+    #ff965311,
+    transparent
+  );
+}
+.workshop canvas,
+.workshopStill {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+.workshop:not([data-live]) canvas,
+.workshop[data-live] .workshopStill {
+  visibility: hidden;
+}
+.workshop canvas {
+  filter: drop-shadow(0 13px 15px #130a0580);
+}
+.startPage .workshop .toy,
+.startPage .workshop .toy:hover:not(:disabled) {
+  position: absolute;
+  bottom: 8%;
+  width: 26%;
+  height: 70%;
+  background: transparent;
+  z-index: 3;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 38%;
+  -webkit-tap-highlight-color: transparent;
+}
+.workshop .toy1 {
+  left: 9%;
+}
+.startPage .workshop .toy0 {
+  left: 36%;
+  width: 28%;
+  height: 80%;
+}
+.workshop .toy2 {
+  right: 9%;
+}
+.workshop .toy span {
+  position: absolute;
+  bottom: 100%;
+  border-radius: 16px;
+  font-size: clamp(11px, 1vw, 14px);
+  padding: 5px 13px;
+  white-space: nowrap;
+  background: var(--toy);
+  color: #171618;
+  font-weight: 780;
+  line-height: 1.4;
+  box-shadow: 0 6px 28px #100f10a0;
+}
+.startPage main > p {
+  min-height: 3em;
+}
+.startPage main > p strong {
+  color: var(--toy);
+}
+@media (prefers-reduced-motion: reduce) {
+  .startPage .workshop .plushOrbit {
+    transform: rotate(-8deg);
+  }
+  .startPage::before {
+    display: none;
+  }
+}

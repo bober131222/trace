@@ -52,3 +52,18 @@ test('unsupported edits cannot be presented as a successful proposal', () => {
     readReply(JSON.stringify({ ...reply, renameNodes: [{ id: 'n1', name: 'x' }] }), data),
   );
 });
+
+test('a blank board has no existing link example to copy from another context', () => {
+  const clean = packet({ ...input, nodes: [], edges: [] });
+  assert.doesNotMatch(clean.text, /"n1"|signup|sendEmail/);
+  const result = readReply(
+    JSON.stringify({
+      ...reply,
+      nodes: [...reply.nodes, { id: 'x', kind: 'service', name: 'worker', file: 'worker.ts' }],
+      edges: [{ from: 'q', to: 'x' }],
+      removeEdges: [],
+    }),
+    clean,
+  );
+  assert.deepEqual(result.edges, [{ from: result.nodes[0].id, to: result.nodes[1].id }]);
+});
