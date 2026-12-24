@@ -80,8 +80,8 @@ test('public and signed-in lists are paginated, expose only required fields and 
         ]),
   );
   expect(await githubUser(token)).toBe('User');
-  expect(await listRepositories({ user: 'User', page: 2 })).toEqual([info]);
-  expect(await listRepositories({ token })).toEqual([info]);
+  expect(await listRepositories({ user: 'User', page: 2 })).toEqual({ repos: [info], more: false });
+  expect(await listRepositories({ token })).toEqual({ repos: [info], more: false });
   expect(calls.mock.calls.map(([url]) => url)).toEqual([
     'https://api.github.com/user',
     'https://api.github.com/users/User/repos?per_page=50&page=2&sort=updated',
@@ -211,4 +211,11 @@ test('reports missing supported sources before any file downloads', async () => 
   const calls = mock((url) => metadata(url, [{ ...file, path: 'README.md' }]) ?? new Response(contents));
   await expect(githubSnapshot({ repo })).rejects.toThrow(/В репозитории нет/);
   expect(calls).toHaveBeenCalledTimes(3);
+});
+
+test('a disabled project on a full page does not hide the next page', async () => {
+  mock(() => Response.json([...Array.from({ length: 49 }, () => info), { ...info, disabled: true }]));
+  const { repos, more } = await listRepositories({ user: 'User' });
+  expect(repos).toHaveLength(49);
+  expect(more).toBe(true);
 });

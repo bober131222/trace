@@ -416,3 +416,8 @@
     font-size: 12px;
   }
 }
+@media (max-width: 875px) {
+  .startPage .startLinks a {
+    display: none;
+  }
+}

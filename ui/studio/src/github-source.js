@@ -125,9 +125,10 @@ export async function listRepositories({ user, token, page = 1, signal }) {
     signal,
   });
   if (!Array.isArray(result)) throw Error(invalid);
-  return result
+  const repos = result
     .filter((item) => !item?.disabled && item?.permissions?.pull !== false)
     .map((item) => repository(item, token));
+  return { repos, more: result.length === 50 };
 }
 
 export async function githubSnapshot({ repo, token, signal, onProgress }) {

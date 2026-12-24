@@ -17,7 +17,7 @@ test('Вход и выбор папки ведут к коду проекта б
     await writeFile(join(root, 'readme.md'), 'not supported');
     await page.goto(web);
     await expect(page.locator('.startComposer,.namePin,.smallTeam,#inspect')).toHaveCount(0);
-    await button(page, 'Открыть проект').click();
+    await button(page, 'Подключить ИИ').click();
     await expect(page.getByLabel('Папка проекта')).toHaveCount(0);
     await setup(page, origin, true);
     const picker = page.getByLabel('Папка проекта');

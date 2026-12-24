@@ -68,7 +68,7 @@ function ReviewPreview() {
   );
 }
 
-export function StartPage({ login, example }) {
+export function StartPage({ login, example, github }) {
   const [review, setReview] = useState(location.hash === '#inspect');
   const story = useStory();
   const [hasBoards] = useState(() => listBoards().length > 0);
@@ -104,7 +104,7 @@ export function StartPage({ login, example }) {
               GitHub <ArrowUpRight />
             </a>
             <button className="taskLink" onClick={() => login()}>
-              Войти <ArrowRight />
+              Подключить ИИ <ArrowRight />
             </button>
           </div>
         </nav>
@@ -117,9 +117,12 @@ export function StartPage({ login, example }) {
                 <h1>
                   Ваш код на одной схеме<span>.</span>
                 </h1>
-                <p>Узнайте, как связаны файлы и функции. Обсудите изменения с ИИ прямо на карте проекта.</p>
+                <p>
+                  Откройте репозиторий с GitHub и проследите связи между файлами и функциями прямо в
+                  браузере.
+                </p>
                 <div className="launchActions">
-                  <button onClick={() => login()}>
+                  <button onClick={github}>
                     Открыть проект <ArrowRight />
                   </button>
                   <a href="?view=studio&example=architecture">
@@ -128,7 +131,7 @@ export function StartPage({ login, example }) {
                 </div>
                 {hasBoards && <SavedBoards />}
               </section>
-              <Workshop story={story} />
+              <Workshop />
             </>
           )}
         </main>
