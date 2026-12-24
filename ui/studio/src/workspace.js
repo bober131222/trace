@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exercise, paymentMap } from './exercise';
 import { fromReport } from './trace';
+import { projectIndex, projectMatches } from './project-graph';
 import { agents, demo, id } from './state';
 
 export const showcase = import.meta.env.MODE === 'showcase';
@@ -43,23 +44,23 @@ function mapOf(data, ws) {
   const plan = view('auto');
   const imports = plan.nodes.some((n) => n.kind !== 'module') ? view('imports') : plan;
   const calls = plan === imports ? view('calls') : plan;
-  const callSites = {};
-  const chosen = new Set([...calls.edges, ...imports.edges].map((e) => e.from + '>' + e.to));
-  for (const e of graph.edges) {
-    const k = e.from + '>' + e.to;
-    if (chosen.has(k) && e.resolution === 'resolved') callSites[k] ??= e.line;
-  }
   return {
+    rawGraph: graph,
+    sourceFiles: data.sourceFiles,
     plan,
     calls,
     imports,
-    callSites,
+    callSites: projectIndex(graph).callSites,
     fingerprint: data.fingerprint,
     projectId: data.projectId,
   };
 }
 export function lookup(live, node) {
   if (!live || !node) return;
+  if (live.rawGraph) {
+    const matches = projectMatches(live.rawGraph, node).filter((n) => n.name === node.name);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   const layer = node.kind === 'module' ? live.imports : live.calls;
   const matches = (layer ?? live.plan).nodes.filter(
     (n) =>

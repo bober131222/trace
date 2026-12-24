@@ -219,7 +219,10 @@ export function registerStudio(
     const fresh = await snapshot();
     const { fingerprint } = fresh;
     if (query.data.fingerprint === fingerprint) return { projectId, fingerprint };
-    return { projectId, fingerprint, graph: analyze(fresh).graph };
+    // Count only Git-visible, allowed source entries. Excluded names and contents
+    // must not leak into the Studio inventory, even when analysis is incomplete.
+    const sourceFiles = Object.keys(fresh.files).filter((file) => /\.[cm]?[jt]sx?$/i.test(file)).length;
+    return { projectId, fingerprint, sourceFiles, graph: analyze(fresh).graph };
   });
 
   app.get('/api/studio/code', async (req, reply) => {
