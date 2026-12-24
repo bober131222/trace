@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACE · Ревью кешбэка</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#1b2130;font:16px/1.5 system-ui,sans-serif}
+main{width:min(980px,94%);margin:0 auto 60px}header,footer,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{height:80px;border-bottom:1px solid #d5dbe5}strong{font-size:21px;letter-spacing:3px}strong:before{content:'↳';color:#5342db;margin-right:8px}
+small,.small{color:#596578;font-size:13px}h1{font-size:clamp(24px,4vw,36px);line-height:1.16;letter-spacing:-.04em;margin:28px 0 15px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:26px 0;color:#5f6a7c}nav span{font-size:14px;padding-top:9px;border-top:3px solid #d9deea}
+nav .current{color:#5034ca;border-color:currentColor;font-weight:650}nav .past{color:#167558;border-color:currentColor}
+section{padding:clamp(14px,3vw,26px);background:white;border:1px solid #dce1ea;border-radius:16px}
+h2{font-size:20px;letter-spacing:-.02em;margin:0}p{margin:8px 0 16px;max-width:76ch}button{font:inherit;cursor:pointer;background:#523bcd;color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:600}
+button:hover{filter:brightness(.91)}button:focus-visible{outline:3px solid #ec8e25;outline-offset:3px}
+#back{color:#3f4860;background:#e6e9ef}footer{margin-top:22px}
+#flow{border-radius:11px;background:radial-gradient(#d7dce9 1px,transparent 1px) 0 0/14px 14px,#f5f7fc;display:flex;align-items:center;justify-content:center;padding:24px 12px;gap:18px;margin:20px 0}
+#flow b{background:#fff;border:1px solid #c8d0e0;padding:13px 20px;border-radius:9px;font:600 16px/1.5 monospace}#flow i{color:#576989;font-size:24px;font-style:normal}
+#flow .bad,.bad{color:#ae303d;border-color:#da808a;background:#fff2f3}.good{color:#137656}code,pre{font:14px/1.6 ui-monospace,monospace}
+pre{margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere;background:#1d2332;color:#edf2ff;padding:17px;border-radius:9px}
+table{width:100%;border-collapse:collapse;font-size:15px;text-align:left;font-variant-numeric:tabular-nums}td,th{padding:11px;border-bottom:1px solid #e6e9f1}
+th{font-size:13px;color:#58657a;font-weight:550}td:last-child,th:last-child{text-align:right}#note{margin:16px 0 0;color:#566175}
+@media(max-width:630px){#flow{flex-direction:column;gap:4px}#flow i{transform:rotate(90deg)}td,th{padding:9px 3px;font-size:12px}nav span{font-size:11px}button{font-size:14px}footer{gap:8px}#next{flex:auto}header{height:68px}}
+</style>
+<main>
+<header><strong>TRACE</strong><small>Демо · Ревью задачи № 01</small></header>
+<h1>Кешбэк за успешную оплату</h1>
+<nav aria-label="Этапы"><span>01 Задача</span><span>02 План</span><span>03 Проверка</span><span>04 Повтор</span></nav>
+<section aria-live="polite">
+<div class="line"><h2 id="title"></h2><small id="score"></small></div>
+<p id="intro"></p>
+<div id="flow"></div>
+<table><thead><tr><th>Оплата</th><th>План</th><th>Вызовы credit</th><th>Результат</th></tr></thead><tbody id="rows"></tbody></table>
+<pre id="snippet"></pre>
+<p id="note"></p>
+</section>
+<footer><button id="back">Назад</button><button id="next"></button></footer>
+<p class="small">Локальный пример. Две версии кода подготовлены заранее. Браузер выполняет функции и считает вызовы. Подключения к агенту и реальных платежей нет.</p>
+</main>
+<script src="payment.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const steps = [
+  ['Задание для Codex', '«Добавь кешбэк 5% за успешные платежи от 1 000 ₽ включительно. Используй CashbackService.credit ровно один раз. Для отклонённых и меньших платежей начислений быть не должно. Сначала покажи план».', 'Открыть план'],
+  ['План проверки', 'Проверьте примеры, предложенные агентом. На границе ожидается один вызов, как и для платежа выше порога. В двух остальных случаях вызовов быть не должно.', 'Утвердить и проверить'],
+  ['На пороге пропущено начисление', 'В коде есть вызов credit, но при оплате ровно 1 000 ₽ функция выходит раньше. Условие исключило и сам порог.', 'Проверить исправление'],
+  ['Порог включён в расчёт', 'Повторный запуск использует те же четыре ожидания. При 1 000 ₽ вызов теперь состоялся ровно один раз.', 'Принять проверку'],
+  ['Ревью завершено', 'В первой версии прошли 3 примера из 4. После замены <= на < прошли все четыре. Это вывод только для проверенных входных данных.', 'Начать заново']
+];
+const amount = value => value.toLocaleString('ru-RU') + ' ₽';
+let step = 0;
+let results;
+function render() {
+  const [title, intro, next] = steps[step];
+  document.querySelectorAll('nav span').forEach((item, i) => {
+    item.className = i < step ? 'past' : i === step ? 'current' : '';
+  });
+  const impl = step === 2 ? firstAttempt : corrected;
+  results = step < 2 ? null : scenarios.map(s => check(impl, s));
+  const failed = results && !results[0].passed;
+  el('title').textContent = title;
+  el('intro').textContent = intro;
+  el('score').textContent = results ? 'Совпало ' + results.filter(r => r.passed).length + ' из 4' : 'Порог · 1 000 ₽';
+  el('flow').innerHTML = '<b>pay(1000)</b><i>→</i>' +
+    (failed ? '<b class="bad">credit не вызван</b>' : '<b>credit(1000)</b>') +
+    '<i>→</i><b>' + amount(results ? results[0].reward : 50) + '</b>';
+  el('rows').innerHTML = scenarios.map((s, i) => {
+    const r = results?.[i];
+    return '<tr class="' + (r && !r.passed ? 'bad' : '') + '"><td>' + amount(s.amount) +
+      (s.approved ? '' : ' · отказ') + '</td><td>' + amount(s.expectedReward) +
+      '</td><td>' + (r ? r.calls.length : s.expectedCalls.length + ' по плану') +
+      '</td><td>' + (r ? (r.passed ? '✓ ' : '✕ ') + amount(r.reward) : '—') + '</td></tr>';
+  }).join('');
+  el('snippet').hidden = !results;
+  el('snippet').textContent = results ? impl.toString() : '';
+  el('note').textContent = [
+    'До написания кода договоримся, что должно произойти при оплате ровно 1 000 ₽.',
+    'После утверждения все версии кода проверяются по одному плану.',
+    'Замечание агенту → Исправь границу в pay. Оставь план и остальные условия без изменений.',
+    'Проверьте исправленную строку и оба случая без начислений перед принятием.',
+    'Подтверждение относится к этому демо и не меняет Git.'
+  ][step];
+  el('back').hidden = step === 0;
+  el('next').textContent = next;
+}
+el('next').onclick = () => {step = (step + 1) % steps.length;render()};
+el('back').onclick = () => {if (step) step--;render()};
+render();
+</script>
+</html>
