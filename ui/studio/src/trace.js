@@ -66,6 +66,7 @@ export function fromReport(raw) {
       file,
       name,
       line,
+      ...(Number.isInteger(node.end) && node.end >= line ? { end: node.end } : {}),
       kind: kind === 'module' ? 'module' : test ? 'test' : 'function',
     });
   }

@@ -43,6 +43,20 @@ const reply = (suggestion, data = {}) =>
     ...data,
   });
 
+test('the generation grammar separates new IDs from existing ones and supports explicit single-node edits', () => {
+  const body = buildRequest({ ...request, prompt: 'Добавь один новый узел с id worker между a и b' });
+  const { properties, required } = body.format;
+  assert.deepEqual(required, ['removeEdges', 'edges', 'nodes', 'message']);
+  assert.equal(properties.nodes.maxItems, 1);
+  const allowed = properties.nodes.items.properties.id.enum;
+  assert.ok(allowed.includes('worker'));
+  assert.ok(!allowed.includes('a') && !allowed.includes('b'));
+  assert.equal(body.options.temperature, 0);
+  const other = buildRequest({ ...request, prompt: 'Опиши альтернативный план с id a' });
+  assert.equal(other.format.properties.nodes.maxItems, 8);
+  assert.ok(!other.format.properties.nodes.items.properties.id.enum.includes('a'));
+});
+
 test('only selected nodes and enclosed edges go into a fresh user message', () => {
   const body = buildRequest(request);
   assert.deepEqual(
@@ -91,6 +105,7 @@ test('a chat call targets only loopback and remaps all new references', async (t
   assert.deepEqual(result, {
     message: change.message,
     nodes: [{ ...queue, id }],
+    removeEdges: [],
     edges: [
       { from: 'a', to: id },
       { from: id, to: 'b' },
@@ -98,6 +113,23 @@ test('a chat call targets only loopback and remaps all new references', async (t
     input: 111,
     output: 42,
   });
+});
+
+test('only selected directed edges can be removed, with no contradictory addition', async (t) => {
+  const edge = { from: 'a', to: 'b' };
+  let edit = { ...change, removeEdges: [edge] };
+  t.mock.method(globalThis, 'fetch', async () => reply(edit));
+  assert.deepEqual((await ask(buildRequest(request))).removeEdges, [edge]);
+  for (const invalid of [
+    { removeEdges: [{ from: 'a', to: 'hidden' }] },
+    { removeEdges: [{ from: 'b', to: 'a' }] },
+    { removeEdges: [edge], edges: [edge] },
+    { removeEdges: [edge, edge] },
+    { removeEdges: 'all' },
+  ]) {
+    edit = { ...change, ...invalid };
+    await assert.rejects(ask(buildRequest(request)), /некорректное/);
+  }
 });
 
 test('abort propagates without fallback or retry', async (t) => {
@@ -140,8 +172,7 @@ test('rejects invalid changes and malformed or incomplete responses atomically',
   ];
   let respond;
   t.mock.method(globalThis, 'fetch', async () => respond());
-  for (respond of invalid)
-    await assert.rejects(ask(buildRequest(request)), /некорректное|большой|HTTP 500/);
+  for (respond of invalid) await assert.rejects(ask(buildRequest(request)), /некорректное|большой|HTTP 500/);
 });
 
 test('invalid inputs do not reach Ollama', async (t) => {

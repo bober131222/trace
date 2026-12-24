@@ -1,0 +1,173 @@
+.canvas {
+  container: board / inline-size;
+  outline: none;
+}
+.canvas.box {
+  cursor: crosshair;
+}
+.canvas .marquee {
+  position: absolute;
+  pointer-events: none;
+  background: #ce99ff24;
+  border: 1px solid #dcb4ff;
+  border-radius: 3px;
+}
+.canvas .memo {
+  background: linear-gradient(140deg, #493f2b, #393224);
+  border-color: #77613c;
+  color: #ffe2ad;
+  font-size: 13px;
+  padding: 12px;
+  border-radius: 6px 15px 15px;
+}
+.canvas .memo.chosen {
+  border-color: #ffc675;
+  box-shadow: 0 0 0 4px #ffc6751a;
+}
+.canvas .memo button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 6px;
+}
+.memo span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  line-height: 20px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: 17px;
+}
+.canvas .selectionBar {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 82px;
+  max-width: calc(100% - 12px);
+  border-radius: 12px;
+  white-space: nowrap;
+  padding: 4px;
+}
+.canvas .selectionBar b {
+  padding-inline: 7px;
+  font: 600 12px var(--mono);
+  color: var(--violet);
+}
+.canvas .selectionBar .ctx {
+  color: var(--violet);
+  font-size: 12px;
+  padding: 7px;
+}
+.canvas .hint {
+  max-width: 95%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.canvasMap {
+  position: absolute;
+  width: 164px;
+  right: 22px;
+  bottom: 77px;
+  background: #202023ec;
+  border: 1px solid #414145;
+  border-radius: 11px;
+  box-shadow: 0 5px 24px #0005;
+  cursor: crosshair;
+}
+.canvasKeys {
+  line-height: 1.5;
+  font-size: 13px;
+}
+.canvasKeys div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.canvasKeys dd {
+  margin: 0;
+  text-align: right;
+  color: var(--violet);
+}
+@container board (max-width: 795px) {
+  .canvas .tools {
+    left: 16px;
+    transform: none;
+  }
+  .canvas .canvasMap {
+    top: 79px;
+    right: 14px;
+    bottom: auto;
+    width: 138px;
+  }
+}
+@container board (max-width: 544px) {
+  .canvas .tools {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 14px;
+  }
+  .canvas .tools .icon {
+    width: 34px;
+  }
+  .canvas .zoom {
+    bottom: 74px;
+    right: 12px;
+  }
+  .canvas .selectionBar,
+  .canvas .hint {
+    bottom: 122px;
+  }
+  .canvas .selectionBar .ctx {
+    font-size: 0;
+    gap: 0;
+  }
+  .canvas .selectionBar .icon {
+    width: 32px;
+  }
+  .canvas .proposal {
+    bottom: 121px;
+  }
+  .canvas .canvasTitle {
+    max-width: calc(100% - 140px);
+  }
+  .canvas .canvasTitle small {
+    font-size: 10.5px;
+  }
+  .canvas .canvasMap {
+    width: 116px;
+  }
+}
+@media (max-height: 490px) {
+  .canvas .canvasTitle {
+    top: 8px;
+  }
+  .canvas .canvasTitle small {
+    display: none;
+  }
+  .canvas .history {
+    top: 6px;
+  }
+  .canvas .selectionBar {
+    bottom: auto;
+    top: 50px;
+  }
+  .canvas .proposal {
+    max-height: 48%;
+    bottom: 65px;
+  }
+}
+.canvas.inspect .node {
+  cursor: pointer;
+}
+.canvas.inspect .node:active {
+  cursor: grabbing;
+}
+.canvas.hand .hit,
+.canvas.box .hit,
+.canvas.link .hit {
+  pointer-events: none;
+}

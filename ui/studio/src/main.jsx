@@ -25,21 +25,16 @@ import {
 } from 'lucide-react';
 import { Canvas, Glyph, IconBtn, types } from './Canvas';
 import { id, title, agents, demo, insert, restore, compare, additions, same, vacant } from './state';
-import { buildRequest, ask, models } from './assistant';
+import { packet, readReply, usageTotal } from './personal';
+import { PersonalReview, PersonalOptions } from './Personal';
+import { buildRequest } from './assistant';
 import { fromReport, toExpected } from './trace';
 import samples from './iterations.json';
 import './style.css';
 
-const showcase = import.meta.env.MODE === 'showcase';
-const key = 'trace-studio.1';
-function load() {
-  try {
-    const store = JSON.parse(localStorage.getItem(key));
-    if (store?.plan && store?.profiles?.length) return store;
-  } catch {}
-  return { plan: demo, base: demo, profiles: agents };
-}
-const old = load();
+import { start, api, codeAt, lookup, useBoard, useSource, contextOf, showcase } from './workspace';
+import { History, Radio, GitBranch, ArrowLeft, RefreshCw, Waypoints } from 'lucide-react';
+import './workspace.css';
 function download(name, data) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -154,11 +149,36 @@ function Edit({ n, submit, remove }) {
     </form>
   );
 }
-function App() {
+function App({ old }) {
+  const { key, ws } = old;
+  const { live, error: sourceError, refresh } = useSource(old);
+  const [following, follow] = useState(!showcase);
+  const [actual, see] = useState(false);
+  const [ledger, setLedger] = useState([]);
+  const [profileList, setProfiles] = useState(old.profiles);
+  async function reloadUsage() {
+    if (showcase) return;
+    const response = await api('studio/usage');
+    if (response.projectId !== ws.projectId) throw Error('Открыт другой проект');
+    setLedger(response.usage);
+  }
+  useEffect(() => {
+    void reloadUsage().catch((e) => inform(e.message));
+  }, []);
+  const profiles = profileList.map((a) => ({ ...a, usage: ledger.filter((u) => u.agentId === a.id) }));
+
   const [plan, setPlan] = useState(old.plan),
-    [base, setBase] = useState(old.base);
-  const [profiles, setProfiles] = useState(old.profiles),
-    [ai, setAi] = useState(0),
+    [reference, changeBase] = useState(old.base);
+  const base =
+    following && live
+      ? { ...live.plan, callSites: live.callSites, live: true, partial: !!sourceError || live.plan.partial }
+      : reference;
+  function setBase(next) {
+    follow(false);
+    changeBase(next);
+  }
+
+  const [ai, setAi] = useState(0),
     [sel, setSel] = useState(plan.nodes.find((n) => n.id === 'signup')?.id ?? plan.nodes[0]?.id);
   const [tab, setTab] = useState(0),
     [panel, setPanel] = useState(''),
@@ -171,30 +191,89 @@ function App() {
   const [proposal, setProposal] = useState(),
     [choice, setChoice] = useState(0),
     [edgeID, setEdge] = useState('');
-  const [local, setLocal] = useState(false),
-    [available, setAvailable] = useState([]),
-    [model, setModel] = useState(''),
+  const [available, setAvailable] = useState([]),
     [busy, setBusy] = useState(false),
     controller = useRef();
   const actor = profiles[ai],
-    nodes = plan.nodes,
+    mode = actor.mode ?? 'template',
+    personal = mode === 'manual' || mode === 'codex',
+    model = available.includes(actor.model) ? actor.model : (available[0] ?? ''),
+    nodes = actual && live ? live.plan.nodes : plan.nodes,
     selected = nodes.find((n) => n.id === sel);
   const scope = nodes
     .filter((n) => actor.ids.includes(n.id))
     .map((n) => ({ ...n, code: actor.include ? n.code : undefined }));
-  const edges = plan.edges.filter((l) => actor.ids.includes(l.from) && actor.ids.includes(l.to));
+  const edges = (actual ? live.plan : plan).edges.filter(
+    (l) => actor.ids.includes(l.from) && actor.ids.includes(l.to),
+  );
   const edge =
     edges.find((e) => e.from + '>' + e.to === edgeID) ?? edges.find((e) => e.to === 'mail') ?? edges[0];
   const get = (k) => nodes.find((n) => n.id === k);
   const labels = (e) => title(get(e.from)) + ' → ' + title(get(e.to));
-  const graph = proposal?.graph ?? plan;
+  const graph = proposal?.graph ?? (actual && live ? live.plan : plan);
+  const board = useBoard(old, plan, !!(pop || busy || proposal), (next) => {
+    setPlan(next);
+    setPast([]);
+    setFuture([]);
+    setSel(next.nodes[0]?.id);
+    fit((x) => x + 1);
+  });
+  const liveNode = following && !sourceError ? lookup(live, selected) : undefined;
+  const [snippet, display] = useState();
+  useEffect(() => {
+    display(undefined);
+    if (tab !== 1 || !liveNode) return;
+    const ctrl = new AbortController();
+    codeAt(live, liveNode, liveNode.end, ctrl.signal)
+      .then((result) => {
+        if (!ctrl.signal.aborted) display({ ...result, node: liveNode });
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) inform(e.message);
+      });
+    return () => ctrl.abort();
+  }, [tab, liveNode, live]);
+  async function openLocation(loc) {
+    if (!loc.live) return setPop(loc);
+    const result = await codeAt(live, loc);
+    setPop({ ...loc, code: result.code });
+  }
+
   function site({ from, to, state }) {
-    if (!base.files || !['matched', 'extra'].includes(state)) return null;
+    if ((!base.files && !base.live) || (base.live && sourceError) || !['matched', 'extra'].includes(state))
+      return null;
     const byName = (n) => base.nodes.find((o) => o.name === n.name && o.file === n.file);
     const line = base.callSites[byName(from)?.id + '>' + byName(to)?.id];
-    return line ? { type: 'site', file: from.file, line, code: base.files[from.file] } : null;
+    return line
+      ? { type: 'site', file: from.file, line, live: base.live, code: base.files?.[from.file] }
+      : null;
   }
-  const locked = !!proposal || busy;
+  const locked = !!proposal || busy || !!board.conflict;
+  const agentScope = async (signal) =>
+    actor.include && following && live ? contextOf(live, scope, signal) : scope;
+  function setModel(name) {
+    update({ model: name });
+  }
+  function useProject() {
+    follow(true);
+    see(false);
+    changeBase(plan);
+    resetView();
+  }
+  async function versions() {
+    const data = await api('studio/history');
+    if (data.projectId !== ws.projectId) throw Error('Проект сменился');
+    setPop({ type: 'history', rows: data.history });
+  }
+  async function restoreVersion(version) {
+    const data = await api('studio/board?version=' + version);
+    if (data.projectId !== ws.projectId) throw Error('Проект сменился');
+    if (confirm('Восстановить версию №' + version + ' как новый план?')) {
+      save(data.plan, true);
+      close();
+    }
+  }
+
   function close() {
     setPop(null);
   }
@@ -202,6 +281,7 @@ function App() {
     setProfiles((prev) => prev.map((a, i) => (i === ai ? { ...a, ...delta } : a)));
   }
   function resetView() {
+    see(false);
     fit((v) => v + 1);
     setPanel('');
     setTab(0);
@@ -218,7 +298,7 @@ function App() {
     if (center) resetView();
   }
   function undo() {
-    if (past.length && !locked) {
+    if (past.length && !locked && !actual) {
       setFuture([...future, plan]);
       setPlan(past.at(-1));
       setPast(past.slice(0, -1));
@@ -226,7 +306,7 @@ function App() {
     }
   }
   function redo() {
-    if (future.length && !locked) {
+    if (future.length && !locked && !actual) {
       setPast([...past, plan]);
       setPlan(future.at(-1));
       setFuture(future.slice(0, -1));
@@ -309,21 +389,52 @@ function App() {
     }
   }
   function request() {
-    const req = buildRequest({ role: actor.role, prompt: actor.prompt, model, nodes: scope, edges });
-    setPop({ type: 'request', req });
+    run(async (signal) => {
+      if (actor.include && following && sourceError) throw Error('Обновите снимок перед отправкой кода');
+      const input = {
+        role: actor.role,
+        prompt: actor.prompt,
+        model,
+        nodes: await agentScope(signal),
+        edges,
+      };
+      if (personal) return setPop({ type: 'personal', data: packet(input) });
+      const req = buildRequest(input);
+      setPop({ type: 'request', req });
+    });
   }
-  function send(req) {
+  function previewReply(data) {
+    const removed = (data.removeEdges ?? []).map(labels);
+    preview({
+      graph: additions(plan, data),
+      message: data.message + (removed.length ? ' Удалить связи — ' + removed.join(', ') : ''),
+    });
+  }
+  function send(req, chosenModel) {
     close();
     run(async (signal) => {
-      const data = await ask(req, signal);
-      update({
-        usage: [
-          { model: req.model, input: data.input, output: data.output, at: new Date().toLocaleString('ru') },
-          ...actor.usage,
-        ],
-      });
-      preview({ graph: additions(plan, data), message: data.message });
+      try {
+        const owner = { projectId: ws.projectId, agentId: actor.id };
+        if (chosenModel) {
+          const result = await api(
+            'studio/codex',
+            { ...owner, model: chosenModel, prompt: req.text, requestLimit: actor.requestLimit ?? 3 },
+            signal,
+          );
+          if (!signal.aborted) previewReply(readReply(result.content, req));
+        } else {
+          const data = await api('studio/ask', { ...owner, request: req }, signal);
+          if (!signal.aborted) previewReply(data);
+        }
+      } finally {
+        void reloadUsage().catch((e) => inform(e.message));
+      }
     });
+  }
+  function safeAsync(fn) {
+    Promise.resolve()
+      .then(fn)
+      .catch((e) => inform(e.message));
   }
   function safe(fn) {
     try {
@@ -334,12 +445,18 @@ function App() {
   }
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify({ plan, base, profiles }));
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...(showcase ? { plan, base } : {}),
+          profiles: profileList.map(({ usage, ...a }) => a),
+        }),
+      );
       setPersist(true);
     } catch {
       setPersist(false);
     }
-  }, [plan, base, profiles]);
+  }, [plan, reference, profileList]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => inform(''), 6000);
@@ -364,10 +481,7 @@ function App() {
   const active = scope.length,
     all = nodes.length;
   const usage = actor.usage;
-  const total = (field) =>
-    !usage.length || usage.some((u) => u[field] == null)
-      ? '—'
-      : usage.reduce((a, u) => a + u[field], 0).toLocaleString('ru');
+  const total = (field) => usageTotal(usage, field);
   function editNode(data) {
     if (!data.name) return alert('Укажите имя');
     if (pop.n) save({ ...plan, nodes: nodes.map((n) => (n.id === pop.n.id ? { ...n, ...data } : n)) });
@@ -414,9 +528,10 @@ function App() {
             return (
               <button
                 key={i}
-                disabled={!!proposal}
+                disabled={!!proposal || busy}
                 className={tab === i ? 'on' : ''}
                 onClick={() => {
+                  if (i === 2) see(false);
                   setTab(i);
                   setPanel('');
                 }}
@@ -428,9 +543,19 @@ function App() {
           })}
         </div>
         <div className="actions">
-          <span className="status">
+          <span className="status" title={ws.project}>
             <i />
-            {persist ? 'Локально' : 'Без сохранения'}
+            {!persist
+              ? 'Без сохранения'
+              : showcase
+                ? 'Демо'
+                : board.conflict
+                  ? 'Конфликт'
+                  : board.error
+                    ? 'Не сохранено'
+                    : board.pending
+                      ? 'Сохранение…'
+                      : 'Локально · ' + board.revision}
           </span>
           <button
             aria-label="Импорт"
@@ -462,6 +587,57 @@ function App() {
       </div>
       {panel && <div className="shade" onClick={() => setPanel('')} />}
       <aside className="left">
+        {!showcase && (
+          <div className="origin">
+            <div className="line">
+              <strong title={ws.project}>
+                <GitBranch size={15} />
+                {ws.project}
+              </strong>
+              <IconBtn label="Обновить код" icon={RefreshCw} onClick={refresh} />
+            </div>
+            <div className="switcher">
+              <button
+                className={!actual ? 'here' : ''}
+                disabled={locked}
+                onClick={() => {
+                  see(false);
+                  resetView();
+                }}
+              >
+                План
+              </button>
+              <button
+                className={actual ? 'here' : ''}
+                disabled={locked || !live || !!sourceError}
+                onClick={() => {
+                  setTab(0);
+                  setPanel('');
+                  follow(true);
+                  see(true);
+                  fit((k) => k + 1);
+                }}
+              >
+                <Radio />
+                Факт
+              </button>
+            </div>
+            {actual && (
+              <button
+                className="link"
+                onClick={() => {
+                  if (confirm('Заменить план текущей схемой кода?')) {
+                    importGraph(live.plan);
+                    follow(true);
+                  }
+                }}
+              >
+                Взять за основу
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="line section">
           <h3>Агенты</h3>
           <IconBtn
@@ -507,6 +683,24 @@ function App() {
           ))}
         </div>
         <div className="bottom">
+          {!showcase && (
+            <button disabled={locked} onClick={() => safeAsync(versions)}>
+              <History />
+              Версии холста
+            </button>
+          )}
+          <a
+            className="back"
+            href={
+              showcase
+                ? './'
+                : '?view=map&task=' +
+                  encodeURIComponent(new URLSearchParams(location.search).get('task') || 'default')
+            }
+          >
+            <ArrowLeft />
+            Ревью TRACE
+          </a>
           <button onClick={() => setPop({ type: 'help' })}>
             <CircleHelp />
             Как это работает
@@ -518,21 +712,70 @@ function App() {
         </div>
       </aside>
       <main>
+        {!showcase && (board.conflict || board.error || sourceError) && (
+          <div role="alert" className="studioAlert">
+            {board.conflict ? (
+              <>
+                <span>
+                  Есть параллельная правка · версия {board.conflict.revision}. Скачайте свою копию перед
+                  заменой.
+                </span>
+                <button
+                  className="soft"
+                  onClick={() => download('canvas', { ...plan, format: 'trace-studio-v1' })}
+                >
+                  Скачать
+                </button>
+                <button
+                  className="soft"
+                  onClick={() => {
+                    if (confirm('Заменить этот черновик общей версией?')) board.resolve(false);
+                  }}
+                >
+                  Загрузить общую
+                </button>
+                <button
+                  className="soft"
+                  onClick={() => {
+                    if (confirm('Сохранить вашу копию поверх последней версии?')) board.resolve(true);
+                  }}
+                >
+                  Сохранить мою
+                </button>
+              </>
+            ) : board.error ? (
+              'Не сохранено · ' + board.error
+            ) : (
+              'Снимок не обновлён · ' + sourceError
+            )}
+          </div>
+        )}
+
         {tab === 0 && (
           <Canvas
             {...{ graph, sel, setSel, proposal, answer, fitKey, inform }}
-            modal={busy ? () => {} : setPop}
-            save={busy ? () => {} : save}
+            readOnly={locked || !!pop || actual}
+            inspect={actual ? showNode : undefined}
+            onContext={(ids) => {
+              update({ ids: [...new Set([...actor.ids, ...ids])] });
+              inform('Добавлено в контекст · ' + actor.name);
+            }}
+            modal={locked || actual ? () => {} : setPop}
+            save={locked || actual ? () => {} : save}
             undo={undo}
             redo={redo}
-            canUndo={past.length > 0 && !locked}
-            canRedo={future.length > 0 && !locked}
+            canUndo={past.length > 0 && !locked && !actual}
+            canRedo={future.length > 0 && !locked && !actual}
           />
         )}
         {tab === 1 && (
           <article>
             <h1>Код узла</h1>
-            <p>Фрагменты хранятся на холсте. Импорт отчёта добавляет пути и номера строк без исходников.</p>
+            <p>
+              {liveNode
+                ? 'Код прочитан из актуального снимка проекта. Редактирование изменяет только план.'
+                : 'Здесь можно сохранить фрагмент на холсте. Файлы проекта остаются прежними.'}
+            </p>
             <select
               aria-label="Выбор компонента"
               value={selected?.id ?? ''}
@@ -555,15 +798,28 @@ function App() {
                   </b>
                   <button
                     className="soft"
-                    disabled={locked}
+                    disabled={locked || actual}
                     onClick={() => setPop({ type: 'edit', n: selected })}
                   >
                     Изменить
                   </button>
                 </div>
-                <pre>{selected.code || 'Фрагмент не добавлен'}</pre>
+                {liveNode && snippet?.node === liveNode && (
+                  <>
+                    <small>
+                      Проект · {liveNode.file} · {liveNode.line}–{liveNode.end}
+                    </small>
+                    <pre className="live-source">{snippet.code}</pre>
+                  </>
+                )}
+                {!actual && (!liveNode || selected.code) && (
+                  <>
+                    <small>План</small>
+                    <pre>{selected.code || 'Фрагмент не добавлен'}</pre>
+                  </>
+                )}
                 <h3>Прямые связи</h3>
-                {plan.edges
+                {graph.edges
                   .filter((l) => l.from === sel || l.to === sel)
                   .map((e, i) => (
                     <button
@@ -582,15 +838,30 @@ function App() {
         {tab === 2 && (
           <article>
             <h1>План и снимок</h1>
+            {!showcase && (
+              <button
+                className="link"
+                disabled={locked || !live}
+                onClick={() => {
+                  follow(true);
+                  refresh();
+                }}
+              >
+                <Radio />
+                {base.live ? 'Следим за кодом' : 'Сверять с проектом'}
+              </button>
+            )}
             <p>
               Сравнение по имени и файлу с{' '}
-              {base.sample
-                ? 'исходной учебной схемой'
-                : base.reference
-                  ? 'загруженной схемой'
-                  : base.files
-                    ? 'учебной попыткой №' + (base.exampleIndex + 1)
-                    : 'импортированным отчётом TRACE'}
+              {base.live
+                ? 'текущим кодом проекта'
+                : base.sample
+                  ? 'исходной учебной схемой'
+                  : base.reference
+                    ? 'загруженной схемой'
+                    : base.files
+                      ? 'учебной попыткой №' + (base.exampleIndex + 1)
+                      : 'импортированным отчётом TRACE'}
               . Это статические связи. {base.partial && 'Снимок неполный.'}
             </p>
             <button className="soft" disabled={locked} onClick={() => setPop({ type: 'import' })}>
@@ -622,7 +893,7 @@ function App() {
                   aria-disabled={!site({ from, to, state })}
                   onClick={() => {
                     const loc = site({ from, to, state });
-                    if (loc) setPop(loc);
+                    if (loc) safeAsync(() => openLocation(loc));
                   }}
                 >
                   <span>
@@ -698,17 +969,51 @@ function App() {
             );
           })}
         </div>
-        <button className="view" onClick={() => setPop({ type: 'context' })}>
+        <button
+          className="view"
+          disabled={busy}
+          onClick={() =>
+            run(async (signal) => {
+              const nodes = await agentScope(signal);
+              setPop({
+                type: 'context',
+                data: {
+                  role: actor.role,
+                  nodes: nodes.map(({ id, name, file, line, kind, code }) => ({
+                    id,
+                    name,
+                    file,
+                    line,
+                    kind,
+                    code,
+                  })),
+                  edges,
+                },
+              });
+            })
+          }
+        >
           <Eye />
           Посмотреть контекст
           <ChevronRight />
         </button>
-        <button className="usage" onClick={() => setPop({ type: 'usage' })}>
+        <button
+          className="usage"
+          onClick={() => {
+            safeAsync(reloadUsage);
+            setPop({ type: 'usage' });
+          }}
+        >
           <ChartNoAxesColumn />
           Токены <small>{usage.length ? total('input') + ' / ' + total('output') : 'Нет данных'}</small>
           <ChevronRight />
         </button>
         <div className="assistant">
+          {actual && (
+            <button className="link" onClick={useProject}>
+              Перейти к плану для правок
+            </button>
+          )}
           <div className="line">
             <h3>
               <Sparkles />
@@ -716,15 +1021,17 @@ function App() {
             </h3>
             <select
               aria-label="Режим помощника"
-              value={+local}
+              value={mode}
               disabled={locked}
-              onChange={(e) => setLocal(!!+e.target.value)}
+              onChange={(e) => update({ mode: e.target.value, include: false })}
             >
-              <option value="0">Шаблон</option>
-              {!showcase && <option value="1">Ollama</option>}
+              <option value="template">Шаблон</option>
+              <option value="manual">Мой чат</option>
+              {!showcase && <option value="codex">Codex · ChatGPT</option>}
+              {!showcase && <option value="ollama">Ollama</option>}
             </select>
           </div>
-          {!local ? (
+          {mode === 'template' ? (
             <>
               <div className="combo">
                 <select
@@ -758,7 +1065,7 @@ function App() {
               </div>
               <button
                 className="accent"
-                disabled={locked || !edge}
+                disabled={locked || actual || !edge}
                 onClick={() => safe(() => preview({ ...insert(plan, edge, choice), author: 'Шаблон' }))}
               >
                 Предложить схему
@@ -767,31 +1074,37 @@ function App() {
             </>
           ) : (
             <>
-              <button
-                className="link"
-                disabled={locked}
-                onClick={() =>
-                  run(async (signal) => {
-                    const list = await models(signal);
-                    setAvailable(list);
-                    setModel(list[0] ?? '');
-                    if (!list.length) inform('Установленных локальных моделей нет');
-                  })
-                }
-              >
-                Загрузить модели с 127.0.0.1
-              </button>
-              {!!available.length && (
-                <select
-                  aria-label="Модель"
-                  disabled={locked}
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                >
-                  {available.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
+              {personal ? (
+                <PersonalOptions {...{ actor, update, locked }} />
+              ) : (
+                <>
+                  <button
+                    className="link"
+                    disabled={locked}
+                    onClick={() =>
+                      run(async (signal) => {
+                        const list = await api('studio/models', undefined, signal);
+                        setAvailable(list);
+                        if (!list.includes(actor.model)) setModel(list[0] ?? '');
+                        if (!list.length) inform('Установленных локальных моделей нет');
+                      })
+                    }
+                  >
+                    Загрузить модели с 127.0.0.1
+                  </button>
+                  {!!available.length && (
+                    <select
+                      aria-label="Модель"
+                      disabled={locked}
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                    >
+                      {available.map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  )}
+                </>
               )}
               <textarea
                 placeholder="Что изменить в архитектуре?"
@@ -816,7 +1129,7 @@ function App() {
               ) : (
                 <button
                   className="accent"
-                  disabled={locked || !actor.prompt?.trim() || !model}
+                  disabled={locked || actual || !actor.prompt?.trim() || (!personal && !model)}
                   onClick={() => safe(request)}
                 >
                   Проверить запрос
@@ -838,6 +1151,7 @@ function App() {
           close={close}
           name={
             {
+              history: 'Версии холста',
               site: 'Место вызова',
               edit: pop.n ? 'Свойства узла' : 'Новый узел',
               edge: 'Связь',
@@ -845,6 +1159,7 @@ function App() {
               help: 'Trace Studio',
               context: 'Контекст · ' + actor.name,
               request: 'Запрос к Ollama',
+              personal: mode === 'manual' ? 'Мой чат' : 'Запрос к Codex',
               usage: 'Расход токенов',
               profile: pop.edit ? 'Настройки агента' : 'Новый агент',
               import: 'Импорт JSON',
@@ -853,6 +1168,23 @@ function App() {
             }[pop.type]
           }
         >
+          {pop.type === 'history' && (
+            <>
+              <p>До 50 версий в локальной базе проекта. Восстановление создаёт новую версию.</p>
+              {!pop.rows.length && <p>Пока нет сохранённых правок.</p>}
+              {pop.rows.map((r) => (
+                <button
+                  key={r.revision}
+                  className="row"
+                  disabled={board.pending || locked || r.revision === board.revision}
+                  onClick={() => safeAsync(() => restoreVersion(r.revision))}
+                >
+                  №{r.revision} · {new Date(r.at).toLocaleString('ru')}
+                  <span>{r.revision === board.revision ? 'Текущая' : 'Восстановить'}</span>
+                </button>
+              ))}
+            </>
+          )}
           {pop.type === 'site' && (
             <>
               <h3>
@@ -867,8 +1199,8 @@ function App() {
                 ))}
               </pre>
               <p>
-                Учебный снимок. Статический анализ показывает прямой вызов в коде. Выполнение не
-                проверялось.
+                {pop.live ? 'Снимок проекта.' : 'Учебный снимок.'} Статический анализ показывает прямой
+                вызов в коде. Выполнение не проверялось.
               </p>
             </>
           )}
@@ -933,13 +1265,17 @@ function App() {
               <button
                 className="row danger"
                 onClick={() => {
-                  if (confirm('Удалить все сохранённые данные прототипа в этом браузере?')) {
+                  if (
+                    confirm(
+                      'Очистить локальные настройки браузера? Версии и статистика останутся в базе TRACE.',
+                    )
+                  ) {
                     localStorage.removeItem(key);
                     location.reload();
                   }
                 }}
               >
-                Очистить локальные данные
+                Сбросить данные браузера
               </button>
             </>
           )}
@@ -951,7 +1287,7 @@ function App() {
                 if (!data.name.trim() || !data.role.trim()) return;
                 if (pop.edit) update(data);
                 else {
-                  setProfiles([...profiles, { ...data, ids: [], usage: [] }]);
+                  setProfiles([...profileList, { ...data, id: id(), ids: [] }]);
                   switchAgent(profiles.length);
                 }
                 close();
@@ -972,8 +1308,10 @@ function App() {
                 />
               </label>
               <p>
-                Профили используют разные наборы узлов. В запрос не попадает история. Все профили работают в
-                одной вкладке без системной изоляции.
+                Профили используют разные наборы узлов. В запрос не попадает история.{' '}
+                {showcase
+                  ? 'На сайте доступны шаблоны.'
+                  : 'Каждый запрос к Ollama выполняется в новом процессе без инструментов.'}
               </p>
               <div className="line">
                 <button className="primary">Сохранить</button>
@@ -982,8 +1320,8 @@ function App() {
                     type="button"
                     className="danger"
                     onClick={() => {
-                      if (confirm('Удалить профиль и его статистику?')) {
-                        setProfiles(profiles.filter((_, i) => i !== ai));
+                      if (confirm('Удалить профиль? Записи расхода останутся в базе.')) {
+                        setProfiles(profileList.filter((_, i) => i !== ai));
                         setAi(0);
                         close();
                       }
@@ -999,8 +1337,8 @@ function App() {
             <>
               <h3>{actor.name}</h3>
               <p>
-                Только успешные, разобранные ответы локальной Ollama. Для шаблонов расход не рассчитывается.
-                Прочерк означает отсутствие данных.
+                Счётчики Ollama и Codex. Шаблоны не расходуют токены. Расход внешнего чата недоступен.
+                Прочерк означает отсутствие данных, «+ ?» — неполную сумму.
               </p>
               <div className="two">
                 <b>Вход · {total('input')}</b>
@@ -1010,7 +1348,9 @@ function App() {
                 <div className="row" key={i}>
                   <span>
                     {u.model}
-                    <small>{u.at}</small>
+                    <small>
+                      {new Date(u.at).toLocaleString('ru')} · {u.status}
+                    </small>
                   </span>
                   <b>
                     {u.input ?? '—'} / {u.output ?? '—'}
@@ -1022,15 +1362,7 @@ function App() {
                 {profiles.map((a, i) => (
                   <div className="row" key={i}>
                     {a.name}
-                    <b>
-                      {['input', 'output']
-                        .map((k) =>
-                          a.usage.length && !a.usage.some((u) => u[k] == null)
-                            ? a.usage.reduce((t, u) => t + u[k], 0)
-                            : '—',
-                        )
-                        .join(' / ')}
-                    </b>
+                    <b>{['input', 'output'].map((k) => usageTotal(a.usage, k)).join(' / ')}</b>
                   </div>
                 ))}
               </div>
@@ -1039,8 +1371,10 @@ function App() {
           {pop.type === 'help' && (
             <>
               <p>
-                Отдельный прототип к TRACE v0.2.0. Схема и вставленный код сохраняются в этом браузере без
-                шифрования. Не вставляйте секреты.
+                {showcase
+                  ? 'Демо хранит схему в этом браузере. Автоматическое подключение моделей и живой код доступны в локальной версии.'
+                  : 'План и заметки общие для окон этого проекта. Профили хранятся в браузере. В режиме «Факт» показан код на диске.'}{' '}
+                Не вставляйте секреты.
               </p>
               <p>
                 1. Перемещайте узлы мышью. Двойной щелчок открывает свойства. Инструмент «Соединить узлы»
@@ -1048,7 +1382,8 @@ function App() {
               </p>
               <p>
                 2. Выберите агента и включите его контекст. Нажмите «Предложить схему» для предпросмотра
-                шаблона. Для работы с моделью выберите Ollama вместо шаблона.
+                шаблона. В режиме «Мой чат» можно перенести запрос в свой чат и вставить ответ. Локально
+                доступны также Codex и Ollama.
               </p>
               <p>
                 3. После применения откройте «Сверку». Там видны расхождения с исходным снимком. При импорте
@@ -1065,14 +1400,19 @@ function App() {
                 Выбранные данные. Фрагменты кода могут содержать упоминания других узлов. Шаблон работает
                 без отправки.
               </p>
-              <pre>{JSON.stringify({ role: actor.role, nodes: scope, edges }, null, 2)}</pre>
-              <button
-                className="primary"
-                onClick={() => download('context', { role: actor.role, nodes: scope, edges })}
-              >
+              <pre>{JSON.stringify(pop.data, null, 2)}</pre>
+              <button className="primary" onClick={() => download('context', pop.data)}>
                 Скачать JSON
               </button>
             </>
+          )}
+          {pop.type === 'personal' && (
+            <PersonalReview
+              data={pop.data}
+              actor={actor}
+              send={(m) => send(pop.data, m)}
+              preview={previewReply}
+            />
           )}
           {pop.type === 'request' && (
             <>
@@ -1088,7 +1428,12 @@ function App() {
           )}
           {pop.type === 'import' && (
             <>
-              <p>Выберите сохранённую схему или отчёт TRACE. Файл откроется в браузере.</p>
+              <p>
+                Выберите сохранённую схему или отчёт TRACE.{' '}
+                {showcase
+                  ? 'Файл останется в браузере.'
+                  : 'После замены план сохранится в локальной базе проекта.'}
+              </p>
               <pre>npm run --silent trace -- report "$PROJECT" --task "$TASK" &gt; report.json</pre>
               <input type="file" accept=".json,application/json" onChange={file} />
             </>
@@ -1135,7 +1480,7 @@ function App() {
                 className="row"
                 onClick={() => {
                   try {
-                    download('expectedEdges', toExpected(nodes, plan.edges));
+                    download('expectedEdges', toExpected(plan.nodes, plan.edges));
                   } catch (err) {
                     alert(err.message);
                   }
@@ -1146,7 +1491,7 @@ function App() {
               </button>
               <p>
                 Второй файл содержит фрагмент expectedEdges. Добавьте его к существующему плану с тестами.
-                Прототип не меняет репозиторий.
+                Холст не меняет файлы проекта.
               </p>
             </>
           )}
@@ -1163,4 +1508,18 @@ function WorkflowIcon() {
     </svg>
   );
 }
-createRoot(document.getElementById('root')).render(<App />);
+const root = createRoot(document.getElementById('root'));
+root.render(<p className="loader">Открываем TRACE Studio…</p>);
+start()
+  .then((old) => root.render(<App old={old} />))
+  .catch((e) =>
+    root.render(
+      <section className="loader">
+        <h2>Не удалось открыть Studio</h2>
+        <p>{e.message}</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Повторить
+        </button>
+      </section>,
+    ),
+  );

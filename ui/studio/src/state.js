@@ -92,7 +92,7 @@ export function vacant(nodes, x, y) {
 export const same = (a, b) => a.from === b.from && a.to === b.to;
 export function additions(graph, data) {
   const nodes = graph.nodes.slice(),
-    edges = graph.edges.slice();
+    edges = graph.edges.filter((edge) => !data.removeEdges?.some((e) => same(edge, e)));
   for (const n of data.nodes) {
     if (nodes.some((o) => o.id === n.id)) throw Error('Повтор идентификатора');
     const ref = nodes.find((o) => data.edges.some((l) => l.to === n.id && l.from === o.id)) ?? nodes.at(-1);
@@ -206,5 +206,18 @@ export function restore(raw) {
       throw Error('Проверьте связи холста.');
     edges.push(edge);
   }
-  return { source: str(raw.source), title: str(raw.title), nodes, edges, partial: true };
+  const notes = raw.notes ?? [];
+  if (!Array.isArray(notes) || notes.length > 60) throw Error('Проверьте заметки.');
+  return {
+    source: str(raw.source),
+    title: str(raw.title),
+    nodes,
+    edges,
+    partial: true,
+    notes: notes.map((n) => {
+      if (![n.x, n.y].every((x) => Number.isFinite(x) && Math.abs(x) < 100000) || !str(n.text, 500).trim())
+        throw Error('Проверьте заметку.');
+      return { id: id(), x: n.x, y: n.y, text: n.text };
+    }),
+  };
 }

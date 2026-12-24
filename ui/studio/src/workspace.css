@@ -1,0 +1,141 @@
+.loader {
+  margin: 12vh auto;
+  width: min(92vw, 460px);
+}
+.origin {
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 13px;
+}
+.origin strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.origin strong svg {
+  color: var(--violet);
+  flex-shrink: 0;
+}
+.switcher {
+  display: flex;
+  padding: 3px;
+  margin-top: 8px;
+  background: #131315;
+  border: 1px solid #343438;
+  border-radius: 12px;
+}
+.switcher button {
+  color: var(--hint);
+  flex: 1;
+}
+.switcher .here {
+  background: #38333d;
+  color: #e3c4fd;
+}
+.origin .link {
+  margin: 6px 0 0 8px;
+}
+.bottom .back {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--violet);
+  text-decoration: none;
+  padding: 10px;
+}
+.back svg {
+  width: 16px;
+  height: 16px;
+}
+.back:hover {
+  background: #ffffff0b;
+}
+.studioAlert {
+  position: absolute;
+  top: 80px;
+  left: 5%;
+  width: 90%;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #402d2f;
+  border: 1px solid #916566;
+  padding: 14px;
+  border-radius: 14px;
+  color: #ffd2ce;
+  overflow-wrap: anywhere;
+  max-height: 60%;
+  overflow: auto;
+}
+.studioAlert span {
+  flex-basis: 100%;
+}
+.studioAlert button {
+  font-size: 12px;
+}
+dialog pre span.hot {
+  display: block;
+}
+dialog pre:has(.hot) {
+  max-height: 46vh;
+}
+@media (min-width: 981px) and (max-height: 800px) {
+  .left .section {
+    margin: 8px 4px;
+  }
+  .left .split {
+    padding-top: 10px;
+  }
+  .agent {
+    padding: 6px;
+    min-height: 40px;
+  }
+  .bottom {
+    margin-top: 8px;
+  }
+  .components button {
+    padding: 7px;
+  }
+  .bottom button,
+  .bottom .back {
+    padding-block: 7px;
+  }
+}
+.assistant small {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--hint);
+}
+.budget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.budget select {
+  width: auto;
+  padding: 6px;
+}
+.chatLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--violet);
+  text-decoration: none;
+  font-size: 14px;
+}
+.chatLink:hover {
+  text-decoration: underline;
+}
+dialog [role='alert'] {
+  color: #ffb4a1;
+}
+dialog textarea {
+  resize: vertical;
+}

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test:studio": "node ui/studio/assistant.test.js && node ui/studio/state.test.js",
+    "test:studio": "node ui/studio/assistant.test.js && node ui/studio/state.test.js && node ui/studio/personal.test.js",
     "test": "npm run check && npm run test:studio && node --test demo/payment.test.js && vitest run test/ && npm run evidence && npm run verify",
     "evidence": "tsx scripts/evidence.ts",
     "compare": "tsx scripts/compare.ts",
