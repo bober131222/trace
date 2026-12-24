@@ -20,7 +20,7 @@ test('the published exercise works without API requests or uploading code', asyn
     await page.goto(origin);
     const title = (name: string) => page.getByRole('heading', { name, exact: true });
     const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
-    await expect(title('Вы описываете. TRACE рисует.')).toBeVisible();
+    await expect(title('Ваш код на одной схеме.')).toBeVisible();
     await press('Ревью кода');
     const before = page.locator('.storyComparison code');
     await press('Было');

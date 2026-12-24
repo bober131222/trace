@@ -54,7 +54,7 @@ export function CableArt({ compact = false }) {
   );
 }
 
-export function StudioIntro({ task, resume, project = false }) {
+export function StudioIntro({ resume, project = false }) {
   const payment = exercise !== null;
   const [after, toggle] = useState(payment ? exercise > 0 : true);
   if (project)
@@ -67,35 +67,17 @@ export function StudioIntro({ task, resume, project = false }) {
         <p>После входа выберите модель, а затем папку проекта на компьютере.</p>
       </section>
     );
-  if (task !== undefined || resume)
+  if (resume)
     return (
       <section className="studioIntro personalIntro" aria-label="Ваша схема">
-        <small className="lessonName">{resume ? 'Сохранено в этом браузере' : 'Новая схема'}</small>
+        <small className="lessonName">Сохранено в этом браузере</small>
         <h2>
-          {resume ? (
-            <>
-              Продолжим
-              <br />
-              работу<span>.</span>
-            </>
-          ) : (
-            <>
-              Начнём с чистого
-              <br />
-              холста<span>.</span>
-            </>
-          )}
+          Продолжим
+          <br />
+          работу<span>.</span>
         </h2>
         <CableArt />
-        {task ? (
-          <p className="taskPreview">{task}</p>
-        ) : (
-          <p>
-            {resume
-              ? 'Черновик и контекст остаются в профиле каждого агента.'
-              : 'Нарисуйте первые узлы сами или попросите архитектора предложить схему.'}
-          </p>
-        )}
+        <p>Черновик и контекст остаются в профиле каждого агента.</p>
       </section>
     );
   const fail = payment && after && exercise !== 3;

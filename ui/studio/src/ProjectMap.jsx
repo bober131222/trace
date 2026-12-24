@@ -302,11 +302,13 @@ export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
   const link = active?.edge;
   const entry =
     take && link?.to && link.from !== link.to && focusPlan(live.plan.source, file, symbol, links, link);
-  const origin = local
-    ? 'Снимок проекта'
-    : graph.sample || graph.files
-      ? 'Учебный пример'
-      : 'Текущая схема';
+  const origin = live?.folder
+    ? live.folder.project + ' · Снимок папки до перезагрузки'
+    : local
+      ? 'Снимок проекта'
+      : graph.sample || graph.files
+        ? 'Учебный пример'
+        : 'Текущая схема';
   return (
     <div className="projectMap" ref={top}>
       <div className="pmBody">

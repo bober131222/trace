@@ -329,10 +329,6 @@
   min-height: 40px;
   font-size: 13px;
 }
-.startFoot .boardsLink {
-  color: #ff9870;
-  font-size: 15px;
-}
 dialog.myBoards {
   width: min(500px, 92vw);
   max-height: 80dvh;

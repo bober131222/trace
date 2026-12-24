@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MousePointer2, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { Pause, Play, RotateCcw, X } from 'lucide-react';
 import scene from '../../identity/workshop.webp';
 import { watch } from './workshop-motion';
 import './workshop.css';
@@ -48,9 +48,16 @@ function Playback({ index, playing, ended, onPlay, select }) {
         : 'Продолжить показ';
   const Icon = playing ? Pause : ended ? RotateCcw : Play;
   return (
-    <div className="storyRail" role="group" aria-label="Шаги учебного примера">
+    <div className="storyRail" role="group" aria-label="Роли в команде">
       <button className="storyPlay" aria-label={title} title={title} onClick={onPlay}>
         <Icon aria-hidden="true" fill={ended ? 'none' : 'currentColor'} />
+        {playing
+          ? 'Пауза'
+          : ended
+            ? 'Показать ещё раз'
+            : index < 0
+              ? 'Как работает команда'
+              : 'Продолжить показ'}
       </button>
       {roles.map(({ name }, i) => (
         <button
@@ -58,7 +65,7 @@ function Playback({ index, playing, ended, onPlay, select }) {
           id={'role-' + i}
           className="storyStep"
           aria-label={name}
-          aria-pressed={i === Math.max(index, 0)}
+          aria-pressed={i === index}
           onClick={() => select(i)}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -68,7 +75,6 @@ function Playback({ index, playing, ended, onPlay, select }) {
             select(next);
           }}
         >
-          <span className="stop" aria-hidden="true" />
           {name}
         </button>
       ))}
@@ -166,7 +172,7 @@ export function Workshop({ story }) {
       ref={stage}
       data-open={open}
       id="workshop"
-      aria-labelledby="teamTitle"
+      aria-label="Как работает команда"
       onClick={(event) => {
         if (event.target.closest('.toy,.deskBlock,.storyRail button')) reveal();
       }}
@@ -178,9 +184,6 @@ export function Workshop({ story }) {
       <div className="workshopArt">
         <img src={scene} alt="" className="workshopStill" fetchPriority="high" width="1536" height="1024" />
         <canvas aria-hidden="true" />
-        <h1 id="teamTitle">
-          Как работает команда<span>.</span>
-        </h1>
         {[1, 0, 2].map((i) => (
           <div
             key={i}
@@ -210,14 +213,6 @@ export function Workshop({ story }) {
             {name}
           </button>
         ))}
-        <div
-          className={'namePin pin' + focus}
-          aria-hidden="true"
-          style={{ '--pin': detail === null && role ? role.color : '#ff712f' }}
-        >
-          <MousePointer2 />
-          <span>{detail === null && role ? role.name : 'Вы'}</span>
-        </div>
       </div>
       <Playback index={active} playing={playing} ended={ended} onPlay={toggle} select={select} />
       <div id="storyNote" className="storyNote" aria-live="polite" aria-atomic="true">
