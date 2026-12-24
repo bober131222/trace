@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
-import { watch } from 'node:fs';
+import { watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -214,12 +214,15 @@ test('one initial scan for 1000 files, zero idle scans, one scan for the next bu
     expect(initial).toBe(1);
     expect(idle).toBe(0);
     const changed = performance.now();
-    for (let i = 1; i <= 20; i++) await f.write('src/code.ts', 'export const value = ' + i);
+    // Keep the burst in one event-loop turn. Awaiting 20 individual writes
+    // can span multiple debounce windows on a contended CI machine.
+    for (let i = 1; i <= 20; i++) writeFileSync(join(f.root, 'src/code.ts'), 'export const value = ' + i);
     auto.ready();
     await expect.poll(() => f.calls.length, { timeout: 8000 }).toBe(1);
     await f.until('idle');
     const elapsed = performance.now() - changed;
     expect(f.latest().scans).toBe(2);
+    expect(f.calls).toEqual([(await snapshotProject(f.root, null, f.key)).fingerprint]);
     console.info('TRACE auto 1000 files', {
       setupMs: Math.round(setup),
       idleScans: idle,
