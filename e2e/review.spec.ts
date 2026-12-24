@@ -172,3 +172,28 @@ test('polling an in-progress attempt does not lose its diff when the same ID com
     await expect(page.getByText('Для этой попытки нет снимка кода')).toHaveCount(0);
   });
 });
+
+test('draft conflict preserves both choices, adapter report presents plan and observations', async ({page})=>{
+  await review(page,true,async project=>{
+    await button(page,'Утвердить план').click();
+    await button(page,'Запустить проверку').click();
+    await trust(page,project);
+    await check(button(page,'Принять результат')).toBeVisible();
+    await page.getByRole('link',{name:'Открыть карту этого запуска →'}).click();
+    await check(page.getByRole('heading',{name:'План и факт'})).toBeVisible();
+    await expect(page.getByText('Наблюдение · 1 выз., результат 50')).toBeVisible();
+    await page.getByRole('link',{name:'Планы и наблюдения'}).click();
+    const path = join(project,'.trace','plan.json');
+    const original = JSON.parse(await readFile(path,'utf8'));
+    for (const [i,decision] of ['Оставить мой вариант','Применить предложение'].entries()){
+      await writeFile(path, JSON.stringify({...original,scenarios:original.scenarios.slice(0,3-i)}));
+      const conflict=page.getByRole('heading',{name:'Конфликт черновика'});
+      await check(conflict).toBeVisible();
+      await button(page,decision).click();
+      await check(conflict).toHaveCount(0);
+      const state=await (await page.request.get(new URL('/api/state',page.url()).href)).json();
+      expect(state.task.draft.scenarios).toHaveLength(i===0?4:2);
+      expect(state.task.versions[0].plan.scenarios).toHaveLength(4);
+    }
+  });
+});
