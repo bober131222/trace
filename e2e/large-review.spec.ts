@@ -23,7 +23,7 @@ test('large review starts on a failing test, keeps topics separate and returns t
   await expect(page.locator('.rv-file[aria-current]')).toBeInViewport();
   await button(page,'shipping/total.test.ts').click();
   await expect(page.locator('.rv-code [data-current=true]')).toContainText('Доставка при заказе');
-  await page.locator('.rv-test').filter({hasText:'Заказ выше порога'}).click();
+  await button(page,'Заказ выше порога Прошёл').click();
   await expect(page.locator('.rv-code [data-current=true]')).toContainText('Заказ выше порога');
   await page.getByLabel('Версия отчёта').selectOption('10');
   await expect(story).toContainText('прежние упали');
