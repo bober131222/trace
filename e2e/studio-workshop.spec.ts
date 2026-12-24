@@ -38,7 +38,7 @@ for (const viewport of [
       const scene = page.locator('.workshop');
       const art = scene.locator('.workshopArt');
       const originalHeight = await scene.evaluate((el) => el.clientHeight);
-      for (const block of ['тест', 'charge', 'cashback']) {
+      for (const block of ['тест', 'total', 'доставка']) {
         await art.getByText(block, { exact: true }).tap();
         await expect(scene.locator('.storyNote,.storyRail')).toHaveCount(0);
         expect(await scene.evaluate((el) => el.clientHeight)).toBe(originalHeight);
