@@ -14,7 +14,8 @@
     "verify": "tsx scripts/verify-plan.ts",
     "trace": "tsx scripts/trace.ts",
     "build": "vite build ui --outDir ../dist --emptyOutDir",
-    "start": "npm run build && npm run trace"
+    "start": "npm run build && npm run trace",
+    "e2e": "npm run build && playwright test e2e --workers=1"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
