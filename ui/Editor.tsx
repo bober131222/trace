@@ -135,6 +135,7 @@ export function Editor({ initial, onSave, onClose }: Props) {
         <h2 id="editor-title">{initial ? 'Редактировать план' : 'Новая задача'}</h2>
         <button type="button" className="ghost" aria-label="Закрыть" disabled={busy} onClick={onClose}><X size={18}/></button>
       </div>
+      <div className="editor-scroll">
       <fieldset disabled={busy}>
         <label>Название задачи
           <input {...attrs('task')} value={task} onChange={e => setTask(e.target.value)} placeholder="Что нужно изменить?"/>
@@ -192,6 +193,7 @@ export function Editor({ initial, onSave, onClose }: Props) {
           }}><X size={16}/></button>
         </div>)}
       </fieldset>
+      </div>
       {issue && <p role="alert" id="editor-error">{issue.message}</p>}
       <div className="editor-bar editor-actions">
         <button type="button" className="ghost" onClick={onClose} disabled={busy}>Отмена</button>
