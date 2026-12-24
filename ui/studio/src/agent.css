@@ -200,8 +200,15 @@ dialog a:hover,
   justify-content: space-between;
   gap: 6px;
 }
-.smallTeam {
-  display: none;
+.connectHeading h1 {
+  flex: none;
+}
+.connectHeading .cableArt.compact {
+  min-width: 0;
+  flex: 0 1 clamp(112px, 35vw, 164px);
+}
+.setupStage:not(.welcomeStage) .connectHeading .cableArt.compact {
+  display: block;
 }
 .providerChoices {
   display: grid;
@@ -444,26 +451,11 @@ img.providerMark {
   }
 }
 @media (max-width: 900px) {
+  .connectHeading .cableArt.compact {
+    display: block;
+  }
   .setupCard {
     box-shadow: none;
-  }
-  .smallTeam {
-    display: flex;
-    align-items: center;
-    flex: none;
-  }
-  .smallTeam .traceAvatar {
-    width: 43px;
-    height: 43px;
-    filter: drop-shadow(0 3px 6px #0006);
-  }
-  .smallTeam .traceAvatar + .traceAvatar {
-    margin-left: -13px;
-  }
-  .smallTeam .plush-0 {
-    position: relative;
-    z-index: 1;
-    transform: translateY(3px) scale(1.09);
   }
 }
 @media (max-width: 540px) {
@@ -502,13 +494,6 @@ img.providerMark {
   .setupCard .connectIntro {
     margin-top: -9px;
     max-width: 40ch;
-  }
-  .smallTeam .traceAvatar {
-    width: clamp(30px, 9vw, 42px);
-    height: clamp(30px, 9vw, 42px);
-  }
-  .smallTeam .traceAvatar + .traceAvatar {
-    margin-left: -10px;
   }
   .providerChoices {
     gap: 3px;
@@ -558,10 +543,6 @@ img.providerMark {
   }
   .setupCard {
     gap: 13px;
-  }
-  .smallTeam .traceAvatar {
-    width: 29px;
-    height: 29px;
   }
   .providerChoices button {
     gap: 9px;
