@@ -1,9 +1,10 @@
+import { z } from 'zod';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import type { Observation } from './observation.js';
 import { parseObservation, parsePlan, type Plan } from './plan.js';
@@ -159,6 +160,59 @@ export async function runTests(
       }
     }
     return rows;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const suite = z.strictObject({
+  tests: z.array(
+    z.strictObject({
+      file: z.string().min(1),
+      name: z.string().min(1),
+      status: z.enum(['passed', 'failed', 'skipped', 'todo']),
+      duration: z.number().nonnegative(),
+      project: z.string().optional(),
+    }),
+  ),
+  issues: z.array(
+    z.enum([
+      'no_tests',
+      'skipped',
+      'collection_failed',
+      'suite_failed',
+      'coverage_unsupported',
+      'unhandled',
+      'outside_project',
+      'incomplete',
+      'vitest_failed',
+    ]),
+  ),
+});
+export type Suite = z.infer<typeof suite>;
+
+export async function runNativeTests(
+  project: Project,
+  scope: string | null,
+  options: Options = {},
+): Promise<Suite> {
+  const api = createRequire(project.vitest).resolve('vitest/node');
+  const script = fileURLToPath(new URL('./native-worker.mjs', import.meta.url));
+  const dir = await mkdtemp(join(tmpdir(), 'trace-native-'));
+  const output = join(dir, 'result.json');
+  try {
+    const env = { ...process.env };
+    delete env.TRACE_RUN_DIR;
+    delete env.TRACE_SCENARIOS_JSON;
+    await execute(
+      project.root,
+      [script, pathToFileURL(api).href, output, ...(scope ? [scope] : [])],
+      env,
+      options,
+    );
+    const data = suite.parse(JSON.parse(await readFile(output, 'utf8')));
+    if (!data.tests.length && !data.issues.length) data.issues.push('no_tests');
+    return data;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -56,7 +56,7 @@ export async function inspectProject(path: string) {
 }
 
 const script = /\.[cm]?[jt]sx?$/i;
-const config = /\.(?:jsonc?|ya?ml|lock)$/i;
+const config = /\.(?:jsonc?|ya?ml|lock|snap)$/i;
 const excluded = /^(?:\.git|\.trace|node_modules|\.env(?:\..*)?|\.npmrc)$/i;
 const secret =
   /(?:^|[._-])(?:secrets?|credentials?|tokens?|passwords?|private[-_]?keys?|service[-_]?accounts?)(?:[._-]|$)/i;
@@ -168,7 +168,7 @@ async function inventory(root: string, scan: Scan) {
 // Standalone callers can compare snapshots inside one process. The server
 // supplies the local database key to keep checks valid across restarts.
 const processKey = randomBytes(32);
-export async function snapshotProject(root: string, testFile: string, key: Uint8Array = processKey) {
+export async function snapshotProject(root: string, testFile: string | null, key: Uint8Array = processKey) {
   const scan = new Scan();
   const exclusions = ['--', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)**/.trace/**'];
   const [head, listed, ignored, { paths, directories }] = await Promise.all([
@@ -189,7 +189,7 @@ export async function snapshotProject(root: string, testFile: string, key: Uint8
     digest.update(JSON.stringify([path, bytes.length, show])).update(bytes);
     if (show) files[path] = utf8.decode(bytes);
   }
-  if (!script.test(testFile) || !Object.hasOwn(files, testFile)) {
+  if (testFile !== null && (!script.test(testFile) || !Object.hasOwn(files, testFile))) {
     throw Error('testFile must be a non-ignored JS/TS file in the project');
   }
   // History stores only files and the aggregate fingerprint. Keep the complete
