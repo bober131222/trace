@@ -34,6 +34,29 @@ export type Run = {
 };
 export type Task = { id: string; draft: Plan; versions: Version[]; runs: Run[] };
 
+type WorkspaceRun = {
+  id: string;
+  revision: number;
+  status: string;
+  created: number;
+  accepted?: number | null;
+  criteriaApproved?: number | null;
+  running?: boolean;
+};
+type WorkspaceTask = {
+  taskId: string;
+  title?: string;
+  active: boolean;
+  state: string;
+  error?: string;
+  feedback?: string;
+  publication?: string;
+  revision: number;
+  runId?: string;
+  history: WorkspaceRun[];
+};
+type WorkspaceSummary = { tasks: WorkspaceTask[]; conflicts: number; conflictTask?: string };
+
 type Source = 'legacy' | 'manual' | 'agent';
 type Proposal = { source: 'agent'; id: string; plan: Plan; baseRevision: number | null; created: number };
 type Draft = { draft: Plan; revision: number; draftSource: Source; proposals: Proposal[] };
@@ -130,6 +153,73 @@ export class History {
   private exchange?: Channel;
   channel() {
     return (this.exchange ??= new Channel(this.db, this.projectId(), this.root));
+  }
+  private workspaceCache?: { key: string; summary: WorkspaceSummary };
+
+  // Avoid parsing test results and criteria on every browser poll. SQLite's
+  // data_version covers other processes; total_changes covers this connection.
+  workspace(): WorkspaceSummary {
+    const channel = this.channel();
+    this.db.exec('BEGIN');
+    try {
+      const version = this.db
+        .prepare('SELECT data_version, total_changes() AS writes FROM pragma_data_version')
+        .get()!;
+      const key = version.data_version + '/' + version.writes;
+      const cached = this.workspaceCache;
+      if (cached?.key === key) {
+        const owner = cached.summary.tasks[0];
+        // A killed supervisor cannot update its last recorded status.
+        if (!owner?.active || channel.state(owner.taskId).active) return cached.summary;
+      }
+
+      const entries = new Map<string, { created: number; history: WorkspaceRun[] }>();
+      const registered = this.db.prepare(`
+        SELECT c.task, json_extract(o.data,'$.created') AS created
+        FROM channel_tasks c LEFT JOIN native_origins o ON o.root=? AND o.task=c.task
+        WHERE c.project=? ORDER BY c.rowid DESC`).all(this.root, this.projectId());
+      for (const row of registered)
+        entries.set(String(row.task), { created: Number(row.created ?? 0), history: [] });
+
+      // Include pre-channel history too. Never fetch snapshots, source excerpts,
+      // observer arguments, channel tokens or process identifiers for the client.
+      const runs = this.db.prepare(`
+        SELECT task, id, COALESCE(revision,0) AS revision, accepted, approved AS criteriaApproved,
+          json_extract(data,'$.status') AS status, json_extract(data,'$.created') AS created,
+          EXISTS(SELECT 1 FROM json_each(native_runs.data,'$.issues') WHERE value='running') AS running
+        FROM native_runs WHERE root=? ORDER BY rowid DESC`).all(this.root) as
+        (Omit<WorkspaceRun, 'running'> & { task: string; running: number })[];
+      for (const { task, running, ...run } of runs) {
+        if (!entries.has(task)) entries.set(task, { created: run.created, history: [] });
+        entries.get(task)!.history.push({ ...run, running: !!running });
+      }
+      const redact = (text?: string) => text?.replaceAll(this.root, '[project]');
+      const tasks = Array.from(entries, ([taskId, { history }]) => {
+        const { active, state, title, error, feedback, publication, revision, runId } = channel.state(taskId);
+        const latest = history[0];
+        return {
+          taskId, active, state, publication, history,
+          title: redact(title), error: redact(error), feedback: redact(feedback),
+          revision: runId ? revision : latest?.revision ?? 0,
+          runId: runId ?? latest?.id,
+        };
+      });
+      const recent = (task: WorkspaceTask) => task.history[0]?.created ?? entries.get(task.taskId)!.created;
+      tasks.sort((a, b) => Number(b.active) - Number(a.active) || recent(b) - recent(a));
+      const pending = this.db.prepare(`
+        SELECT p.task, COUNT(*) AS count FROM tasks t JOIN proposals p ON p.task=t.id
+        WHERE t.root=? AND p.decision IS NULL GROUP BY p.task ORDER BY t.updated DESC,t.rowid DESC`)
+        .all(this.root);
+      const summary = {
+        tasks,
+        conflicts: pending.reduce((total, row) => total + Number(row.count), 0),
+        conflictTask: pending.length ? String(pending[0].task) : undefined,
+      };
+      this.workspaceCache = { key, summary };
+      return summary;
+    } finally {
+      this.db.exec('COMMIT');
+    }
   }
   registerOrigin(
     taskId: string,
