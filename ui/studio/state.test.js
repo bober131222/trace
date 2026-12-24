@@ -227,3 +227,20 @@ test('signup rehearsal identifies and locates the remaining direct call', async 
     Array(5).fill('matched'),
   );
 });
+
+test('model edits insert an intermediate step on the replaced route without moving unrelated branches', () => {
+  const before = structuredClone(demo);
+  const graph = additions(demo, {
+    nodes: [{ id: 'q', kind: 'queue', name: 'enqueue', file: 'queue.ts' }],
+    edges: [connect('signup', 'q'), connect('q', 'mail')],
+    removeEdges: [signupMail],
+  });
+  const point = (key) => graph.nodes.find((n) => n.id === key);
+  assert.ok(point('signup').x < point('q').x && point('q').x < point('mail').x);
+  assert.equal(point('q').y, point('mail').y);
+  assert.deepEqual(
+    point('session'),
+    before.nodes.find((n) => n.id === 'session'),
+  );
+  assert.deepEqual(demo, before);
+});

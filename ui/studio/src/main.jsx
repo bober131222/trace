@@ -100,6 +100,7 @@ function Edit({ n, submit, remove }) {
         <input
           autoFocus
           name="name"
+          pattern={'.*\\S.*'}
           required
           maxLength={100}
           defaultValue={n?.name}
@@ -1233,11 +1234,23 @@ function App({ old }) {
               >
                 <label>
                   Проект
-                  <input name="source" maxLength="36" required defaultValue={plan.source} />
+                  <input
+                    name="source"
+                    pattern={'.*\\S.*'}
+                    maxLength="36"
+                    required
+                    defaultValue={plan.source}
+                  />
                 </label>
                 <label>
                   Холст
-                  <input name="title" maxLength="64" required defaultValue={plan.title} />
+                  <input
+                    name="title"
+                    pattern={'.*\\S.*'}
+                    maxLength="64"
+                    required
+                    defaultValue={plan.title}
+                  />
                 </label>
                 <button className="primary">Сохранить</button>
               </form>
@@ -1312,7 +1325,7 @@ function App({ old }) {
               <p>
                 Профили используют разные наборы узлов. В запрос не попадает история.{' '}
                 {showcase
-                  ? 'На сайте доступны шаблоны.'
+                  ? 'На сайте используйте шаблоны или перенесите запрос вручную через «Мой чат».'
                   : 'Каждый запрос к Ollama выполняется в новом процессе без инструментов.'}
               </p>
               <div className="line">

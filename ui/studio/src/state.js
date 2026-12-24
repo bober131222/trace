@@ -91,13 +91,36 @@ export function vacant(nodes, x, y) {
 }
 export const same = (a, b) => a.from === b.from && a.to === b.to;
 export function additions(graph, data) {
-  const nodes = graph.nodes.slice(),
-    edges = graph.edges.filter((edge) => !data.removeEdges?.some((e) => same(edge, e)));
+  let nodes = graph.nodes.slice();
+  const edges = graph.edges.filter((edge) => !data.removeEdges?.some((e) => same(edge, e)));
   for (const n of data.nodes) {
     if (nodes.some((o) => o.id === n.id)) throw Error('Повтор идентификатора');
-    const ref = nodes.find((o) => data.edges.some((l) => l.to === n.id && l.from === o.id)) ?? nodes.at(-1);
-    nodes.push({ ...n, ...vacant(nodes, (ref?.x ?? -282) + 282, ref?.y ?? 0) });
+    // An inserted step needs space along the replaced link. Appending it
+    // below a full column would route its return arrow through adjacent cards.
+    const bridge = data.removeEdges?.find(
+      ({ from, to }) =>
+        data.edges.some((e) => e.from === from && e.to === n.id) &&
+        data.edges.some((e) => e.from === n.id && e.to === to),
+    );
+    const ref =
+      nodes.find((o) => o.id === bridge?.from) ??
+      nodes.find((o) => data.edges.some((l) => l.to === n.id && l.from === o.id)) ??
+      nodes.at(-1);
+    const target = nodes.find((o) => o.id === bridge?.to);
+    let x = (ref?.x ?? -282) + 282,
+      y = ref?.y ?? 0;
+    if (ref && target && target.x > ref.x) {
+      y = target.y;
+      const delta = Math.max(0, ref.x + 564 - target.x);
+      if (delta)
+        nodes = nodes.map((o) =>
+          o.x >= target.x && Math.abs(o.y - target.y) < 118 ? { ...o, x: o.x + delta } : o,
+        );
+    }
+    nodes.push({ ...n, ...vacant([...nodes, ...(graph.notes ?? [])], x, y) });
   }
+  if (nodes.some((o) => Math.abs(o.x) >= 100000 || Math.abs(o.y) >= 100000))
+    throw Error('Переместите объекты ближе к центру.');
   const ids = new Set(nodes.map((n) => n.id));
   for (const e of data.edges) {
     if (!ids.has(e.from) || !ids.has(e.to)) throw Error('Предложение ссылается на отсутствующий узел.');
@@ -119,17 +142,11 @@ export function insert(graph, edge, index) {
     throw Error('Выберите существующую связь на схеме.');
   const [label, name, kind, file] = templates[index];
   const key = id();
-  const shifted = graph.nodes.map((n) =>
-    n.x >= right.x && right.x > left.x && Math.abs(n.y - right.y) < 118 ? { ...n, x: n.x + 282 } : n,
-  );
-  const node = { id: key, name, file, kind, ...vacant(shifted, left.x + 282, right.y) };
-  const next = {
-    ...graph,
-    nodes: [...shifted, node],
-    edges: [...graph.edges.filter((e) => !same(e, edge)), connect(left.id, key), connect(key, right.id)],
-  };
-  if (next.nodes.length > 60 || next.edges.length > 100)
-    throw Error('Предел холста — 60 узлов и 100 связей.');
+  const next = additions(graph, {
+    nodes: [{ id: key, name, file, kind }],
+    edges: [connect(left.id, key), connect(key, right.id)],
+    removeEdges: [edge],
+  });
   return {
     graph: next,
     message:
