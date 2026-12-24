@@ -8,7 +8,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "npm run check && node --test demo/payment.test.js && vitest run test/"
+    "test": "npm run check && node --test demo/payment.test.js && vitest run test/ && npm run evidence",
+    "evidence": "tsx scripts/evidence.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

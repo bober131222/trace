@@ -128,3 +128,15 @@ test('a one-off mock cannot bypass the observer and silently erase a call', asyn
   expect(result).toMatchObject({ status: 'unverified', attached: true });
   expect(target.credit()).toBe(50);
 });
+
+test('does not label a call to another method as credit', async () => {
+  const target = { debit: () => 1 };
+  const result = await observe({ ...example, target, method: 'debit', run: target.debit });
+  expect(result).toMatchObject({ status: 'unverified', attached: false });
+});
+
+test('an exception without a string representation still produces a failed observation', async () => {
+  const target = { credit() { throw Object.create(null); } };
+  const result = await observe({ ...example, target, run: () => target.credit() });
+  expect(result).toMatchObject({ status: 'unverified', attached: true, error: 'Unprintable error' });
+});

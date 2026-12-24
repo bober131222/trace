@@ -25,12 +25,23 @@ function originalMethod(target: object, key: string) {
   throw new Error(`Cannot observe ${key}: expected a method`);
 }
 
+function errorMessage(error: unknown): string {
+  try {
+    return (error instanceof Error ? error.message : String(error)) || 'Unknown error';
+  } catch {
+    return 'Unprintable error';
+  }
+}
+
 /** Run one scenario. The caller must await all work that belongs to it. */
 export async function observe(options: Options): Promise<Observation> {
   const { id, point, target, method, run } = options;
   const identity = { id, point, input: snapshot(options.input) };
   let attached = false;
   try {
+    if (!method || !point.endsWith('.' + method) || point.length <= method.length + 1) {
+      throw new Error('Observation point must be qualified and match the method');
+    }
     const original = originalMethod(target, method);
     const calls: Json[][] = [];
     let captureFailed = false;
@@ -65,7 +76,7 @@ export async function observe(options: Options): Promise<Observation> {
       ...identity,
       status: 'unverified',
       attached,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
   }
 }
