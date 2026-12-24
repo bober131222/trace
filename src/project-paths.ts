@@ -7,11 +7,12 @@ export const maxSources = 1000;
 export const maxFile = 2 * 1024 * 1024;
 export const maxTotal = 16 * 1024 * 1024;
 
+export function allowedPath(path: string) {
+  return !path
+    .split('/')
+    .some((part) => !part || part === '..' || part === '.' || excluded.test(part) || secret.test(part));
+}
+
 export function selected(path: string) {
-  return (
-    (script.test(path) || config.test(path)) &&
-    !path
-      .split('/')
-      .some((part) => !part || part === '..' || part === '.' || excluded.test(part) || secret.test(part))
-  );
+  return (script.test(path) || config.test(path)) && allowedPath(path);
 }

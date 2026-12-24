@@ -327,7 +327,7 @@ export function FlowPlayground({ openExample }) {
           </div>
         </div>
         <div className="fp-open">
-          <span>В Studio можно обсудить этот код с ИИ.</span>
+          <span>Чтобы обсудить этот пример, сначала подключите локального агента.</span>
           <button onClick={openExample}>Открыть пример</button>
         </div>
       </div>

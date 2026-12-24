@@ -307,3 +307,29 @@
     }
   }
 }
+.browserChat p {
+  line-height: 1.55;
+  font-size: 13px;
+}
+.browserChat [role='alert'] {
+  color: #ffb096;
+}
+.browserChat textarea {
+  font: 12px/1.5 var(--mono);
+  resize: vertical;
+}
+.chatTransfer,
+.chatTransfer a {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.chatTransfer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.chatTransfer a {
+  color: var(--accent-text);
+  padding: 8px 0;
+  font-weight: 700;
+}

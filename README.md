@@ -2,13 +2,13 @@
 
 [Открыть TRACE Studio](https://bober131222.github.io/trace/?view=studio) · [Руководство](docs/studio.md) · [Скачать с GitHub](https://github.com/bober131222/trace/archive/refs/heads/main.zip) · [Лицензия MIT](LICENSE)
 
-**TRACE Studio 0.8.2** помогает проверить техническое решение по коду. В [открытом разборе](https://bober131222.github.io/trace/?view=studio&example=architecture) выберите очередь и нажмите «Сверить с кодом». Найдите, почему письмо может уйти дважды. Для этого примера не нужны установка, вход или запросы к модели.
+**TRACE Studio 0.8.3** помогает проверить техническое решение по коду. В [открытом разборе](https://bober131222.github.io/trace/?view=studio&example=architecture) выберите очередь и нажмите «Сверить с кодом». Найдите, почему письмо может уйти дважды. Для этого примера не нужны установка, вход или запросы к модели.
 
-- **Обзор** показывает связи файлов из снимка JS/TS. Раскройте папку, найдите функцию и проследите, кто её вызывает и куда она обращается.
+- **Обзор** показывает текстовые исходники независимо от языка. TRACE ищет вызовы и импорты в JS/TS, директивы `#include` в C/C++ и локальные импорты в Python. Для других языков доступны структура проекта и просмотр файлов.
 - **Холст** позволяет обсудить узел или стрелку со своим агентом. Сравните несколько предложений с исходной схемой. Применение меняет план, файлы остаются прежними.
 - **Сверка** показывает расхождения между планом и текущим снимком. Откройте место вызова, исправьте код в редакторе и проверьте маршрут снова.
 
-[Как повторить на своём проекте](docs/architecture-08.md) · [Карта учебного проекта](https://bober131222.github.io/trace/?view=studio&example=architecture&step=map) · [ZIP 0.8.2](https://github.com/bober131222/trace/archive/refs/tags/v0.8.2.zip)
+[Как повторить на своём проекте](docs/architecture-08.md) · [Карта учебного проекта](https://bober131222.github.io/trace/?view=studio&example=architecture&step=map) · [ZIP 0.8.3](https://github.com/bober131222/trace/archive/refs/tags/v0.8.3.zip)
 
 [![Предпросмотр варианта на учебной схеме с тестовым ответом агента](docs/architecture/compare.webp)](docs/architecture-08.md)
 
@@ -24,7 +24,9 @@
 
 [Почему приходят два письма](https://bober131222.github.io/trace/#playground) · [Сравнить архитектуру](https://bober131222.github.io/trace/?view=studio&example=architecture) · [Ревью кода](https://bober131222.github.io/trace/#inspect)
 
-Для обсуждения с ИИ подключите своего агента и выберите модель. Доступны [ChatGPT](docs/studio-chatgpt.md) с входом через OpenAI, [Codex CLI](docs/studio-codex.md), [Claude Code](docs/studio-claude.md) с отдельно оплачиваемым API и [Ollama](docs/studio-agents.md). Чтобы подключиться к сайту, распакуйте ZIP и запустите в папке TRACE с Node.js 22.13+ и npm
+**Обсуждение без установки.** Перейдите из карты GitHub на холст, отметьте нужные узлы, опишите задачу в панели «ChatGPT в браузере» и нажмите «Подготовить запрос». Скопируйте запрос в новый чат, вернитесь с ответом JSON и нажмите «Проверить ответ». Изменения появятся в сравнении. Нажмите «Применить» или «Отклонить». [Подробнее](docs/studio-chatgpt.md)
+
+Для прямой отправки из TRACE подключите своего агента и выберите модель. Доступны [ChatGPT](docs/studio-chatgpt.md) с входом через OpenAI, [Codex CLI](docs/studio-codex.md), [Claude Code](docs/studio-claude.md) с отдельно оплачиваемым API и [Ollama](docs/studio-agents.md). Чтобы подключиться к сайту, распакуйте ZIP и запустите в папке TRACE с Node.js 22.13+ и npm
 
 ```sh
 node scripts/connect.mjs
@@ -48,7 +50,7 @@ node scripts/connect.mjs
 
 ## Что изменил агент, пока тесты оставались зелёными?
 
-[Открыть упражнение](https://bober131222.github.io/trace/?exercise=2) · [Скринкаст, 2:16](https://bober131222.github.io/trace/video.html) · [Версия 0.8.2](https://github.com/bober131222/trace/tree/v0.8.2) · [План разработки](https://github.com/bober131222/trace/issues/20) · [CI](https://github.com/bober131222/trace/actions/workflows/review.yml)
+[Открыть упражнение](https://bober131222.github.io/trace/?exercise=2) · [Скринкаст, 2:16](https://bober131222.github.io/trace/video.html) · [Версия 0.8.3](https://github.com/bober131222/trace/tree/v0.8.3) · [План разработки](https://github.com/bober131222/trace/issues/20) · [CI](https://github.com/bober131222/trace/actions/workflows/review.yml)
 
 Агент поменял код и тест. Теперь при оплате 1 000 ₽ тест ожидает 0 ₽ кешбэка вместо 50 ₽. Vitest показывает успех. **TRACE запускает прежнее условие на той же реализации** и показывает расхождение рядом с изменённой строкой. На карте можно проследить путь от теста до функции и открыть код, в том числе удалённый.
 

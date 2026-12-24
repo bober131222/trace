@@ -16,6 +16,8 @@ import {
   isProvider,
   inspect,
   connectWindow,
+  ConnectorUnavailable,
+  validPort,
   modelsOnly,
   execute,
   receiveWebsite,
@@ -341,21 +343,28 @@ function CopyButton({ value, label, compact = false }) {
   );
 }
 
-function Guide({ port, address, provider, resume, project }) {
-  const command = 'node scripts/connect.mjs';
-  const [help, setHelp] = useState(false);
+function Guide({ port, address, provider, resume, project, github, repair = false }) {
+  const command = 'node scripts/connect.mjs' + (+port === 4317 ? '' : ' --port ' + Number(port));
+  const alternative = +port === 4318 ? '4317' : '4318';
+  const [help, setHelp] = useState(repair);
   const target = new URL(home);
-  // Only public exercise and provider IDs may travel between devices.
-  if (exercise !== null) target.searchParams.set('exercise', String(exercise));
-  target.searchParams.set('provider', provider);
-  if (!project && !resume && exercise === null) target.searchParams.set('example', 'signup');
+  // A GitHub project must be reopened on the target device. Do not copy its
+  // name, a private repository URL, or credentials into the link.
+  if (github) target.searchParams.set('github', '1');
+  else {
+    if (exercise !== null) target.searchParams.set('exercise', String(exercise));
+    target.searchParams.set('provider', provider);
+    if (!project && !resume && exercise === null) target.searchParams.set('example', 'signup');
+  }
   return (
     <div className="guide">
       <div className="phoneLink">
         <p>
-          {resume
-            ? 'На компьютер перейдёт только выбор сервиса. Задача и схема останутся здесь.'
-            : 'Адрес 127.0.0.1 ведёт на этот телефон. Откройте ссылку на компьютере с TRACE.'}
+          {github
+            ? 'Ссылка откроет выбор GitHub. Откройте репозиторий заново.'
+            : resume
+              ? 'На компьютер перейдёт только выбор сервиса. Задача и схема останутся здесь.'
+              : 'Адрес 127.0.0.1 ведёт на этот телефон. Откройте ссылку на компьютере с TRACE.'}
         </p>
         <CopyButton key={provider} label="Скопировать ссылку" value={target.href} />
       </div>
@@ -374,15 +383,19 @@ function Guide({ port, address, provider, resume, project }) {
       <div id="launchHelp" hidden={!help}>
         <p>
           Установите Node.js 22.13+ с npm. <a href={repo + '/archive/refs/heads/main.zip'}>Скачайте ZIP</a>{' '}
-          и распакуйте его. Выполните команду в терминале из папки TRACE. Оставьте терминал открытым и
-          нажмите кнопку подключения.
+          и распакуйте его. Выполните команду из папки TRACE. Дождитесь сообщения о готовности и оставьте
+          терминал открытым.
         </p>
       </div>
-      <div className="commandLine">
-        <code>{command}</code>
-        <CopyButton label="Скопировать команду" value={command} compact />
-      </div>
-      <details>
+      {validPort(port) ? (
+        <div className="commandLine">
+          <code>{command}</code>
+          <CopyButton key={command} label="Скопировать команду" value={command} compact />
+        </div>
+      ) : (
+        <p role="alert">Укажите порт от 1 до 65535.</p>
+      )}
+      <details open={repair || undefined}>
         <summary>Порт подключения · {port}</summary>
         <input
           aria-label="Порт TRACE"
@@ -393,6 +406,14 @@ function Guide({ port, address, provider, resume, project }) {
           value={port}
           onChange={(e) => address(e.target.value)}
         />
+        {repair && (
+          <div className="guideTop">
+            <small>Порт занят?</small>
+            <button type="button" className="howLink" onClick={() => address(alternative)}>
+              Выбрать порт {alternative}
+            </button>
+          </div>
+        )}
       </details>
     </div>
   );
@@ -421,7 +442,7 @@ export function ModelSelect({ models, value, change, disabled = false }) {
   );
 }
 
-export function Setup({ done, close, previous }) {
+export function Setup({ done, close, previous, github }) {
   const search = new URLSearchParams(location.search);
   const resume = !!currentBoardLink();
   const startHere = showcase && !close && !resume && exercise === null;
@@ -436,22 +457,17 @@ export function Setup({ done, close, previous }) {
   );
   const [service, setService] = useState();
   function proceed(next, preset) {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    if (next === 'home') history.replaceState(null, '', location.pathname);
+    else if (next === 'github') history.replaceState(null, '', '?view=studio&github=1');
+    else if (next === 'project' && search.has('github'))
+      history.replaceState(null, '', '?view=studio&project=1');
+    else if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     setService(preset);
     go(next);
     window.scrollTo(0, 0);
   }
   if (route === 'github')
-    return (
-      <GitHubPicker
-        done={done}
-        back={() => {
-          history.replaceState(null, '', location.pathname);
-          proceed('home');
-        }}
-        local={() => proceed('project')}
-      />
-    );
+    return <GitHubPicker done={done} back={() => proceed('home')} local={() => proceed('project')} />;
   if (route === 'home')
     return (
       <StartPage
@@ -463,6 +479,7 @@ export function Setup({ done, close, previous }) {
   return (
     <ChooseAgent
       previous={previous}
+      github={github}
       service={service}
       close={close}
       project={route === 'project'}
@@ -473,7 +490,7 @@ export function Setup({ done, close, previous }) {
   );
 }
 
-function ChooseAgent({ done, close, previous, resume, backHome, service, project }) {
+function ChooseAgent({ done, close, previous, resume, backHome, service, project, github }) {
   const [provider, choose] = useState(() => {
     const preset =
       previous?.provider ?? service ?? (showcase && new URLSearchParams(location.search).get('provider'));
@@ -504,7 +521,7 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
       stage('select');
     } catch (e) {
       if (!ctrl.signal.aborted) {
-        stage('choose');
+        stage(e instanceof ConnectorUnavailable ? 'repair' : 'choose');
         warn(e.message);
       }
     }
@@ -513,9 +530,8 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
     <Frame
       project={project}
       intro={showcase && !close && step === 'choose'}
-      close={step === 'choose' ? close : undefined}
-      backHome={step === 'choose' || step === 'project' ? backHome : undefined}
-
+      close={close}
+      backHome={backHome}
       resume={resume}
     >
       {step === 'project' ? (
@@ -529,11 +545,20 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
       ) : step === 'wait' ? (
         <>
           <Badge id={provider} />
-          <h1>Открыт локальный TRACE</h1>
+          <h1>Подключение {providers[provider].name}</h1>
           <p>
-            Завершите подключение в открывшемся окне. Если браузер не смог открыть 127.0.0.1, запустите
-            TRACE на этом компьютере.
+            Завершите подключение в окне локального TRACE на порту {port}. Если там написано «Нет связи с
+            TRACE», закройте то окно и проверьте настройки здесь.
           </p>
+          <button
+            className="whiteLogin"
+            onClick={() => {
+              active.current?.abort();
+              stage('repair');
+            }}
+          >
+            Проверить настройки
+          </button>
           <button
             className="soft"
             onClick={() => {
@@ -542,6 +567,20 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
             }}
           >
             Вернуться
+          </button>
+        </>
+      ) : step === 'repair' ? (
+        <>
+          <Badge id={provider} />
+          <h1>Подключение {providers[provider].name}</h1>
+          {error && <p role="alert">{error}</p>}
+          <p>Если TRACE уже запущен, укажите порт из терминала. Для новой установки следуйте инструкции.</p>
+          <Guide {...{ port, address, provider, resume, project, github }} repair />
+          <button className="whiteLogin" disabled={!validPort(port)} onClick={begin}>
+            Повторить подключение
+          </button>
+          <button className="soft" onClick={close || back}>
+            {close ? 'Вернуться к проекту' : 'К выбору агента'}
           </button>
         </>
       ) : step === 'select' ? (
@@ -572,8 +611,8 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
             {!close && <CableArt compact />}
           </div>
           <p className="connectIntro">
-            {project
-              ? 'Войдите через провайдера или подключите локальную модель. Отдельный аккаунт TRACE не нужен.'
+            {showcase
+              ? 'Для прямого подключения нужен запущенный TRACE на этом компьютере.'
               : resume
                 ? 'Выберите сервис и модель для сохранённой схемы.'
                 : 'Выберите сервис, затем модель. Вы сами решаете, какой код увидит агент.'}
@@ -605,15 +644,20 @@ function ChooseAgent({ done, close, previous, resume, backHome, service, project
           )}
           {error && <p role="alert">{error}</p>}
           <div className="connectAction">
-            <button type="button" className="whiteLogin" onClick={begin}>
+            <button
+              type="button"
+              className="whiteLogin"
+              disabled={showcase && !validPort(port)}
+              onClick={begin}
+            >
               {provider === 'chatgpt' ? 'Продолжить с ChatGPT' : 'Подключить ' + providers[provider].name}
               <ArrowRight size={16} />
             </button>
             <small className={showcase ? 'safeHint localHint' : 'safeHint'}>
-              {showcase ? 'Нужен TRACE на этом устройстве' : 'Ключи остаются на вашем устройстве'}
+              {showcase ? 'Локальный TRACE · порт ' + port : 'Ключи остаются на вашем устройстве'}
             </small>
           </div>
-          {showcase && <Guide {...{ port, address, provider, resume, project }} />}
+          {showcase && <Guide {...{ port, address, provider, resume, project, github }} />}
         </>
       )}
     </Frame>

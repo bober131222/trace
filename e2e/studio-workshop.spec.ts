@@ -52,21 +52,63 @@ for (const viewport of [
   });
 }
 
-test('Системное уменьшение движения скрывает даже уже нарисованный кадр', async ({ page }) => {
-  const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
+test('Вне иллюстрации за мышью следят все три персонажа даже без WebGL', async ({ page }) => {
+  await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = new Proxy(original, {
+      apply(target, self, args) {
+        return args[0] === 'webgl2' ? null : Reflect.apply(target, self, args);
+      },
+    });
+  });
   await page.goto(web);
   const scene = page.locator('.workshop');
-  const layer = scene.locator('canvas');
+  const layer = scene.locator('.workshopEyes');
   await expect(scene.locator('.workshopStill')).toBeVisible();
-  await expect(layer).toBeHidden();
+  await expect(scene.locator('canvas:visible')).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  // Simulate a ready frame on runners without WebGL. The CSS safeguard must
-  // work before the renderer receives the media query event.
-  await scene.evaluate((el) => el.setAttribute('data-live', 'true'));
   await expect(layer).toBeVisible();
+  // Measure the horizontal centre of the dark pupil on one eye per character.
+  // This checks the actual drawing and fails if a listener only changes attributes.
+  const positions = () =>
+    layer.evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext('2d')!;
+      const scale = canvas.width / 1536;
+      return [
+        [323, 407],
+        [717, 356],
+        [1247, 472],
+      ].map(([x, y]) => {
+        const size = Math.round(124 * scale);
+        const data = ctx.getImageData(
+          Math.round(x * scale - size / 2),
+          Math.round((y * canvas.height) / 1024 - size / 2),
+          size,
+          size,
+        ).data;
+        let sum = 0,
+          count = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] < 85 && data[i + 3] === 255) {
+            sum += ((i / 4) % size) - size / 2;
+            count++;
+          }
+        return Math.round(sum / count / scale);
+      });
+    });
+  const direction = async (sign: number) =>
+    expect.poll(async () => (await positions()).every((x) => x * sign > 7)).toBe(true);
+  await page.mouse.move(30, 120);
+  await direction(-1);
+  await page.mouse.move(1400, 120);
+  await direction(1);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await scene.evaluate((el) => el.setAttribute('data-live', 'true'));
-  await expect(layer).toBeHidden();
+  await expect(scene.locator('canvas:visible')).toHaveCount(0);
   await expect(scene.locator('.workshopStill')).toBeVisible();
-  expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(layer).toBeVisible();
+  await page.mouse.move(65, 145);
+  await direction(-1);
 });

@@ -33,11 +33,18 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
   useEffect(() => {
     let closed = false;
     let timer: number;
+    let retry = 1100;
     async function load() {
       if (!document.hidden || !prevProject.current)
         try {
           const data = await request<Workspace>('workspace');
           if (closed) return;
+          // The standalone connector can also serve /index.html directly.
+          if (data?.projectId === 'connector' && !Array.isArray(data.tasks)) {
+            location.replace('/?view=connect');
+            return;
+          }
+          if (!data?.projectId || !Array.isArray(data.tasks)) throw Error('Проект недоступен');
           if (prevProject.current && prevProject.current !== data.projectId) {
             location.reload();
             return;
@@ -45,10 +52,12 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
           prevProject.current = data.projectId;
           show(data);
           fail(false);
+          retry = 1100;
         } catch {
           if (!closed) fail(true);
+          retry = 5000;
         }
-      if (!closed) timer = window.setTimeout(load, 1100);
+      if (!closed) timer = window.setTimeout(load, retry);
     }
     void load();
     const focus = () => {
@@ -124,12 +133,25 @@ export function Review({ fallback, explicit }: { fallback: ReactNode; explicit: 
   useEffect(() => {
     if (pending) trust.current?.showModal();
   }, [pending]);
-  if (!ws)
+  if (!ws && offline)
     return (
-      <p className="rv-loading">
-        {offline ? 'Нет связи с TRACE. Повторяем подключение…' : 'Загружаем проект…'}
-      </p>
+      <main className="rv-reconnect rv-panel">
+        <TraceBrand />
+        <h1 role="alert">Локальный TRACE не отвечает</h1>
+        <p>Если вы подключали агента, закройте это окно и вернитесь к настройкам подключения в Studio.</p>
+        <p>
+          Для локального ревью снова запустите TRACE из терминала и откройте указанный там адрес.
+          Мы проверяем соединение каждые 5 секунд.
+        </p>
+        <button className="primary" onClick={() => refresh((n) => n + 1)}>
+          Повторить подключение
+        </button>
+        <a href="https://bober131222.github.io/trace/?view=studio&github=1" rel="noreferrer">
+          Открыть репозиторий с GitHub без установки
+        </a>
+      </main>
     );
+  if (!ws) return <p className="rv-loading">Загружаем проект…</p>;
   if (!explicit && !ws.tasks.length) return fallback;
   const locked = !!(
     key !== result?.key ||

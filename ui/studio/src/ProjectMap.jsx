@@ -6,6 +6,9 @@ import './project-map.css';
 
 const kinds = { call: 'Вызов', import: 'Импорт', reexport: 'Реэкспорт' };
 const limits = {
+  cpp_includes: 'для C и C++ видны подключения #include без учёта условий сборки и вызовов функций',
+  python_imports: 'в Python учитываются простые локальные импорты без анализа вызовов',
+  file_structure: 'часть файлов показана без анализа связей',
   github_tree: 'GitHub вернул только часть дерева репозитория',
   excluded_files: 'часть файлов исключена',
   file_limit: 'достигнут лимит файлов или объёма',
@@ -94,6 +97,7 @@ function CrossLinks({ groups, routes, onPick, clear }) {
 function Source({ target, live, graph, close, selectLink }) {
   const { node, edge } = target;
   const [body, show] = useState();
+  const [full, expand] = useState(false);
   const element = useRef(null);
   const file = node.file;
   const line = edge?.line ?? node.line ?? 1;
@@ -111,7 +115,12 @@ function Source({ target, live, graph, close, selectLink }) {
       const first = typeof code === 'string' ? 1 : (node.line ?? 1);
       const lines = (code ?? node.code).split(/\r\n|[\r\n\u2028\u2029]/);
       const start = Math.max(0, line - first - 3);
-      show({ start: first + start, lines: lines.slice(start, line - first + 4) });
+      show({
+        start: first + start,
+        lines: lines.slice(start, line - first + 4),
+        text: code,
+        truncated: start > 0 || lines.length > line - first + 4,
+      });
     }
     read().catch((err) => {
       if (!ctrl.signal.aborted) show({ error: err.message });
@@ -143,6 +152,10 @@ function Source({ target, live, graph, close, selectLink }) {
         <p>Читаем снимок…</p>
       ) : body.error ? (
         <p>{body.error}</p>
+      ) : full ? (
+        <pre className="pmWhole" tabIndex={0}>
+          {body.text}
+        </pre>
       ) : (
         <pre>
           {body.lines.map((s, i) => (
@@ -153,6 +166,11 @@ function Source({ target, live, graph, close, selectLink }) {
             </span>
           ))}
         </pre>
+      )}
+      {body?.truncated && typeof body.text === 'string' && (
+        <button className="soft" aria-expanded={full} onClick={() => expand(!full)}>
+          {full ? 'К фрагменту' : 'Показать весь файл'}
+        </button>
       )}
       {selectLink && (
         <button className="soft" onClick={selectLink}>
@@ -178,7 +196,7 @@ function Relations({ title, rows, side, go, inspect }) {
           const detail = node
             ? pathName(node.file)
             : edge.dependency
-              ? 'Внешняя зависимость'
+              ? 'В снимке нет однозначной цели'
               : 'Цель неизвестна';
           const route = label(edge.from) + ' → ' + (edge.to ? label(edge.to) : name);
           return (
@@ -351,6 +369,24 @@ export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
             {live?.sourceFiles != null && ' из ' + live.sourceFiles}
           </span>
         </div>
+        {graph.limitations?.includes('cpp_includes') && (
+          <p>
+            В C и C++ стрелка ведёт от файла к заголовку из #include. Вызовы функций и содержимое бинарных
+            ресурсов не анализируются.
+          </p>
+        )}
+        {graph.limitations?.includes('file_structure') && (
+          <p>
+            Для файлов без анализатора доступны просмотр кода и перенос на холст. Отсутствие стрелок не
+            исключает зависимостей.
+          </p>
+        )}
+        {graph.limitations?.includes('python_imports') && (
+          <p>
+            В Python показаны простые локальные импорты. Динамические импорты и вызовы функций не
+            анализируются.
+          </p>
+        )}
         <details className="pmCoverage">
           <summary>
             {index.partial || sourceError
@@ -362,8 +398,8 @@ export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
           </summary>
           <p>
             {local
-              ? 'Учтены доступные JS/TS-файлы. В счётчики вызовов и импортов входят найденные внутренние связи. Реэкспорты входят в импорты. Выполнение не проверялось.'
-              : 'Обзор содержит связи этой схемы. Для анализа файлов откройте проект в локальном TRACE.'}
+              ? 'Счётчики учитывают внутренние связи. В импорты входят реэкспорты и подключения #include. Выполнение не проверялось.'
+              : 'Обзор содержит связи этой схемы. Чтобы увидеть файлы, откройте проект с GitHub.'}
           </p>
           {!!reasons.length && <p>Ограничения · {reasons.join(', ')}.</p>}
         </details>
@@ -427,6 +463,9 @@ export function ProjectMap({ live, sourceError, fallback, onPlan, overview }) {
                 <b>{symbol ? symbol.name : basename(file.path)}</b>
                 {file.path && <small>{file.path}</small>}
                 {symbol && <button onClick={() => go(file.path)}>Весь файл</button>}
+                {live?.folder && !sourceError && (
+                  <button onClick={() => inspect(symbol ?? file.nodes[0])}>Посмотреть код</button>
+                )}
                 {take && (
                   <button
                     className="pmTake"

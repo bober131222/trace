@@ -110,3 +110,43 @@ test('browser and server share TypeScript aliases, spans, line numbers and resol
   for (const node of browser.nodes) expect(browserSpans.get(node.id)?.node).toEqual(node);
   expect(server.nodes.every((n) => /^[a-f0-9]{64}$/.test(n.id) && n.digest.length === 64)).toBe(true);
 });
+
+test('source discovery is independent of extension and skips non-code payloads and private keys', async () => {
+  const sources = [
+    'Makefile',
+    'src/run',
+    'build.gradle',
+    'ui/app.css',
+    'index.html',
+    'transform.customDSL',
+    'foo.erl',
+    'script.R',
+    'main.zig',
+    'db.sql',
+    'jobs.sh',
+    'project.uproject',
+    'unknown.新',
+    '__proto__',
+  ];
+  const reject = [
+    'id_ed25519',
+    'keys/cert.pem',
+    'user.p12',
+    'output.jar',
+    'frame.webp',
+    'credentials.work',
+    'cache/test.dsl',
+  ].map((path) => entry(path, 'sensitive'));
+  const reads = reject.map((f) => vi.spyOn(f, 'arrayBuffer'));
+  const selection = selectFolder([
+    ...sources.map((path) => entry(path, 'first\nsecond')),
+    ...reject,
+    entry('bad.xyz', '\0abc'),
+    entry('large.lfs', 'version https://git-lfs.github.com/spec/v1\noid sha256:zzz'),
+    entry('hidden.format', '-----BEGIN OPENSSH PRIVATE KEY-----\n'),
+  ]);
+  const files = await readFolder(selection);
+  expect(Object.keys(files).sort()).toEqual([...sources].sort());
+  expect(files.__proto__).toBe('first\nsecond');
+  for (const read of reads) expect(read).not.toHaveBeenCalled();
+});

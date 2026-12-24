@@ -1,36 +1,43 @@
-// The still is also the texture atlas. The browser decodes it only once.
-// Nothing here is needed for the controls or the accessible, motion-free view.
+import { buildEyes, centers } from './workshop-gaze';
+
 export function watch(stage) {
-  const canvas = stage.querySelector('canvas');
+  const canvas = stage.querySelector('.workshopGL');
   const picture = stage.querySelector('img');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  // Read once, then use the change event. Polling .matches in the draw loop
-  // can observe the updated value before the browser delivers the transition.
   let reduced = motion.matches;
-  const target = { x: 810, y: 712, role: -1, hover: -1, blink: -Infinity };
+  const target = { x: 808, y: 708, hover: -1, blink: -Infinity };
   const cancel = new AbortController();
   const options = { passive: true, signal: cancel.signal };
-  let view,
-    node = null,
-    frame,
-    blinkTimer,
-    resetTimer;
-  let visible = false,
+  let scene, eyes, pointer, frame, blinkTimer, resetTimer;
+  let visible = null,
     disposed = false,
-    pending = false,
+    started = false,
     lost = false;
 
   function active() {
-    return visible && !disposed && !lost && !document.hidden && !reduced;
+    return visible && !disposed && !document.hidden && !reduced;
   }
   function draw(now) {
     frame = null;
     if (!active()) return;
+    if (pointer) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      target.x = ((pointer.x - rect.left) * 1536) / rect.width;
+      target.y = ((pointer.y - rect.top) * 1024) / rect.height;
+      target.hover = centers.findIndex(
+        ([x, y]) => Math.hypot((target.x - x) / 198, (target.y - y) / 159) < 1,
+      );
+    }
+    const useGL = scene && !lost;
+    const view = useGL ? scene : eyes;
+    if (!view) return;
     if (view.render(now, target)) request();
-    stage.dataset.live = 'true';
+    const renderer = useGL ? 'webgl' : 'eyes';
+    if (stage.dataset.renderer !== renderer) stage.dataset.renderer = renderer;
   }
   function request() {
-    if (active() && view && !frame) frame = requestAnimationFrame(draw);
+    if (active() && !frame) frame = requestAnimationFrame(draw);
   }
   function blink() {
     if (!active()) return;
@@ -46,49 +53,57 @@ export function watch(stage) {
   }
   function reset() {
     clearTimeout(resetTimer);
-    target.x = [512, 808, 1112][node ?? 1];
+    pointer = null;
+    target.x = 808;
     target.y = 708;
+    target.hover = -1;
     request();
   }
-  async function sync() {
+  async function prepare() {
+    started = true;
+    try {
+      await picture.decode();
+      if (!active()) {
+        started = false;
+        return;
+      }
+      // A canvas cannot switch from WebGL to 2D after a successful getContext.
+      // Keep eyes responsive even while Three.js is downloading or the GPU is lost.
+      eyes = buildEyes(stage.querySelector('.workshopEyes'));
+      request();
+      const gl = canvas.getContext('webgl2', {
+        alpha: true,
+        antialias: true,
+        powerPreference: 'low-power',
+        failIfMajorPerformanceCaveat: true,
+      });
+      if (!gl) return;
+      const { buildScene } = await import('./workshop-scene');
+      if (disposed) return;
+      scene = buildScene(canvas, gl, picture);
+      request();
+    } catch {
+      // The software eyes remain active if WebGL or its optional bundle fails.
+    }
+  }
+  function sync() {
     stopMotion();
     if (!active()) {
-      if (reduced || lost) delete stage.dataset.live;
+      delete stage.dataset.renderer;
+      reset();
       return;
     }
-    if (pending) return;
-    if (!view) {
-      pending = true;
-      try {
-        await picture.decode();
-        if (!active()) return;
-        const gl = canvas.getContext('webgl2', {
-          alpha: true,
-          antialias: true,
-          powerPreference: 'low-power',
-          failIfMajorPerformanceCaveat: true,
-        });
-        if (!gl) return;
-        const { buildScene } = await import('./workshop-scene');
-        if (!active()) return;
-        view = buildScene(canvas, gl, picture);
-      } catch {
-        // A disabled GPU or an unavailable optional chunk leaves the complete still.
-        return;
-      } finally {
-        pending = false;
-      }
-    }
-    reset();
+    if (!started) void prepare();
+    request();
     blinkTimer = setTimeout(blink, 3300);
   }
   function follow(e) {
-    if (!active() || (e.type === 'pointermove' && e.pointerType === 'touch')) return;
-    const rect = canvas.getBoundingClientRect();
-    target.x = ((e.clientX - rect.x) * 1536) / rect.width;
-    target.y = ((e.clientY - rect.top) * 1024) / rect.height;
+    if (disposed || reduced || document.hidden) return;
+    if (e.pointerType === 'touch' && (e.type !== 'pointerdown' || !stage.contains(e.target))) return;
+    if (visible === false) return;
+    pointer = { x: e.clientX, y: e.clientY };
     clearTimeout(resetTimer);
-    resetTimer = setTimeout(reset, 1800);
+    if (e.pointerType === 'touch') resetTimer = setTimeout(reset, 1800);
     request();
   }
   const inView = new IntersectionObserver(([entry]) => {
@@ -96,13 +111,21 @@ export function watch(stage) {
     sync();
   });
   const resize = new ResizeObserver(request);
-  stage.addEventListener('pointermove', follow, options);
+  window.addEventListener('pointermove', follow, options);
   stage.addEventListener('pointerdown', follow, options);
-  stage.addEventListener('pointerleave', reset, options);
+  document.documentElement.addEventListener(
+    'pointerleave',
+    (e) => {
+      if (e.pointerType !== 'touch') reset();
+    },
+    options,
+  );
+  window.addEventListener('blur', reset, options);
+  window.addEventListener('scroll', request, options);
   motion.addEventListener(
     'change',
-    (event) => {
-      reduced = event.matches;
+    (e) => {
+      reduced = e.matches;
       sync();
     },
     options,
@@ -113,7 +136,7 @@ export function watch(stage) {
     (event) => {
       event.preventDefault();
       lost = true;
-      sync();
+      request();
     },
     { signal: cancel.signal },
   );
@@ -121,29 +144,20 @@ export function watch(stage) {
     'webglcontextrestored',
     () => {
       lost = false;
-      sync();
+      request();
     },
     options,
   );
   resize.observe(canvas);
   inView.observe(stage);
   return {
-    highlight(role) {
-      target.hover = role;
-      request();
-    },
-    lookAt(next, role) {
-      node = next;
-      target.role = role;
-      reset();
-    },
     stop() {
       disposed = true;
       stopMotion();
       inView.disconnect();
       resize.disconnect();
       cancel.abort();
-      view?.dispose();
+      scene?.dispose();
     },
   };
 }

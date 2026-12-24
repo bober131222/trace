@@ -12,6 +12,15 @@ export function GitHubPicker({ done, back, local }) {
   const [account, identify] = useState(null);
   const [error, warn] = useState('');
   const [busy, status] = useState('');
+  const errorRef = useRef();
+  useEffect(() => {
+    if (error && !busy) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, busy]);
+  const notice = error && (
+    <p role="alert" ref={errorRef}>
+      {error}
+    </p>
+  );
   const [progress, count] = useState();
   const [list, show] = useState();
   const [filter, search] = useState('');
@@ -40,7 +49,7 @@ export function GitHubPicker({ done, back, local }) {
     return run('Получаем список репозиториев…', async (signal) => {
       const { repos, more } = await listRepositories({ user, token, page, signal });
       if (!signal.aborted) {
-        search('');
+        if (page === 1) search('');
         show((l) => ({
           user,
           page,
@@ -86,6 +95,10 @@ export function GitHubPicker({ done, back, local }) {
   function find(event) {
     event.preventDefault();
     try {
+      if (/^(?:https:\/\/)?github\.com\/[^/]+\/[^/]+\/(tree|blob)\//i.test(input.trim()))
+        throw Error(
+          'Вставьте ссылку на сам репозиторий без пути к файлу или ветке. TRACE откроет основную ветку.',
+        );
       const name = parseGitHub(input);
       if (name.includes('/')) open(name);
       else load(name);
@@ -147,8 +160,8 @@ export function GitHubPicker({ done, back, local }) {
             {!account && !list && (
               <>
                 <p>
-                  Посмотрите, как связаны файлы и функции JavaScript и TypeScript. Для карты не нужны
-                  установка и ИИ.
+                  Откройте карту кода прямо в браузере. Для любого языка доступны структура проекта и
+                  просмотр текстового кода.
                 </p>
                 {config && (
                   <>
@@ -191,6 +204,7 @@ export function GitHubPicker({ done, back, local }) {
                     </button>
                   </div>
                 </form>
+                {notice}
                 {config === null && (
                   <p className="ghHint">
                     Сейчас доступны публичные репозитории. Вход для закрытых проектов пока недоступен.
@@ -226,6 +240,7 @@ export function GitHubPicker({ done, back, local }) {
                     <button onClick={() => load(account.user, account.token)}>Обновить список</button>
                   </p>
                 )}
+                {notice}
                 {list && (
                   <>
                     <div className="ghFilter">
@@ -264,7 +279,6 @@ export function GitHubPicker({ done, back, local }) {
                 )}
               </>
             )}
-            {error && <p role="alert">{error}</p>}
             <footer>
               <p>
                 Браузер читает снимок основной ветки напрямую с GitHub. Карта хранится в этой вкладке до
@@ -273,9 +287,12 @@ export function GitHubPicker({ done, back, local }) {
               <details>
                 <summary>Что попадёт на карту?</summary>
                 <p>
-                  До 1 000 файлов JS и TS, 2 МиБ на файл и 16 МиБ суммарно. Зависимости и сборки
-                  пропускаются. Статический анализ может пропустить динамические вызовы. Код не исполняется
-                  и не отправляется ИИ при построении карты.
+                  TRACE ищет вызовы и импорты в JS и TS, подключения #include в C и C++, локальные импорты в
+                  Python. Для остальных языков показывает файлы, в том числе без расширения. До 1 000
+                  файлов, 2 МиБ на файл и 16 МиБ суммарно. Скрытые пути, сборки, зависимости, типовые файлы
+                  данных и бинарные ресурсы пропускаются. Текст должен быть в UTF-8. Статический анализ
+                  может пропустить динамические вызовы. Код не исполняется и не отправляется ИИ при
+                  построении карты.
                 </p>
               </details>
               <button onClick={local}>Открыть папку или пустой холст с ИИ</button>

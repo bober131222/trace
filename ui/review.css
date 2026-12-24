@@ -40,6 +40,26 @@
   padding: 10vh;
   text-align: center;
 }
+.rv-reconnect {
+  width: min(460px, calc(100% - 32px));
+  margin: 10vh auto;
+  padding: clamp(20px, 4vw, 32px);
+  display: grid;
+  gap: 16px;
+  line-height: 1.55;
+}
+.rv-reconnect h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.rv-reconnect p {
+  margin: 0;
+  color: var(--muted);
+}
+.rv-reconnect a {
+  text-align: center;
+}
 .rv main.wrap {
   padding: 26px 0 46px;
 }
@@ -493,7 +513,27 @@
   .rv-switch {
     font-size: 12px;
   }
-  .rv main.wrap {
+  .rv-reconnect {
+  width: min(460px, calc(100% - 32px));
+  margin: 10vh auto;
+  padding: clamp(20px, 4vw, 32px);
+  display: grid;
+  gap: 16px;
+  line-height: 1.55;
+}
+.rv-reconnect h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.rv-reconnect p {
+  margin: 0;
+  color: var(--muted);
+}
+.rv-reconnect a {
+  text-align: center;
+}
+.rv main.wrap {
     padding-top: 14px;
   }
   .rv-tools select {
