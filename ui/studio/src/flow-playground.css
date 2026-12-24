@@ -327,3 +327,24 @@
     transition: none;
   }
 }
+.fp-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  margin: 20px auto 0;
+  gap: 18px;
+}
+#playground .fp-open button {
+  background: #282529;
+  border-radius: 26px;
+  padding: 10px 22px;
+}
+#playground .fp-open button:hover {
+  background: #413532;
+}
+.fp-open a {
+  color: var(--fp-coral);
+  text-decoration: none;
+  font-size: 14px;
+}

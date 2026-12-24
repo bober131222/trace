@@ -110,7 +110,6 @@
   text-wrap: balance;
   max-width: 31em;
 }
-.startComposer,
 .storyComparison {
   position: relative;
   z-index: 2;
@@ -125,10 +124,6 @@
   margin-top: 0;
   text-align: left;
 }
-.startComposer:focus-within {
-  border-color: #b67056;
-}
-.startComposer textarea,
 .storyComparison code {
   padding: 0 7px;
   font-size: 17px;
@@ -142,17 +137,6 @@
   width: 100%;
   min-height: 54px;
   max-height: 28vh;
-}
-.startComposer textarea::placeholder {
-  color: #aba8a6;
-  opacity: 1;
-}
-.startComposer textarea:focus {
-  outline: none;
-}
-.startComposer textarea:focus-visible {
-  outline: 2px solid #ff94694a;
-  border-radius: 4px;
 }
 .startPage .startActions {
   display: flex;
@@ -186,27 +170,6 @@
   background: #ff9875;
 }
 
-.startPage .startFoot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  max-width: 100%;
-  color: #a5a2a3;
-  font-size: 13px;
-  margin-top: 19px;
-  line-height: 1.55;
-  text-wrap: balance;
-  z-index: 2;
-}
-.startFoot a {
-  color: #d8d6d3;
-}
-.startFoot > a:has(+ span) {
-  color: #ff9775;
-  font-size: 15px;
-  margin-bottom: 8px;
-}
 .storyComparison {
   gap: 10px;
   padding-top: 14px;
@@ -255,16 +218,10 @@
     margin: 14px auto 20px;
     max-width: 24em;
   }
-  .startComposer,
   .storyComparison {
     padding: 15px 11px 11px;
     border-radius: 20px;
     gap: 10px;
-  }
-  .startComposer textarea {
-    font-size: 16px;
-    min-height: 70px;
-    padding: 0 4px;
   }
   .startPage .startActions > * {
     font-size: 13px;
@@ -274,9 +231,6 @@
     font-size: 14px;
     padding-inline: 13px;
     gap: 6px;
-  }
-  .startPage .startFoot {
-    font-size: 12px;
   }
   .storyComparison .storyTest {
     font-size: 13px;
@@ -355,18 +309,110 @@
     font-size: 13px;
   }
 }
-.tourLinks {
+.launchProject {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
+  margin: auto;
+  padding: clamp(25px, 4.4vh, 74px) 18px 0;
+}
+.launchProject h1 {
+  font-size: clamp(46px, min(7.5vw, 10svh), 114px);
+  color: #fffaf6;
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  text-wrap: balance;
+}
+.launchProject p {
+  max-width: 555px;
+  line-height: 1.5;
+  font-size: clamp(16px, 1.35vw, 21px);
+  color: #c1bcba;
+  margin: 19px auto 24px;
+  text-wrap: balance;
+  letter-spacing: -0.025em;
+}
+.launchActions {
   display: flex;
-  gap: 22px;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  row-gap: 0;
+  flex-wrap: wrap;
+  gap: 12px;
 }
-.startPage .tourLinks a {
-  min-height: 40px;
+.launchActions button,
+.startPage .launchActions a {
+  border-radius: 34px;
+  padding: 14px 22px;
+  gap: 8px;
+  letter-spacing: -0.02em;
+  font-weight: 720;
+  font-size: 15px;
+  min-height: 48px;
 }
-@media (max-width: 370px) {
-  .tourLinks {
-    gap: 12px;
+.launchActions button {
+  background: #ff8049;
+  color: #1c0c06;
+}
+.launchActions button:hover:not(:disabled) {
+  background: #ff9d71;
+}
+.launchActions svg {
+  width: 17px;
+  height: 17px;
+}
+.startPage .launchActions a {
+  background: #211f20;
+  color: #fff4ec;
+  border: 1px solid #403c3a;
+}
+.startPage .launchActions a:hover {
+  background: #302c2a;
+}
+.startPage .installLink,
+.launchProject .boardsLink {
+  margin-top: 20px;
+  font-size: 14px;
+}
+.storyComparison .replayResult {
+  margin-top: 12px;
+  color: #ffaba2;
+}
+.replayResult b {
+  display: block;
+}
+@media (max-width: 680px) {
+  .launchProject {
+    padding: 32px 12px 0;
+  }
+  .launchProject h1 {
+    max-width: 9em;
+    margin: auto;
+    font-size: clamp(43px, 11vw, 66px);
+  }
+  .launchProject p {
+    font-size: 15px;
+    max-width: 360px;
+    margin: 14px auto 19px;
+  }
+  .launchActions {
+    gap: 7px;
+  }
+  .launchActions button,
+  .startPage .launchActions a {
+    padding: 10px 12px;
+    min-height: 44px;
+    font-size: 13px;
+    gap: 5px;
+  }
+}
+@media (max-width: 390px) {
+  .launchActions svg {
+    display: none;
+  }
+  .launchActions button,
+  .startPage .launchActions a {
+    padding: 9px;
+    font-size: 12px;
   }
 }

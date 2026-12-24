@@ -1,0 +1,60 @@
+.projectPicker {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 16px;
+}
+.projectAccount {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #39383a;
+}
+.projectAccount .providerMark {
+  width: 30px;
+  height: 30px;
+}
+.projectAccount span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.projectAccount small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.projectAccount button {
+  margin-left: auto;
+  color: var(--warm);
+  font-size: 13px;
+}
+.projectPicker svg {
+  width: 18px;
+  height: 18px;
+}
+.projectPicker button {
+  gap: 9px;
+}
+.projectPicker .soft {
+  border-radius: 14px;
+}
+.projectPicker textarea {
+  resize: vertical;
+  font: inherit;
+}
+.projectPrivacy {
+  padding: 0 3px;
+}
+.projectPrivacy b {
+  font-size: 13px;
+  color: #edebe8;
+}
+.setupCard .projectPrivacy p {
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+.projectPrivacy summary {
+  font-size: 13px;
+  color: var(--warm);
+}

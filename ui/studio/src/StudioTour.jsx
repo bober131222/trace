@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ArrowUpRight, ArrowRight, X } from 'lucide-react';
-import { AgentAvatar } from './AgentAvatar';
+import { CrewScene } from './StudioIntro';
 import { roles } from './Workshop';
 import { Badge } from './Badge';
 import { providers } from './connection';
@@ -54,52 +54,6 @@ export function SavedBoards() {
   );
 }
 
-function Replay() {
-  const [old, compare] = useState(false);
-  const expected = old ? 50 : 0;
-  // Same boundary rule as the published second change in cashback-service.
-  const charge = (n) => (n === 1000 ? 0 : n >= 1000 ? n * 0.05 : 0);
-  const actual = charge(1000);
-  return (
-    <section id="inspect" className="tourSplit">
-      <div className="tourLead">
-        <h2>
-          Проверка прошла.
-          <br />
-          Где кешбэк<span>?</span>
-        </h2>
-        <p>
-          За покупку на 1 000 ₽ полагается 50 ₽ кешбэка. Агент поправил тест, и теперь тот принимает ноль.
-          Проверьте прежнее ожидание на том же коде.
-        </p>
-        <a href="?exercise=2">
-          Открыть карту изменений <ArrowUpRight />
-        </a>
-      </div>
-      <div className="tourPanel testDesk">
-        <div className="testFile">
-          entry.test.ts <span>Учебный пример</span>
-        </div>
-        <div className="testCode">
-          <code className={old ? 'lineActive' : ''}>− expect(charge(1000)).toBe(50)</code>
-          <code className={old ? '' : 'lineActive'}>+ expect(charge(1000)).toBe(0)</code>
-        </div>
-        <div aria-live="polite" className="tourResult">
-          <strong data-ok={expected === actual}>
-            {expected === actual ? 'Новый тест прошёл' : 'Прежний тест упал'}
-          </strong>
-          <span>
-            Ожидали {expected} ₽ · Получили {actual} ₽
-          </span>
-        </div>
-        <button onClick={() => compare(!old)}>
-          {old ? 'Вернуть новый тест' : 'Запустить прежний тест'} <ArrowRight />
-        </button>
-      </div>
-    </section>
-  );
-}
-
 function Crew({ active, pick }) {
   const index = Math.max(0, active);
   const [selection, change] = useState(() => agents.map((a) => a.ids));
@@ -124,18 +78,17 @@ function Crew({ active, pick }) {
   return (
     <section id="crew" style={{ '--role': role.color }}>
       <h2>
-        Одна схема<span>.</span>
-        <br />У каждого свой контекст<span>.</span>
+        Каждому агенту свой контекст<span>.</span>
       </h2>
       <p>
-        Переключайте роли и выбирайте узлы. В этом примере можно оценить размер запроса без отправки агенту.
+        Вы решаете, какие функции видит каждый агент. Измените выбор и сравните размер запроса до отправки.
       </p>
       <div className="tourSplit">
         <div className="roleStage">
           <div className="bench" key={index}>
-            <AgentAvatar i={index} />
+            <CrewScene index={index} />
           </div>
-          <div role="group" aria-label="Роль в примере">
+          <div role="group" aria-label="Роль агента">
             {roles.map((item, i) => (
               <button key={i} aria-pressed={i === index} onClick={() => pick(i)}>
                 {item.name}
@@ -166,7 +119,7 @@ function Crew({ active, pick }) {
           ))}
           <div className="previewSize" aria-live="polite">
             <strong>{preview.text.length.toLocaleString('ru')} знаков</strong>
-            <small>Запрос без исходного кода. Токены считаются по ответу сервиса.</small>
+            <small>Предпросмотр без отправки. Расход токенов появится после ответа модели.</small>
           </div>
         </div>
       </div>
@@ -174,16 +127,17 @@ function Crew({ active, pick }) {
   );
 }
 
-export function StudioTour({ active, pick, onConnect }) {
+export function StudioTour({ active, pick, onConnect, review }) {
   return (
     <div className="studioTour">
-      <Replay />
-      <Crew active={active} pick={pick} />
+      {!review && <Crew active={active} pick={pick} />}
       <section id="services">
         <h2>
           Ваш агент<span>.</span> Ваша модель<span>.</span>
         </h2>
-        <p>Выберите сервис для новой схемы. Для связи с сайтом запустите TRACE на этом же устройстве.</p>
+        <p>
+          Войдите через своего провайдера или подключите Ollama. После выбора модели откройте папку проекта.
+        </p>
         <div className="serviceOptions">
           {Object.entries(providers).map(([id, item]) => (
             <button key={id} onClick={() => onConnect(id)}>

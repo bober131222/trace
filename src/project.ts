@@ -4,6 +4,9 @@ import { constants, lstatSync, type BigIntStats } from 'node:fs';
 import { lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
+import { config, script, selected, maxFile, maxTotal } from './project-paths.js';
+
+export { selected };
 
 export type ProjectSnapshot = {
   head: string;
@@ -62,23 +65,6 @@ export async function inspectProject(path: string) {
   const vitest = await dependency(root, 'vitest', 'vitest.mjs');
   if (!/^4\.\d+\.\d+/.test(vitest.version)) throw new Error('TRACE requires Vitest 4.x');
   return { root, name: basename(root), vitest: vitest.path };
-}
-
-const script = /\.[cm]?[jt]sx?$/i;
-const config = /\.(?:jsonc?|ya?ml|lock|snap)$/i;
-const excluded = /^(?:\.git|\.trace|node_modules|\.env(?:\..*)?|\.npmrc)$/i;
-const secret =
-  /(?:^|[._-])(?:secrets?|credentials?|tokens?|passwords?|private[-_]?keys?|service[-_]?accounts?)(?:[._-]|$)/i;
-const maxFile = 2 * 1024 * 1024;
-const maxTotal = 16 * 1024 * 1024;
-
-export function selected(path: string) {
-  return (
-    (script.test(path) || config.test(path)) &&
-    !path
-      .split('/')
-      .some((part) => !part || part === '..' || part === '.' || excluded.test(part) || secret.test(part))
-  );
 }
 
 // Feed Git object IDs and filenames over stdin. No checkout, filters, diff

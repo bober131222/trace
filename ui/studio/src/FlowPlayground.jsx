@@ -85,7 +85,7 @@ function diagnose([queued, delivery, direct]) {
   return ['Одно письмо на регистрацию', 'Очередь передаст задачу в sendEmail() один раз.'];
 }
 
-export function FlowPlayground() {
+export function FlowPlayground({ openExample }) {
   const stage = useRef(null);
   const drag = useRef(null);
   const action = useRef(null);
@@ -134,7 +134,9 @@ export function FlowPlayground() {
     const dv = (scene.vertical ? -dx : dy) / scene.across;
     setPositions((old) =>
       old.map((position, j) =>
-        i !== j ? position : [clamp(u + du, old[i - 1]?.[0] ?? 0, old[i + 1]?.[0] ?? 1), clamp(v + dv, 0, 1)],
+        i !== j
+          ? position
+          : [clamp(u + du, old[i - 1]?.[0] ?? 0, old[i + 1]?.[0] ?? 1), clamp(v + dv, 0, 1)],
       ),
     );
   }
@@ -169,10 +171,11 @@ export function FlowPlayground() {
     >
       <div className="fp-wrap">
         <h2 id="flow-title">
-          Дойдёт ли письмо<span>?</span>
+          Проверьте связи на холсте<span>.</span>
         </h2>
         <p className="fp-hint">
-          Двигайте блоки. Чтобы изменить связь, нажмите на линию или выберите два блока.
+          Что будет, если отправить письмо и напрямую, и через очередь? Добавьте связь между регистрацией и
+          отправкой.
         </p>
         <div className="fp-board" data-paused={paused} data-visible={visible}>
           <div className="fp-controls">
@@ -254,7 +257,12 @@ export function FlowPlayground() {
                 onClick={(e) => {
                   if (e.detail === 0 || !drag.current?.moved) pick(i);
                 }}
-                style={{ width: scene.w, height: scene.h, left: scene.centers[i].x, top: scene.centers[i].y }}
+                style={{
+                  width: scene.w,
+                  height: scene.h,
+                  left: scene.centers[i].x,
+                  top: scene.centers[i].y,
+                }}
               >
                 <span>{title}</span>
                 <code>{name}</code>
@@ -300,6 +308,10 @@ export function FlowPlayground() {
               </button>
             )}
           </div>
+        </div>
+        <div className="fp-open">
+          <button onClick={openExample}>Открыть пример</button>
+          <a href="#services">Как подключиться</a>
         </div>
       </div>
     </section>

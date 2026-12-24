@@ -1,3 +1,4 @@
+import { symbolCode } from '../../../src/symbol-code';
 import { useEffect, useRef, useState } from 'react';
 import { exercise, paymentMap } from './exercise';
 import { fromReport } from './trace';
@@ -69,6 +70,20 @@ export function lookup(live, node) {
   if (matches.length === 1) return matches[0];
 }
 export async function codeAt(live, n, end, signal) {
+  if (live.folder) {
+    signal?.throwIfAborted();
+    const text = live.folder.files[n.file];
+    if (typeof text !== 'string') throw Error('Файл недоступен в этом снимке.');
+    return {
+      code:
+        end === undefined
+          ? text
+          : text
+              .split(/\r\n|[\n\r\u2028\u2029]/)
+              .slice(n.line - 1, end)
+              .join('\n'),
+    };
+  }
   const query = new URLSearchParams({ file: n.file, line: n.line, fingerprint: live.fingerprint });
   if (end) query.set('end', end);
   return belongs(live.projectId, await api('studio/code?' + query, undefined, signal));
@@ -81,6 +96,27 @@ export async function contextOf(live, nodes, signal) {
     return ranges.push({ id: item.id, file: item.file, line: item.line, end: item.end ?? item.line }) - 1;
   });
   if (!ranges.length) return nodes;
+  if (live.folder) {
+    signal?.throwIfAborted();
+    let size = 0;
+    return nodes.map((n, i) => {
+      if (positions[i] === -1) return n;
+      const { id, file, line, end } = ranges[positions[i]];
+      const span = live.folder.spans.get(id);
+      const text = live.folder.files[file];
+      const code =
+        span?.node.file === file &&
+        span.node.start === line &&
+        span.node.end === end &&
+        typeof text === 'string'
+          ? symbolCode(text, span)
+          : undefined;
+      if (code === undefined) throw Error('Не удалось выделить код узла. Отключите фрагменты кода.');
+      size += code.length;
+      if (size > 128000) throw Error('Выберите меньше кода. Предел — 128 000 символов.');
+      return { ...n, line, code };
+    });
+  }
   const { codes } = belongs(
     live.projectId,
     await api(
@@ -260,7 +296,26 @@ function personalBoard(fresh) {
   };
 }
 
-export async function start(task) {
+export async function start(task, folder) {
+  if (showcase && folder) {
+    // An explicit directory selection is scoped to this page. Never restore
+    // profile context from an unrelated board or persist a folder to storage.
+    const projectId = 'folder-' + id();
+    const ws = { projectId, project: folder.project };
+    const live = { ...mapOf({ ...folder, projectId }, ws), folder };
+    const plan = live.plan;
+    return {
+      transient: true,
+      plan,
+      base: plan,
+      profiles: newProfiles(plan),
+      live,
+      ws,
+      key: projectId,
+      revision: 0,
+      ledger: [],
+    };
+  }
   if (showcase && typeof task === 'string') return personalBoard(true);
   if (showcase && new URLSearchParams(location.search).has('board')) return personalBoard(false);
   const lesson = showcase && exercise !== null ? await paymentMap() : null;

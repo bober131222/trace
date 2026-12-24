@@ -22,9 +22,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function create(page: Page, task = '') {
+  await button(page, 'Войти').click();
+  await setup(page, origin, true);
+  await button(page, 'Начать с пустой схемы').click();
   await page.getByLabel('Задача для архитектора').fill(task);
-  await button(page, 'Выбрать агента').click();
-  await setup(page, origin);
+  await button(page, 'Создать схему').click();
   await expect(page).toHaveURL(
     /\?view=studio&board=[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
   );

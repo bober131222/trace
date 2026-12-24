@@ -1,11 +1,11 @@
 import { StartPage } from './StartPage';
-import { StudioIntro } from './StudioIntro';
+import { StudioIntro, CableArt } from './StudioIntro';
 import { reviewLink, exercise } from './exercise';
 import { RequestDetails } from './RequestDetails';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, RefreshCw, X, Copy, Check } from 'lucide-react';
 import { TraceBrand } from '../../TraceBrand';
-import { AgentAvatar } from './AgentAvatar';
+import { ProjectPicker } from './ProjectPicker';
 import { Badge } from './Badge';
 export { Badge };
 import { api, showcase, currentBoardLink } from './workspace';
@@ -31,7 +31,7 @@ export function ManageUsage() {
   );
 }
 
-function Frame({ children, back = true, close, intro = false, task, resume, editTask }) {
+export function Frame({ children, back = true, close, intro = false, resume, backHome, project }) {
   return (
     <div className="setup">
       <div className="setupBar">
@@ -43,9 +43,10 @@ function Frame({ children, back = true, close, intro = false, task, resume, edit
           <button onClick={close} aria-label="Закрыть">
             <X size={18} />
           </button>
-        ) : editTask ? (
-          <button className="backToStart" type="button" onClick={editTask}>
-            <ArrowLeft />К задаче
+        ) : backHome ? (
+          <button className="backToStart" type="button" onClick={backHome}>
+            <ArrowLeft />
+            На главную
           </button>
         ) : back ? (
           <a href={reviewLink}>
@@ -56,7 +57,7 @@ function Frame({ children, back = true, close, intro = false, task, resume, edit
         )}
       </div>
       <div className={'setupStage' + (intro ? ' welcomeStage' : '')}>
-        {intro && <StudioIntro task={task} resume={resume} />}
+        {intro && <StudioIntro project={project} resume={resume} />}
         <div className="setupCard">{children}</div>
       </div>
     </div>
@@ -339,19 +340,19 @@ function CopyButton({ value, label, compact = false }) {
   );
 }
 
-function Guide({ port, address, provider, task, resume }) {
+function Guide({ port, address, provider, resume, project }) {
   const command = 'node scripts/connect.mjs';
   const [help, setHelp] = useState(false);
   const target = new URL(home);
   // Only public exercise and provider IDs may travel between devices.
   if (exercise !== null) target.searchParams.set('exercise', String(exercise));
   target.searchParams.set('provider', provider);
-  if (task !== undefined || resume) target.searchParams.set('new', '1');
+  if (!project && !resume && exercise === null) target.searchParams.set('example', 'signup');
   return (
     <div className="guide">
       <div className="phoneLink">
         <p>
-          {task !== undefined || resume
+          {resume
             ? 'На компьютер перейдёт только выбор сервиса. Задача и схема останутся здесь.'
             : 'Адрес 127.0.0.1 ведёт на этот телефон. Откройте ссылку на компьютере с TRACE.'}
         </p>
@@ -422,35 +423,37 @@ export function ModelSelect({ models, value, change, disabled = false }) {
 export function Setup({ done, close, previous }) {
   const search = new URLSearchParams(location.search);
   const resume = !!currentBoardLink();
-  const transferred = search.get('new') === '1';
-  const startHere =
-    showcase && !close && !resume && exercise === null && (!search.has('provider') || transferred);
-  const [draft, edit] = useState('');
-  const [task, setTask] = useState(startHere && search.get('example')!=='signup' ? null : undefined);
+  const startHere = showcase && !close && !resume && exercise === null;
+  const [route, go] = useState(
+    !startHere || search.get('example') === 'signup'
+      ? 'direct'
+      : search.has('provider') || search.has('project')
+        ? 'project'
+        : 'home',
+  );
   const [service, setService] = useState();
-  const [returning, setReturning] = useState(false);
-  function proceed(value, preset) {
-    setReturning(value === null);
+  function proceed(next, preset) {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     setService(preset);
-    setTask(value);
+    go(next);
     window.scrollTo(0, 0);
   }
-  if (task === null) return <StartPage {...{ draft, edit, proceed, transferred, returning }} />;
+  if (route === 'home')
+    return <StartPage login={(preset) => proceed('project', preset)} example={() => proceed('direct')} />;
   return (
     <ChooseAgent
       previous={previous}
       service={service}
       close={close}
-      task={task}
+      project={route === 'project'}
       resume={resume}
-      editTask={startHere ? () => proceed(null) : undefined}
-      done={(session) => done(session, task)}
+      backHome={startHere ? () => proceed('home') : undefined}
+      done={done}
     />
   );
 }
 
-function ChooseAgent({ done, close, previous, task, resume, editTask, service }) {
+function ChooseAgent({ done, close, previous, resume, backHome, service, project }) {
   const [provider, choose] = useState(() => {
     const preset =
       previous?.provider ?? service ?? (showcase && new URLSearchParams(location.search).get('provider'));
@@ -488,13 +491,20 @@ function ChooseAgent({ done, close, previous, task, resume, editTask, service })
   }
   return (
     <Frame
+      project={project}
       intro={showcase && !close && step === 'choose'}
       close={step === 'choose' ? close : undefined}
-      editTask={step === 'choose' ? editTask : undefined}
-      task={task}
+      backHome={step === 'choose' || step === 'project' ? backHome : undefined}
+
       resume={resume}
     >
-      {step === 'local' ? (
+      {step === 'project' ? (
+        <ProjectPicker
+          session={{ provider, ...catalog, model: choice, port }}
+          open={done}
+          back={() => stage('select')}
+        />
+      ) : step === 'local' ? (
         <Account provider={provider} done={done} back={back} />
       ) : step === 'wait' ? (
         <>
@@ -525,9 +535,11 @@ function ChooseAgent({ done, close, previous, task, resume, editTask, service })
           <button
             className="accent"
             disabled={!choice}
-            onClick={() => done({ provider, ...catalog, model: choice, port })}
+            onClick={() =>
+              project ? stage('project') : done({ provider, ...catalog, model: choice, port })
+            }
           >
-            Открыть Studio <ArrowRight size={16} />
+            {project ? 'Перейти к проекту' : 'Открыть Studio'} <ArrowRight size={16} />
           </button>
           <button className="soft" onClick={back}>
             Другой агент
@@ -537,17 +549,11 @@ function ChooseAgent({ done, close, previous, task, resume, editTask, service })
         <>
           <div className="connectHeading">
             <h1>Подключите агента</h1>
-            {!close && (
-              <div className="smallTeam" aria-hidden="true">
-                <AgentAvatar i={1} />
-                <AgentAvatar i={0} />
-                <AgentAvatar i={2} />
-              </div>
-            )}
+            {!close && <CableArt compact />}
           </div>
           <p className="connectIntro">
-            {task !== undefined
-              ? 'Начните с чистого холста. Перед отправкой вы проверите запрос.'
+            {project
+              ? 'Войдите через провайдера или подключите локальную модель. Отдельный аккаунт TRACE не нужен.'
               : resume
                 ? 'Выберите сервис и модель для сохранённой схемы.'
                 : 'Выберите сервис, затем модель. Вы сами решаете, какой код увидит агент.'}
@@ -587,7 +593,7 @@ function ChooseAgent({ done, close, previous, task, resume, editTask, service })
               {showcase ? 'Нужен TRACE на этом устройстве' : 'Ключи остаются на вашем устройстве'}
             </small>
           </div>
-          {showcase && <Guide {...{ port, address, provider, task, resume }} />}
+          {showcase && <Guide {...{ port, address, provider, resume, project }} />}
         </>
       )}
     </Frame>

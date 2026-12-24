@@ -61,7 +61,7 @@ export async function fixtureSite(page: Page, origin: string) {
   });
   return { calls, unexpected };
 }
-export async function setup(page: Page, origin: string) {
+export async function setup(page: Page, origin: string, project = false) {
   await page.getByRole('button', { name: /Codex.*установленный/i }).click();
   await page.locator('.guide summary').click();
   await page.getByLabel('Порт TRACE').fill(new URL(origin).port);
@@ -69,9 +69,14 @@ export async function setup(page: Page, origin: string) {
   await button(page, 'Подключить Codex').click();
   const local = await popup;
   await button(local, 'Передать список моделей').click();
-  await expect(button(page, 'Открыть Studio')).toBeDisabled();
+  const next = button(page, project ? 'Перейти к проекту' : 'Открыть Studio');
+  await expect(next).toBeDisabled();
   await page.getByLabel('Модель', { exact: true }).selectOption('sample-fast');
-  await button(page, 'Открыть Studio').click();
+  await next.click();
+  if (project) {
+    await expect(page.locator('.projectPicker')).toBeVisible();
+    return;
+  }
   await expect(page.locator('.app')).toBeVisible();
 }
 export async function submit(page: Page) {

@@ -154,20 +154,21 @@
 }
 .roleStage {
   min-width: 0;
-  position: relative;
-  isolation: isolate;
-}
-.roleStage:before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -12% 0;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--role) 22%, transparent), transparent);
 }
 .bench {
-  aspect-ratio: 1;
-  width: min(78%, 358px);
-  margin: 0 auto 10px;
+  aspect-ratio: 720/726;
+  width: min(92%, 403px);
+  margin: 0 auto 12px;
+  mix-blend-mode: lighten;
+}
+.bench .crewScene {
+  display: block;
+  width: 100%;
+  height: auto;
+  mask-image:
+    linear-gradient(90deg, transparent, #000 8% 90%, transparent),
+    linear-gradient(transparent, #000 4% 91%, transparent);
+  mask-composite: intersect;
 }
 .roleStage [role='group'] {
   display: inline-flex;
@@ -328,10 +329,6 @@
   min-height: 40px;
   font-size: 13px;
 }
-.startFoot .boardsLink {
-  color: #ff9870;
-  font-size: 15px;
-}
 dialog.myBoards {
   width: min(500px, 92vw);
   max-height: 80dvh;
@@ -419,7 +416,7 @@ dialog.myBoards {
     margin: auto;
   }
   .bench {
-    max-width: 260px;
+    max-width: min(72vw, 300px);
   }
   .roleStage button {
     font-size: clamp(12px, 3.5vw, 14px);
@@ -463,8 +460,4 @@ dialog.myBoards {
 
 .serviceOptions button img.providerMark {
   justify-self: start;
-}
-.bench .traceAvatar {
-  width: 100%;
-  height: 100%;
 }

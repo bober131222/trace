@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { exercise, stages } from './exercise';
-import { AgentAvatar } from './AgentAvatar';
+import architect from '../../identity/crew-architect.webp';
+import developer from '../../identity/crew-developer.webp';
+import reviewer from '../../identity/crew-reviewer.webp';
+import cable from '../../identity/cable.webp';
 import './intro.css';
 
 const flow = [
@@ -17,49 +20,64 @@ function Node({ data, accent = '' }) {
   );
 }
 
-export function Mascots() {
+const crew = [
+  [architect, 'Архитектор разворачивает чертёж'],
+  [developer, 'Разработчик работает за ноутбуком'],
+  [reviewer, 'Ревьюер ищет ошибку с лупой'],
+];
+
+export function CrewScene({ index }) {
+  const [src, alt] = crew[index];
   return (
-    <div className="plushStage" aria-hidden="true">
-      <div className="plushOrbit" />
-      <AgentAvatar i={1} />
-      <AgentAvatar i={0} />
-      <AgentAvatar i={2} />
-    </div>
+    <img
+      className="crewScene"
+      src={src}
+      width="720"
+      height="726"
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+    />
   );
 }
 
-export function StudioIntro({ task, resume }) {
+export function CableArt({ compact = false }) {
+  return (
+    <img
+      className={compact ? 'cableArt compact' : 'cableArt'}
+      src={cable}
+      width="1450"
+      height="538"
+      alt=""
+      decoding="async"
+    />
+  );
+}
+
+export function StudioIntro({ resume, project = false }) {
   const payment = exercise !== null;
   const [after, toggle] = useState(payment ? exercise > 0 : true);
-  if (task !== undefined || resume)
+  if (project)
+    return (
+      <section className="studioIntro projectIntro" aria-label="Подключение проекта">
+        <h2>
+          Сначала подключим агента<span>.</span>
+        </h2>
+        <CableArt />
+        <p>После входа выберите модель, а затем папку проекта на компьютере.</p>
+      </section>
+    );
+  if (resume)
     return (
       <section className="studioIntro personalIntro" aria-label="Ваша схема">
-        <small className="lessonName">{resume ? 'Сохранено в этом браузере' : 'Новая схема'}</small>
+        <small className="lessonName">Сохранено в этом браузере</small>
         <h2>
-          {resume ? (
-            <>
-              Продолжим
-              <br />
-              работу<span>.</span>
-            </>
-          ) : (
-            <>
-              Начнём с чистого
-              <br />
-              холста<span>.</span>
-            </>
-          )}
+          Продолжим
+          <br />
+          работу<span>.</span>
         </h2>
-        <Mascots />
-        {task ? (
-          <p className="taskPreview">{task}</p>
-        ) : (
-          <p>
-            {resume
-              ? 'Черновик и контекст остаются в профиле каждого агента.'
-              : 'Нарисуйте первые узлы сами или попросите архитектора предложить схему.'}
-          </p>
-        )}
+        <CableArt />
+        <p>Черновик и контекст остаются в профиле каждого агента.</p>
       </section>
     );
   const fail = payment && after && exercise !== 3;
@@ -96,7 +114,7 @@ export function StudioIntro({ task, resume }) {
           ? 'Проследите путь покупки на 1 000 ₽. На холсте откроется выбранная версия.'
           : 'Соберите команду агентов, выберите для каждого свой контекст и проверьте идеи на холсте.'}
       </p>
-      <Mascots />
+      <CableArt />
       <div className="pathPreview">
         <div className="pathTrack" aria-live="polite">
           <Node data={path[0]} />

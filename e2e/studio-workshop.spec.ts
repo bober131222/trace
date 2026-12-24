@@ -3,7 +3,7 @@ import { web, button, fixtureSite } from './studio-connect.js';
 
 test.use({ reducedMotion: 'reduce' });
 
-test('Ручной выбор роли останавливает показ и сохраняет контекст и черновик задачи', async ({ page }) => {
+test('Ручной выбор роли останавливает показ и сохраняет выбор контекста', async ({ page }) => {
   const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
   await page.clock.install();
   await page.goto(web);
@@ -12,13 +12,10 @@ test('Ручной выбор роли останавливает показ и 
   const role = (name: string) => workshop.getByRole('button', { name, exact: true });
   const signup = crew.getByRole('switch', { name: /signup/ });
   const task = page.getByLabel('Задача для архитектора');
-  const text = 'Добавь очередь для писем';
-
-  await expect(workshop.getByRole('heading', { name: 'Как работает команда.', exact: true })).toBeVisible();
-  await page.locator('.startPage nav').getByRole('button', { name: 'Своя схема' }).press('Enter');
-  await expect(task).toBeFocused();
-  await expect(task).toBeInViewport();
-  await task.fill(text);
+  await expect(page.getByRole('heading', { name: 'Ваш код на одной схеме.', exact: true })).toBeVisible();
+  await expect(workshop.locator('.namePin')).toHaveCount(0);
+  await expect(workshop.locator('.storyPlay')).toContainText('Как работает команда');
+  await expect(task).toHaveCount(0);
   await button(page, 'Показать работу команды').press('Enter');
   await button(page, 'Приостановить показ').press('Space');
   await button(page, 'Продолжить показ').press('Enter');
@@ -34,7 +31,7 @@ test('Ручной выбор роли останавливает показ и 
   await expect(signup).toHaveAttribute('aria-checked', 'true');
   await role('Разработчик').press('Enter');
   await expect(signup).toHaveAttribute('aria-checked', 'false');
-  await expect(task).toHaveValue(text);
+  await expect(task).toHaveCount(0);
   expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
 });
 

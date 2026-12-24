@@ -4,7 +4,7 @@ import { fixtureSite, web } from './studio-connect.js';
 async function openExample(page: Page) {
   const network = await fixtureSite(page, 'http://127.0.0.1:4317');
   await page.goto(web);
-  const demo = page.getByRole('region', { name: 'Дойдёт ли письмо?' });
+  const demo = page.getByRole('region', { name: 'Проверьте связи на холсте.' });
   await demo.scrollIntoViewIfNeeded();
   const control = (name: string | RegExp) =>
     demo.getByRole('button', { name, exact: typeof name === 'string' });

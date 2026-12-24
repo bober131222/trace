@@ -1,3 +1,4 @@
+import { symbolCode } from './symbol-code.js';
 import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -107,20 +108,6 @@ function fragment(text: string, lines: ReturnType<typeof offsets>, line: number,
   if (end === undefined) return text;
   const last = lines.get(end);
   if (last) return text.slice(start[0], last[1]);
-}
-
-// TypeScript and String.slice both count UTF-16 code units. Never expand a
-// selected symbol to whole lines or implicitly include a child declaration.
-function symbolCode(text: string, span: SymbolSpan) {
-  let cursor = span.start;
-  const chunks: string[] = [];
-  for (const [start, end] of span.children) {
-    if (start < cursor || end < start || end > span.end) return;
-    chunks.push(text.slice(cursor, start), '/* … */');
-    cursor = end;
-  }
-  chunks.push(text.slice(cursor, span.end));
-  return chunks.join('');
 }
 
 // Register after the local Host/Origin checks in api.ts. The project is always

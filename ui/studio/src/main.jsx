@@ -1,3 +1,4 @@
+import { ProjectPicker } from './ProjectPicker';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -19,7 +20,7 @@ import { id, title, agents, demo, restore, compare, same, vacant } from './state
 import { packet, readReply, usageTotal } from './personal';
 import { TraceBrand } from '../../TraceBrand';
 import { AgentAvatar as Avatar } from './AgentAvatar';
-import { Badge, Connector, ManageUsage, ModelSelect, Setup } from './Agent';
+import { Frame, Badge, Connector, ManageUsage, ModelSelect, Setup } from './Agent';
 import { connectWindow, execute, providers, isProvider } from './connection';
 import { attach, bindProfile, disconnect, restoreProfiles } from './profiles';
 import { reviewLink } from './exercise';
@@ -214,7 +215,7 @@ function App({ old, initial }) {
   const [pendingSave, setPendingSave] = useState(false);
   const [generating, setGenerating] = useState(false);
   const { live, error: sourceError, refresh } = useSource(old);
-  const [following, follow] = useState(!showcase);
+  const [following, follow] = useState(!showcase || !!old.transient);
   const [actual, see] = useState(false);
   const [editingCanvas, setEditingCanvas] = useState(false);
   const [ledger, setLedger] = useState(() => {
@@ -226,7 +227,7 @@ function App({ old, initial }) {
     }
   });
   useEffect(() => {
-    if (showcase && !old.boardId)
+    if (showcase && !old.boardId && !old.transient)
       try {
         localStorage.setItem(key + '.usage', JSON.stringify(ledger.slice(0, 1000)));
       } catch {}
@@ -259,7 +260,7 @@ function App({ old, initial }) {
     [sel, setSel] = useState(
       plan.nodes.find((n) => n.id === 'signup' || n.name === 'charge')?.id ?? plan.nodes[0]?.id,
     );
-  const [tab, setTab] = useState(0),
+  const [tab, setTab] = useState(old.transient ? 3 : 0),
     [panel, setPanel] = useState(old.boardId && !plan.nodes.length ? 'right' : ''),
     [pop, setPop] = useState(),
     [toast, inform] = useState(''),
@@ -719,6 +720,7 @@ function App({ old, initial }) {
   // newer version. From the first edit, save the graph and ledger together.
   const boardLedger = old.boardId ? ledger : undefined;
   useEffect(() => {
+    if (old.transient) return;
     if (firstRender.current) {
       firstRender.current = false;
       if (old.snapshot) return;
@@ -841,7 +843,11 @@ function App({ old, initial }) {
     <div className={'app ' + (tab === 3 ? 'mapping ' : '') + (panel ? 'open-' + panel : '')}>
       <header>
         <div className="brand">
-          <a className="mark" aria-label="Вернуться в TRACE" href={old.boardId ? './' : reviewLink}>
+          <a
+            className="mark"
+            aria-label="Вернуться в TRACE"
+            href={old.boardId || old.transient ? './' : reviewLink}
+          >
             <TraceBrand />
           </a>
           <span className="separator" aria-hidden>
@@ -876,21 +882,23 @@ function App({ old, initial }) {
             title={ws.project}
           >
             <i />
-            {!persist
-              ? 'Без сохранения'
-              : showcase
-                ? old.boardId
-                  ? pendingSave
-                    ? 'Сохранение…'
-                    : 'В браузере'
-                  : 'Демо'
-                : board.conflict
-                  ? 'Конфликт'
-                  : board.error
-                    ? 'Не сохранено'
-                    : board.pending
+            {old.transient
+              ? 'До перезагрузки'
+              : !persist
+                ? 'Без сохранения'
+                : showcase
+                  ? old.boardId
+                    ? pendingSave
                       ? 'Сохранение…'
-                      : 'Локально · ' + board.revision}
+                      : 'В браузере'
+                    : 'Демо'
+                  : board.conflict
+                    ? 'Конфликт'
+                    : board.error
+                      ? 'Не сохранено'
+                      : board.pending
+                        ? 'Сохранение…'
+                        : 'Локально · ' + board.revision}
           </span>
           <button
             aria-label="Импорт"
@@ -932,11 +940,11 @@ function App({ old, initial }) {
       </div>
       {panel && <div className="shade" onClick={() => setPanel('')} />}
       <aside className="left" id="studio-agents" aria-label="Агенты и компоненты">
-        {!showcase && (
+        {(!showcase || old.transient) && (
           <div className="origin">
             <div className="line">
               <strong title={ws.project}>{ws.project}</strong>
-              <IconBtn label="Обновить код" icon={RefreshCw} onClick={refresh} />
+              {!old.transient && <IconBtn label="Обновить код" icon={RefreshCw} onClick={refresh} />}
             </div>
             <div className="switcher">
               <button
@@ -1261,7 +1269,7 @@ function App({ old, initial }) {
         {tab === 2 && (
           <article>
             <h1>План и снимок</h1>
-            {!showcase && (
+            {(!showcase || (old.transient && !base.live)) && (
               <button
                 className="link"
                 disabled={locked || !live}
@@ -1279,7 +1287,9 @@ function App({ old, initial }) {
               <p>
                 Сравнение по имени и файлу с{' '}
                 {base.live
-                  ? 'текущим кодом проекта'
+                  ? old.transient
+                    ? 'выбранным снимком папки'
+                    : 'текущим кодом проекта'
                   : base.sample
                     ? 'исходной учебной схемой'
                     : base.reference
@@ -1608,7 +1618,7 @@ function App({ old, initial }) {
                     </select>
                   </label>
                   <label className="budget">
-                    Запросы за 24 ч
+                    {old.transient ? 'Запросы этого сеанса за 24 ч' : 'Запросы за 24 ч'}
                     <select
                       aria-label="Запросы за 24 ч"
                       disabled={locked}
@@ -1773,7 +1783,7 @@ function App({ old, initial }) {
                 Замена холста удалит историю правок, текущие задачи и выбранный контекст всех профилей.
                 Статистика сохранится.
               </p>
-              {!old.boardId && (
+              {!old.boardId && !old.transient && (
                 <button
                   className="row"
                   onClick={() => {
@@ -1794,29 +1804,49 @@ function App({ old, initial }) {
                 <Plus />
                 Начать с пустого холста
               </button>
-              <button
-                className="row danger"
-                disabled={pendingSave}
-                onClick={async () => {
-                  if (
-                    confirm(
-                      old.boardId
-                        ? 'Удалить эту схему, её черновики и статистику из браузера?'
-                        : 'Очистить локальные настройки браузера? Версии и статистика останутся в базе TRACE.',
-                    )
-                  ) {
-                    try {
-                      await clearDraft(draft.current);
-                      if (old.boardId) location.replace('?view=studio');
-                      else location.reload();
-                    } catch (e) {
-                      alert(e.message);
+              {old.transient ? (
+                <>
+                  <p>
+                    Карта и изменения хранятся до перезагрузки страницы. Для сохранения плана используйте
+                    экспорт.
+                  </p>
+                  <button
+                    className="row"
+                    onClick={() => {
+                      if (confirm('Закрыть текущую папку? Изменения на холсте не сохранятся.')) {
+                        if (session) root.render(<ChooseAnother session={{ ...session, model }} />);
+                        else location.assign('./');
+                      }
+                    }}
+                  >
+                    Закрыть проект
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="row danger"
+                  disabled={pendingSave}
+                  onClick={async () => {
+                    if (
+                      confirm(
+                        old.boardId
+                          ? 'Удалить эту схему, её черновики и статистику из браузера?'
+                          : 'Очистить локальные настройки браузера? Версии и статистика останутся в базе TRACE.',
+                      )
+                    ) {
+                      try {
+                        await clearDraft(draft.current);
+                        if (old.boardId) location.replace('?view=studio');
+                        else location.reload();
+                      } catch (e) {
+                        alert(e.message);
+                      }
                     }
-                  }
-                }}
-              >
-                {old.boardId ? 'Удалить эту схему' : 'Сбросить данные браузера'}
-              </button>
+                  }}
+                >
+                  {old.boardId ? 'Удалить эту схему' : 'Сбросить данные браузера'}
+                </button>
+              )}
             </>
           )}
           {pop.type === 'profile' && (
@@ -2114,10 +2144,21 @@ function App({ old, initial }) {
   );
 }
 const root = createRoot(document.getElementById('root'));
-function launch(initial, task) {
+function ChooseAnother({ session }) {
+  return (
+    <Frame backHome={() => location.assign('./')}>
+      <ProjectPicker
+        session={session}
+        open={launch}
+        back={() => location.assign('?view=studio&project=1')}
+      />
+    </Frame>
+  );
+}
+function launch(initial, task, folder) {
   const prompt = showcase && typeof task === 'string' ? task.trim() : undefined;
   root.render(<p className="loader">Открываем TRACE Studio…</p>);
-  start(prompt)
+  start(prompt, folder)
     .then((old) => {
       Object.assign(old, restoreProfiles(old.profiles, initial));
       // Only a freshly typed task belongs to the account just connected.
