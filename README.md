@@ -1,5 +1,7 @@
 # TRACE · Проверка поведения кода после правок агента
 
+**Разработка 0.2 в main.** [Автопроверка после сохранения](docs/automation.md) · [Инструкция для Codex](docs/codex-v2.md) · [Сеанс с агентом](docs/session.md) · [Два контрольных проекта](docs/backend-check.md) · [План 0.2](https://github.com/bober131222/trace/issues/20)
+
 [Открыть в браузере](https://bober131222.github.io/trace/) · [Скринкаст](https://bober131222.github.io/trace/video.html) · [Скачать ZIP](https://github.com/bober131222/trace/archive/refs/tags/v0.1.0.zip) · [План выпуска](https://github.com/bober131222/trace/issues/1) · [Проверки CI](https://github.com/bober131222/trace/actions/workflows/review.yml)
 
 Функция вернула 50 рублей кешбэка. Но вызывала ли она сервис начисления? TRACE показывает, что разработчик ожидал от кода, сколько раз выбранный метод действительно вызвали в тесте и какие файлы изменились между утверждением плана и запуском.
