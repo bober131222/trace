@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
+import type { compareCriteria } from './criteria.js';
 import type { NativeRun } from './native.js';
 import type { Report } from './compare.js';
 import type { Observation } from './observation.js';
@@ -17,6 +18,7 @@ export type Version = {
   fingerprint: string;
 };
 export type Run = {
+  criteria?: ReturnType<typeof compareCriteria>;
   id: string;
   version: number;
   created: number;
@@ -86,6 +88,17 @@ const migrations = [
   CREATE TABLE native_runs (id TEXT PRIMARY KEY, root TEXT NOT NULL REFERENCES projects, data TEXT NOT NULL);
   CREATE INDEX native_by_project ON native_runs(root);
 `,
+  `
+  ALTER TABLE projects ADD COLUMN project_id TEXT;
+  UPDATE projects SET project_id=lower(hex(randomblob(16)));
+  ALTER TABLE native_runs ADD COLUMN task TEXT NOT NULL DEFAULT 'default';
+  ALTER TABLE native_runs ADD COLUMN revision INTEGER;
+  ALTER TABLE native_runs ADD COLUMN paths TEXT;
+  ALTER TABLE native_runs ADD COLUMN accepted INTEGER;
+  ALTER TABLE native_runs ADD COLUMN approved INTEGER;
+  CREATE UNIQUE INDEX native_revision ON native_runs(root,task,revision);
+  CREATE INDEX native_task ON native_runs(root,task);
+`,
 ];
 
 // Immutable versions and results. Only drafts and the agent-file cursor are mutable.
@@ -102,36 +115,131 @@ export class History {
       if (current > migrations.length) throw Error('Обновите TRACE для этой версии базы');
       migrations.slice(current).forEach((sql) => db.exec(sql));
       db.exec('PRAGMA user_version=' + migrations.length);
-      db.prepare('INSERT OR IGNORE INTO projects(root) VALUES (?)').run(root);
+      db.prepare('INSERT OR IGNORE INTO projects(root,project_id) VALUES (?,lower(hex(randomblob(16))))').run(
+        root,
+      );
     });
   }
-  nativeScope(): string | null {
+  projectId(): string {
+    return String(this.db.prepare('SELECT project_id FROM projects WHERE root=?').get(this.root)!.project_id);
+  }
+  nativeScope(taskId = 'default'): string | null {
+    const last = this.latestNative(taskId);
+    if (last) return last.scope;
+    if (taskId !== 'default') return null;
     return this.db.prepare('SELECT test_scope FROM projects WHERE root=?').get(this.root)!.test_scope as
       string | null;
   }
   beginNative(run: NativeRun) {
     this.transaction(() => {
-      this.db.prepare('UPDATE projects SET test_scope=? WHERE root=?').run(run.scope, this.root);
-      this.db.prepare('INSERT INTO native_runs VALUES (?,?,?)').run(run.id, this.root, JSON.stringify(run));
+      const previous = this.latestNative(run.taskId);
+      run.revision = (previous?.revision ?? 0) + 1;
+      run.previousId = previous?.id;
+      const base = this.db
+        .prepare(
+          `SELECT id FROM native_runs WHERE root=? AND task=? AND accepted IS NOT NULL ORDER BY rowid DESC LIMIT 1`,
+        )
+        .get(this.root, run.taskId);
+      if (base) run.acceptedId = String(base.id);
+      this.db
+        .prepare('INSERT INTO native_runs(id,root,task,revision,data) VALUES (?,?,?,?,?)')
+        .run(run.id, this.root, run.taskId, run.revision, JSON.stringify(run));
     });
   }
-  finishNative(run: NativeRun, snapshot?: ProjectSnapshot) {
+  captureNative(run: NativeRun, snapshot: ProjectSnapshot & { paths: string[] }) {
     this.transaction(() => {
-      if (snapshot) this.snapshot(snapshot);
+      this.snapshot(snapshot);
+      this.db
+        .prepare(
+          `UPDATE native_runs SET paths=?, data=? WHERE root=? AND id=? AND json_extract(data,'$.issues[0]')='running'`,
+        )
+        .run(JSON.stringify(snapshot.paths), JSON.stringify(run), this.root, run.id);
+    });
+  }
+  finishNative(run: NativeRun) {
+    this.transaction(() => {
       const change = this.db
         .prepare(
-          `UPDATE native_runs SET data=? WHERE root=? AND id=?
+          `UPDATE native_runs SET data=? WHERE root=? AND id=? AND task=? AND revision=?
         AND json_extract(data,'$.issues[0]')='running'`,
         )
-        .run(JSON.stringify(run), this.root, run.id);
+        .run(JSON.stringify(run), this.root, run.id, run.taskId, run.revision);
       if (!change.changes) throw Error('Попытка уже завершена или не найдена');
     });
   }
-  latestNative(): NativeRun | undefined {
+  latestNative(taskId = 'default'): NativeRun | undefined {
     const row = this.db
-      .prepare('SELECT data FROM native_runs WHERE root=? ORDER BY rowid DESC LIMIT 1')
-      .get(this.root);
+      .prepare('SELECT data FROM native_runs WHERE root=? AND task=? ORDER BY rowid DESC LIMIT 1')
+      .get(this.root, taskId);
     if (row) return JSON.parse(String(row.data));
+  }
+  nativeRecord(taskId: string, id?: string) {
+    const row = id
+      ? this.db
+          .prepare('SELECT data,paths,accepted,approved FROM native_runs WHERE root=? AND task=? AND id=?')
+          .get(this.root, taskId, id)
+      : this.db
+          .prepare(
+            `SELECT data,paths,accepted,approved FROM native_runs WHERE root=? AND task=? AND json_extract(data,'$.fingerprint') IS NOT NULL ORDER BY rowid LIMIT 1`,
+          )
+          .get(this.root, taskId);
+    if (!row) return;
+    const run: NativeRun = JSON.parse(String(row.data));
+    const files = run.fingerprint ? this.files(run.fingerprint) : {};
+    return {
+      run,
+      files,
+      paths: row.paths ? (JSON.parse(String(row.paths)) as string[]) : undefined,
+      accepted: row.accepted as number | null,
+      criteriaApproved: row.approved as number | null,
+    };
+  }
+  nativeHistory(taskId: string) {
+    return this.db
+      .prepare(
+        `SELECT id, revision, accepted, approved AS criteriaApproved,
+      json_extract(data,'$.status') AS status, json_extract(data,'$.created') AS created
+      FROM native_runs WHERE root=? AND task=? ORDER BY rowid DESC`,
+      )
+      .all(this.root, taskId);
+  }
+  decideNative(
+    input: { taskId: string; runId: string; revision: number; afterId?: string },
+    current: { fingerprint: string; scan: { verify(): void } },
+    plan: unknown,
+  ) {
+    return this.transaction(() => {
+      const run = this.latestNative(input.taskId);
+      if (
+        !run ||
+        run.id !== input.runId ||
+        run.revision !== input.revision ||
+        run.projectId !== this.projectId() ||
+        run.status !== 'passed' ||
+        !run.tests.length ||
+        run.issues.length ||
+        !run.criteria ||
+        run.criteria.incomplete ||
+        !run.tests.every((t) => t.status === 'passed') ||
+        run.fingerprint !== current.fingerprint ||
+        !isDeepStrictEqual(plan, run.plan)
+      )
+        throw Error('Нужна актуальная успешная проверка задачи с полными данными.');
+      const decision = this.nativeRecord(input.taskId, run.id)!;
+      const now = Date.now();
+      if (input.afterId !== undefined) {
+        if (!run.criteria.changed || input.afterId !== run.criteria.afterId)
+          throw Error('Условия проверки не совпадают');
+        current.scan.verify();
+        this.db.prepare('UPDATE native_runs SET approved=COALESCE(approved,?) WHERE id=?').run(now, run.id);
+        return { criteriaApproved: decision.criteriaApproved ?? now };
+      }
+      if (run.criteria.changed && !decision.criteriaApproved)
+        throw Error('Сначала подтвердите изменение критериев');
+      current.scan.verify();
+      this.db.prepare('UPDATE native_runs SET accepted=COALESCE(accepted,?) WHERE id=?').run(now, run.id);
+      return { accepted: decision.accepted ?? now };
+    });
   }
   snapshotKey(): Uint8Array {
     return this.db.prepare('SELECT secret FROM snapshot_key WHERE id=1').get()!.secret as Uint8Array;
@@ -355,6 +463,8 @@ export class History {
       ) {
         throw Error('Нужна новая успешная проверка текущей версии');
       }
+      if (run.criteria?.changed || run.criteria?.incomplete)
+        throw Error('Изменились условия проверки. Проверьте тест и утвердите новую версию плана.');
       // Hold the write lock, but check before SQLite creates its own journal.
       scan.verify();
       this.db.prepare('INSERT OR IGNORE INTO decisions VALUES (?,?)').run(run.id, Date.now());
