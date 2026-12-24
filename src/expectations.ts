@@ -1,0 +1,237 @@
+import ts from 'typescript';
+
+type Files = Record<string, string>;
+const code = /\.[cm]?[jt]sx?$/i;
+
+// Resolve only against the reviewed snapshot. Never load a project's plugins,
+// evaluate imports or fall back to the server's own filesystem.
+function resolver(files: Files) {
+  const host = {
+    fileExists: (name: string) => Object.hasOwn(files, name.slice(1)),
+    readFile: (name: string) => files[name.slice(1)],
+    getCurrentDirectory: () => '/',
+  };
+  const config = ['tsconfig.json', 'jsconfig.json'].find((path) => Object.hasOwn(files, path));
+  let options: ts.CompilerOptions = {};
+  if (config) {
+    const { config: json } = ts.parseConfigFileTextToJson(config, files[config]);
+    const { paths, baseUrl, pathsBasePath } = ts.parseJsonConfigFileContent(
+      json ?? {},
+      {
+        ...host,
+        readDirectory: () => [],
+        useCaseSensitiveFileNames: true,
+      },
+      '/',
+      {},
+      '/' + config,
+    ).options;
+    options = { paths, baseUrl, pathsBasePath };
+  }
+  Object.assign(options, {
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowJs: true,
+    resolveJsonModule: true,
+  });
+  const cache = ts.createModuleResolutionCache('/', (name) => name, options);
+  return (from: string, spec: string) => {
+    const resolved = ts.resolveModuleName(spec, '/' + from, options, host, cache).resolvedModule
+      ?.resolvedFileName;
+    if (resolved && !/\.d\.[cm]?ts$/.test(resolved)) return resolved.slice(1);
+    // Installed packages are outside both snapshot and replay. Unreadable
+    // local inputs, including ignored files, must block a clean comparison.
+    if (
+      resolved ||
+      /^(?:\.|\/|@\/|~\/|#|file:)/.test(spec) ||
+      Object.keys(options.paths ?? {}).some((pattern) => {
+        const [prefix, suffix] = pattern.split('*');
+        return suffix === undefined ? spec === prefix : spec.startsWith(prefix) && spec.endsWith(suffix);
+      })
+    )
+      return null;
+    return undefined;
+  };
+}
+
+function loader(node: ts.Node): node is ts.CallExpression {
+  return (
+    ts.isCallExpression(node) &&
+    (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+  );
+}
+
+// Collect roots on the two sides of an assertion separately. In particular,
+// expect(pay()).toBe(limit) must not turn pay.ts into a test just because it
+// shares an import site with limit. Follow local aliases and destructuring.
+function assertionInputs(source: ts.SourceFile) {
+  const bindings = new Map<string, ts.Node[]>();
+  const expected: ts.Node[] = [],
+    actual: ts.Node[] = [];
+  const assertions = new Set(['expect', 'assert']);
+  function bind(name: ts.BindingName, value: ts.Node) {
+    if (ts.isIdentifier(name)) {
+      const values = bindings.get(name.text) ?? [];
+      values.push(value);
+      bindings.set(name.text, values);
+    } else for (const element of name.elements) if (ts.isBindingElement(element)) bind(element.name, value);
+  }
+  function visit(node: ts.Node) {
+    if (ts.isImportDeclaration(node) && node.importClause && !node.importClause.isTypeOnly) {
+      const { name, namedBindings } = node.importClause;
+      if (name) bind(name, node);
+      if (namedBindings && ts.isNamespaceImport(namedBindings)) bind(namedBindings.name, node);
+      if (namedBindings && ts.isNamedImports(namedBindings))
+        for (const item of namedBindings.elements) {
+          if (item.isTypeOnly) continue;
+          bind(item.name, node);
+          if (assertions.has(item.propertyName?.text ?? '')) assertions.add(item.name.text);
+        }
+    }
+    if (ts.isVariableDeclaration(node)) {
+      if (node.initializer) bind(node.name, node.initializer);
+      else if (ts.isForOfStatement(node.parent.parent)) bind(node.name, node.parent.parent.expression);
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left)
+    )
+      bind(node.left, node.right);
+    if (ts.isFunctionDeclaration(node) && node.name && node.body) bind(node.name, node.body);
+    if (ts.isCallExpression(node)) {
+      const fn = node.expression;
+      const args = node.arguments;
+      if (
+        ts.isPropertyAccessExpression(fn) &&
+        /^(?:forEach|map|flatMap|every|some|find|filter)$/.test(fn.name.text)
+      ) {
+        const callback = args[0];
+        if (callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) {
+          const element = callback.parameters[0];
+          if (element) bind(element.name, fn.expression);
+        }
+      }
+      if (ts.isPropertyAccessExpression(fn) && /^(?:each|for)$/.test(fn.name.text)) expected.push(...args);
+      else if (ts.isPropertyAccessExpression(fn)) {
+        let start = fn.expression;
+        while (ts.isPropertyAccessExpression(start)) start = start.expression;
+        if (ts.isCallExpression(start)) {
+          let base = start.expression;
+          while (ts.isPropertyAccessExpression(base) && !assertions.has(base.name.text))
+            base = base.expression;
+          const name = ts.isPropertyAccessExpression(base) ? base.name : base;
+          if (ts.isIdentifier(name) && assertions.has(name.text)) {
+            expected.push(...args);
+            actual.push(...start.arguments);
+          }
+        } else if (ts.isIdentifier(start) && assertions.has(start.text) && args.length) {
+          actual.push(args[0]);
+          expected.push(...args.slice(1));
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  function collect(queue: ts.Node[]) {
+    const imports = new Set<string | null>();
+    const seen = new Set<ts.Node>();
+    while (queue.length) {
+      const node = queue.pop()!;
+      if (seen.has(node)) continue;
+      seen.add(node);
+      if (ts.isImportDeclaration(node) || loader(node)) {
+        const path = ts.isImportDeclaration(node) ? node.moduleSpecifier : node.arguments[0];
+        imports.add(path && ts.isStringLiteralLike(path) ? path.text : null);
+      } else if (ts.isIdentifier(node)) {
+        if (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) continue;
+        for (const value of bindings.get(node.text) ?? []) queue.push(value);
+      } else
+        ts.forEachChild(node, (child) => {
+          queue.push(child);
+        });
+    }
+    return imports;
+  }
+  return { expected: collect(expected), actual: collect(actual) };
+}
+
+export function expectationSources(files: Files, tests: string[], checkOverlap = false) {
+  const resolve = resolver(files);
+  const expected = new Set<string>(),
+    actual = new Set<string>();
+  let incomplete = false,
+    actualIncomplete = false;
+  function follow(set: Set<string>, from: string, spec: string | null) {
+    const path = spec === null ? null : resolve(from, spec);
+    if (path === null && set === expected) incomplete = true;
+    if (path === null && set === actual) actualIncomplete = true;
+    if (path) set.add(path);
+  }
+  for (const file of tests) {
+    if (!code.test(file)) continue;
+    const source = ts.createSourceFile(file, files[file], ts.ScriptTarget.Latest, true);
+    const inputs = assertionInputs(source);
+    for (const spec of inputs.expected) follow(expected, file, spec);
+    if (checkOverlap) for (const spec of inputs.actual) follow(actual, file, spec);
+  }
+  // Iterating a Set visits new entries once, even through re-export cycles.
+  for (const set of [expected, actual])
+    for (const file of set) {
+      if (!code.test(file)) continue;
+      const source = ts.createSourceFile(file, files[file], ts.ScriptTarget.Latest, true);
+      function visit(node: ts.Node) {
+        if (
+          (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) ||
+          (ts.isExportDeclaration(node) && !node.isTypeOnly) ||
+          loader(node)
+        ) {
+          const spec = loader(node) ? node.arguments[0] : node.moduleSpecifier;
+          if (spec || loader(node))
+            follow(set, file, spec && ts.isStringLiteralLike(spec) ? spec.text : null);
+        }
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
+    }
+  return { expected, actual, incomplete, actualIncomplete };
+}
+
+// Restoring executable helpers could also restore the implementation under
+// test. Restrict replay overlays to isolated, literal data modules.
+export function literalData(file: string, text: string) {
+  if (/\.json$/i.test(file)) {
+    try {
+      JSON.parse(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function literal(node: ts.Expression): boolean {
+    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node))
+      return literal(node.expression);
+    if (ts.isArrayLiteralExpression(node)) return node.elements.every(literal);
+    if (ts.isObjectLiteralExpression(node))
+      return node.properties.every(
+        (property) =>
+          ts.isPropertyAssignment(property) &&
+          !ts.isComputedPropertyName(property.name) &&
+          literal(property.initializer),
+      );
+    return (
+      ts.isLiteralExpression(node) ||
+      [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(node.kind)
+    );
+  }
+  if (!code.test(file)) return false;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  return source.statements.every(
+    (statement) =>
+      (ts.isExportAssignment(statement) && literal(statement.expression)) ||
+      (ts.isVariableStatement(statement) &&
+        !!(statement.declarationList.flags & ts.NodeFlags.Const) &&
+        statement.declarationList.declarations.every((d) => d.initializer && literal(d.initializer))),
+  );
+}

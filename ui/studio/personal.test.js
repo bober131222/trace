@@ -47,3 +47,8 @@ test('partial usage keeps known tokens visible and distinguishes zero from unava
   assert.equal(usageTotal([{ input: 0 }], 'input'), '0');
   assert.equal(usageTotal([{ input: null }], 'input'), '—');
 });
+test('unsupported edits cannot be presented as a successful proposal', () => {
+  assert.throws(() =>
+    readReply(JSON.stringify({ ...reply, renameNodes: [{ id: 'n1', name: 'x' }] }), data),
+  );
+});

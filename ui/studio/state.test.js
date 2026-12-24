@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { additions, compare, connect, demo, same, title } from './src/state.js';
-import { fromReport, toExpected } from './src/trace.js';
+import { baselineFor, fromReport, toExpected } from './src/trace.js';
 import example from './example.json' with { type: 'json' };
 
 const signupMail = connect('signup', 'mail');
@@ -248,4 +248,19 @@ test('model edits insert an intermediate step on the replaced route without movi
     before.nodes.find((n) => n.id === 'session'),
   );
   assert.deepEqual(demo, before);
+});
+
+test('mixed architecture plans compare both imports and function calls', () => {
+  const modules = [node('a'), node('b')].map((n) => ({...n,kind:'module'}));
+  const graph = {
+    nodes: [...modules, node('first'), node('second')],
+    edges: [{...call('a','b'),kind:'import'},call('first','second')],
+  };
+  const imports = fromReport({graph},'imports');
+  const calls = fromReport({graph},'calls');
+  const live = {plan:calls,imports,calls};
+  const plan = {nodes:graph.nodes,edges:graph.edges};
+  assert.deepEqual(compare(plan,baselineFor(plan,live)).map(e=>e.state),['matched','matched']);
+  assert.equal(baselineFor(imports,live), imports);
+  assert.equal(baselineFor(calls,live), calls);
 });

@@ -1,3 +1,4 @@
+import { quota } from './studio-usage.js';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
@@ -241,27 +242,15 @@ export function registerCodex(
   } = {},
 ) {
   // The shared usage ledger is initialized by registerAgents.
-  const log = db.prepare(
-    'INSERT INTO studio_usage(project,agent,model,input,output,at,status) VALUES(?,?,?,?,?,?,?)',
-  );
-  const recent = db.prepare(
-    "SELECT COUNT(*) AS used FROM studio_usage WHERE project=? AND agent=? AND model GLOB 'codex/*' AND at>?",
-  );
+  const budget = quota(db, projectId, 'codex');
   let active: AbortController | undefined;
   app.addHook('preClose', async () => active?.abort());
   async function run(reply: FastifyReply, job?: z.infer<typeof task>) {
     if (active) return reply.code(429).send({ error: 'Дождитесь завершения запроса Codex.' });
-    if (job) {
-      // Count all launched attempts, including failed completions. A failure
-      // does not imply a provider refunded the user's allowance.
-      const since = new Date(Date.now() - 86400000).toISOString();
-      const used = Number(recent.get(projectId, job.agentId, since)?.used);
-      if (used >= job.requestLimit) {
-        return reply
-          .code(429)
-          .send({ error: 'Достигнут предел запросов Codex для этого агента за 24 часа.' });
-      }
-    }
+    const denied = () =>
+      reply.code(429).send({ error: 'Достигнут предел запросов Codex для этого агента за 24 часа.' });
+    if (job && budget.exhausted(job)) return denied();
+    let complete: ReturnType<typeof budget.reserve>;
     const controller = (active = new AbortController());
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
@@ -293,21 +282,17 @@ export function registerCodex(
         ...(job.model === 'default' ? [] : ['-m', job.model]),
         '-',
       ];
+      if (controller.signal.aborted) return reply.code(499).send({ error: 'Запрос остановлен.' });
+      complete = budget.reserve(job, reply);
+      if (!complete) return denied();
       const {
         content,
         input,
         output,
         status: outcome,
       } = parse(await invoke(options, args, timeoutMs, job.prompt));
-      log.run(
-        projectId,
-        job.agentId,
-        'codex/' + job.model,
-        input,
-        output,
-        new Date().toISOString(),
-        outcome,
-      );
+      complete(outcome, input, output);
+      complete = undefined;
       if (outcome === 'ok') return { content, input, output };
       reply.code(outcome === 'timeout' ? 504 : outcome === 'cancelled' ? 499 : 502);
       return { error: failures[outcome] };
@@ -316,6 +301,7 @@ export function registerCodex(
       reply.code(503);
       return { error: failures.error };
     } finally {
+      complete?.('error');
       reply.raw.off('close', cancel);
       if (cwd) await rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
       active = undefined;

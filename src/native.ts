@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, resolve, relative, sep } from 'node:path';
 import type { History } from './history.js';
-import { inspectProject, snapshotProject } from './project.js';
+import { gitHeadSnapshot, inspectProject, snapshotProject } from './project.js';
 import { RunnerError, runNativeTests, type Suite } from './runner.js';
 import { WatchError, watchSources } from './watch.js';
 
@@ -22,6 +22,8 @@ export type NativeRun = {
   previousId?: string;
   plan?: Plan;
   head?: string;
+  gitBase?: string;
+  gitBaseUnavailable?: boolean;
   setup?: string[];
   criteria?: ReturnType<typeof compareCriteria>;
   replay?: Replay & { baseId?: string; implementation: string; beforeId: string; afterId: string };
@@ -99,7 +101,15 @@ export async function checkProject(
     run.fingerprint = before.fingerprint;
     run.head = before.head;
     run.plan = await readTaskPlan(project.root, taskId);
-    db.captureNative(run, before);
+    // A task explicitly started before editing already has an origin. Only
+    // implicit first captures need a read-only Git comparison.
+    const origin = !run.acceptedId && !db.nativeRecord(taskId) && before.head !== 'unborn';
+    const gitBase = origin
+      ? await gitHeadSnapshot(project.root, before.head, db.snapshotKey()).catch(() => undefined)
+      : undefined;
+    if (origin && !gitBase) run.gitBaseUnavailable = true;
+    if (gitBase) run.gitBase = gitBase.fingerprint;
+    db.captureNative(run, before, gitBase);
     watcher = watchSources(project.root, before.paths, before.directories);
     phase = 'vitest_failed';
     const result = await runNativeTests(project, scope, options);
@@ -115,7 +125,13 @@ export async function checkProject(
       paths: before.paths,
       setup: run.setup,
     };
-    const baseline = record && record.run.id !== run.id ? evidence(record) : current;
+    const baseline = record && record.run.id !== run.id ? evidence(record) : { ...current };
+    if (!run.acceptedId && record?.run.gitBase) {
+      // Only compare sources. The Git commit has never supplied a measured
+      // inventory, a trusted runner configuration or a replay candidate.
+      baseline.files = db.files(record.run.gitBase);
+      baseline.paths = undefined;
+    }
     // An initial snapshot is not a measurement. A concurrent worker may
     // have reserved it before Vitest has discovered any test cases.
     if (!run.acceptedId && record && record.run.status === 'unverified' && !record.run.tests.length) {
@@ -126,9 +142,16 @@ export async function checkProject(
     const { beforeId, afterId, changed } = run.criteria;
     const outcome: Replay = !run.acceptedId
       ? { status: 'unavailable', reason: 'no_accepted_baseline', issues: [], tests: [] }
-      : !changed
-        ? { status: 'unchanged', issues: [], tests: [] }
-        : await replay(project, baseline, current, options);
+      : run.criteria.incomplete
+        ? {
+            status: 'unavailable',
+            reason: 'incomplete_criteria',
+            tests: [],
+            issues: ['incomplete_criteria'],
+          }
+        : !changed
+          ? { status: 'unchanged', issues: [], tests: [] }
+          : await replay(project, baseline, current, options);
     run.replay = {
       ...outcome,
       baseId: run.acceptedId,
@@ -190,6 +213,7 @@ export async function nativeReview(
   const previous = base === 'previous' && !!run.previousId;
   const pivot = previous ? run.previousId : run.acceptedId;
   const prior = db.nativeRecord(taskId, pivot);
+  const gitBase = !pivot ? prior?.run.gitBase : undefined;
   let stale = true;
   if (
     run.id === latest.id &&
@@ -212,15 +236,22 @@ export async function nativeReview(
     projectId: db.projectId(),
     taskId,
     current: run,
+    noBaseline: !pivot && !gitBase && prior?.run.id === run.id,
+    criteriaBase: run.acceptedId
+      ? 'accepted'
+      : (previous ? db.nativeRecord(taskId) : prior)?.run.gitBase
+        ? 'head'
+        : 'initial',
     accepted: accepted ?? undefined,
     criteriaApproved: criteriaApproved ?? undefined,
     baseline: {
-      kind: previous ? 'previous' : run.acceptedId ? 'accepted' : 'initial',
+      kind: previous ? 'previous' : run.acceptedId ? 'accepted' : gitBase ? 'head' : 'initial',
+      head: gitBase ? prior?.run.head : undefined,
       runId: pivot,
-      fingerprint: prior?.run.fingerprint,
+      fingerprint: gitBase ?? prior?.run.fingerprint,
       accepted: !previous && run.acceptedId ? prior?.accepted : undefined,
     },
-    before: prior?.files ?? {},
+    before: gitBase ? db.files(gitBase) : (prior?.files ?? {}),
     after: current.files,
     stale,
     history: db.nativeHistory(taskId),

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { diffArrays } from 'diff';
 import ts from 'typescript';
+import { expectationSources } from './expectations.js';
 
 export type Evidence = {
   setup?: string[];
@@ -126,6 +127,14 @@ function inspect(file: string, text: string) {
   return { id: hash(canonical([syntax(source, source), directives])), text, assertions, declarations };
 }
 
+export function expectationInputs(files: Evidence['files'], discovered: Set<string>, checkOverlap = false) {
+  return expectationSources(
+    files,
+    Object.keys(files).filter((file) => fileRole(file, discovered) === 'test'),
+    checkOverlap,
+  );
+}
+
 function prepare(input: Evidence) {
   const discovered = new Set([...input.tests.map((t) => t.file), ...(input.setup ?? [])]);
   if (
@@ -135,13 +144,16 @@ function prepare(input: Evidence) {
     typeof input.plan.testFile === 'string'
   )
     discovered.add(input.plan.testFile);
+  const inputs = expectationInputs(input.files, discovered);
   const files = new Map<string, ReturnType<typeof inspect> & { kind: Exclude<Role, 'implementation'> }>();
   for (const file of Object.keys(input.files).sort()) {
-    const kind = fileRole(file, discovered);
+    const role = fileRole(file, discovered);
+    const kind = role === 'implementation' && inputs.expected.has(file) ? 'test' : role;
     if (kind !== 'implementation') files.set(file, { kind, ...inspect(file, input.files[file]) });
   }
   const unseen = (file: string) => input.paths !== undefined && !Object.hasOwn(input.files, file);
   const incomplete =
+    inputs.incomplete ||
     [...discovered].some(unseen) ||
     !!input.paths?.some((file) => unseen(file) && fileRole(file, discovered) !== 'implementation');
   // Multiple projects and parameterized cases may share a full test name.
@@ -167,7 +179,7 @@ function prepare(input: Evidence) {
     input.scope && input.paths?.includes(input.scope) && unseen(input.scope)
       ? 'Недоступный путь'
       : input.scope;
-  return { id, files, inventory, plan, incomplete, scope };
+  return { id, files, inventory, plan, incomplete, scope, expected: inputs.expected };
 }
 
 // Pair only removed/inserted spans. Inserting a stricter assertion before an
@@ -256,6 +268,19 @@ export function compareCriteria(before: Evidence, after: Evidence) {
       next = b.files.get(file);
     if (old?.id === next?.id) continue;
     const kind = (next ?? old)!.kind;
+    if (a.expected.has(file) || b.expected.has(file)) {
+      // Changing the test may drop a dependency without changing the file.
+      // Keep the edit attached to the test in that case.
+      if (before.files[file] === after.files[file]) continue;
+      changes.push({
+        kind,
+        file,
+        ...excerpt(before.files[file] ?? null, after.files[file] ?? null),
+        reason: 'Изменился источник ожидаемого значения',
+        possibleWeakening: !!old,
+      });
+      continue;
+    }
     const count = changes.length;
     if (kind === 'test') {
       for (const group of ['assertions', 'declarations'] as const) {

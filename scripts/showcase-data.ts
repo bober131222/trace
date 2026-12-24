@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { buildGraph, type Graph } from '../src/graph.js';
 import { History } from '../src/history.js';
 import { checkProject } from '../src/native.js';
 import { inspectProject, snapshotProject } from '../src/project.js';
 import { fileDiff, makeReport } from '../src/report.js';
 
 export type ShowcaseStep = {
+  architecture: Graph;
   report: Awaited<ReturnType<typeof makeReport>>;
   files: Record<string, Awaited<ReturnType<typeof fileDiff>>>;
 };
@@ -78,7 +80,10 @@ export async function showcaseData(): Promise<ShowcaseStep[]> {
       const report = await makeReport(root, db, selection);
       const diffs: ShowcaseStep['files'] = {};
       for (const file of files) diffs[file] = await fileDiff(root, db, { ...selection, file });
-      data.push({ report, files: diffs });
+      // The review intentionally limits its graph to impacted symbols. A fresh
+      // baseline still needs the full call graph when continued in Studio.
+      const architecture = buildGraph(Object.fromEntries(files.map((file) => [file, diffs[file].after!])));
+      data.push({ report, files: diffs, architecture });
     }
     return data;
   } finally {

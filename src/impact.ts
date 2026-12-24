@@ -4,7 +4,7 @@ type State = 'added' | 'removed' | 'changed' | 'context';
 type Revision<T> = T & { state: State; before: T | null; after: T | null };
 type Relation = 'focus' | 'change' | 'endpoint' | 'dependent' | 'dependency';
 type ImpactNode = Revision<GraphNode> & { distance: number; relations: Relation[]; hasMore: boolean };
-type Options = { focus?: string; depth?: number; limit?: number };
+type Options = { focus?: string; depth?: number; limit?: number; priority?: Set<string> };
 
 // A parser ID can be reused by the next call after a deletion. Reserve exact
 // matches first, then pair edited calls to the same target in source order.
@@ -111,7 +111,11 @@ function endpoints(edge: Revision<GraphEdge>) {
   return ids;
 }
 
-export function impact(before: Graph, after: Graph, { focus, depth = 1, limit = 80 }: Options = {}) {
+export function impact(
+  before: Graph,
+  after: Graph,
+  { focus, depth = 1, limit = 80, priority }: Options = {},
+) {
   if (
     !Number.isInteger(depth) ||
     depth < 0 ||
@@ -147,7 +151,8 @@ export function impact(before: Graph, after: Graph, { focus, depth = 1, limit = 
     if (!node) return;
     const found = visible.get(id);
     if (found) {
-      if (found.distance === distance && !found.relations.includes(relation)) found.relations.push(relation);
+      if (found.distance === distance && !found.relations.includes(relation))
+        found.relations.push(relation);
       return;
     }
     if (visible.size >= limit) {
@@ -162,6 +167,24 @@ export function impact(before: Graph, after: Graph, { focus, depth = 1, limit = 
 
   if (focus !== undefined) include(focus, 0, 'focus');
   else {
+    // Preserve the changed criterion, its tests and their dependencies when
+    // many unrelated additions would otherwise consume the entire node limit.
+    if (priority?.size) {
+      const connected = new Set(priority);
+      for (const edge of edges) {
+        if (edge.to && priority.has(index.get(edge.to)?.file ?? '')) connected.add(edge.file);
+      }
+      const relevant = new Set(connected);
+      for (const edge of edges) {
+        if (edge.to && connected.has(edge.file)) {
+          const target = index.get(edge.to);
+          if (target) relevant.add(target.file);
+        }
+      }
+      const rank = (file: string) =>
+        priority.has(file) ? 0 : connected.has(file) ? 1 : relevant.has(file) ? 2 : 3;
+      nodes.sort((a, b) => rank(a.file) - rank(b.file));
+    }
     for (const node of nodes) if (node.state !== 'context') include(node.id, 0, 'change');
     for (const edge of edges)
       if (edge.state !== 'context') for (const id of endpoints(edge)) include(id, 0, 'endpoint');

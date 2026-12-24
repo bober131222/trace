@@ -171,3 +171,49 @@
 .canvas.link .hit {
   pointer-events: none;
 }
+.canvas .canvasTitle {
+  max-width: calc(100% - 204px);
+}
+.findResults {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 54vh;
+  overflow: auto;
+  gap: 4px;
+}
+.findResults h3 {
+  margin: 8px 0;
+}
+.findResults button {
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+}
+.findResults small {
+  overflow-wrap: anywhere;
+}
+button.offerContext {
+  margin: 3px 0;
+  padding: 9px 12px;
+  color: #dec6ff;
+  background: #382d48;
+  border: 1px solid #56436d;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+button.offerContext:hover {
+  background: #463657;
+}
+.proposal small {
+  display: block;
+  margin-bottom: 10px;
+  color: #d2bedf;
+}
+@media (max-width: 545px) {
+  .canvas .canvasTitle {
+    max-width: calc(100% - 176px);
+  }
+}

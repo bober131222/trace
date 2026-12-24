@@ -14,9 +14,15 @@ node scripts/connect.mjs
 
 [![Подключение агента в Studio](docs/studio.png)](https://bober131222.github.io/trace/?view=studio)
 
+**Что нового в 0.5.0** · [Проверка сценариев](docs/validation-05.md)
+
+При первой проверке уже изменённого проекта TRACE сравнивает рабочие файлы с Git HEAD, если коммит доступен. Изменения в импортированных ожиданиях теста видны в ревью. В [упражнении](https://bober131222.github.io/trace/?exercise=2) нажмите Studio, чтобы продолжить работу с той же версией кода. Обычная ссылка Studio открывает отдельный пример регистрации.
+
+Обновите локальную службу вместе с сайтом. Остановите прежний процесс и запустите `node scripts/connect.mjs` из новой версии. Так браузер получит счётчики и для запросов, завершившихся ошибкой.
+
 ## Что изменил агент, пока тесты оставались зелёными?
 
-[Открыть упражнение](https://bober131222.github.io/trace/) · [Скринкаст, 2:16](https://bober131222.github.io/trace/video.html) · [Версия 0.2.0](https://github.com/bober131222/trace/releases/tag/v0.2.0) · [План разработки](https://github.com/bober131222/trace/issues/20) · [CI](https://github.com/bober131222/trace/actions/workflows/review.yml)
+[Открыть упражнение](https://bober131222.github.io/trace/) · [Скринкаст, 2:16](https://bober131222.github.io/trace/video.html) · [Версия 0.5.0](https://github.com/bober131222/trace/tree/v0.5.0) · [План разработки](https://github.com/bober131222/trace/issues/20) · [CI](https://github.com/bober131222/trace/actions/workflows/review.yml)
 
 Агент поменял код и тест. Теперь при оплате 1 000 ₽ тест ожидает 0 ₽ кешбэка вместо 50 ₽. Vitest показывает успех. **TRACE запускает прежнее условие на той же реализации** и показывает расхождение рядом с изменённой строкой. На карте можно проследить путь от теста до функции и открыть код, в том числе удалённый.
 

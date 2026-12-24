@@ -1,6 +1,6 @@
 export const id = () => crypto.randomUUID();
 export const connect = (from, to) => ({ from, to });
-export const title = (n) => (n.name === '<anonymous>' ? 'Без имени' : n.name);
+export const title = (n) => (n.name === '<anonymous>' ? n.testLabel || 'Без имени' : n.name);
 export const demo = {
   title: 'Регистрация',
   source: 'accounts-api',

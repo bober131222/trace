@@ -316,3 +316,75 @@ test('Codex runs only on explicit dispatch with model, limits and selected sourc
   await expect(button(page, 'deliver')).toHaveCount(0);
   expect((await (await page.request.get(project.url + '/api/studio/board')).json()).revision).toBe(0);
 });
+
+test('Import plans stay comparable after adding a call and links can be removed with the keyboard', async ({
+  page,
+  project,
+}) => {
+  await writeFile(
+    join(project.root, 'order.ts'),
+    "import { sendReceipt } from './mail';\nexport function confirmOrder() { return 1 }",
+  );
+  await page.goto(project.url + '/?view=studio');
+  await connectAgent(page);
+  await expect(button(page, 'order.ts')).toBeVisible();
+  await writeFile(join(project.root, 'order.ts'), entry);
+  await button(page, 'Факт').click();
+  await button(page, 'Вызовы').click();
+  await wait(button(page, 'confirmOrder')).toBeVisible();
+  await wait(page.locator('.canvas .edges .hit')).toHaveCount(1);
+  await button(page, 'Импорты').click();
+  await wait(button(page, 'order.ts')).toBeVisible();
+  await wait(page.locator('.canvas .edges .hit')).toHaveCount(1);
+  await button(page, 'План').click();
+  await button(page, 'Сверка').click();
+  await expect(page.locator('.checks .matched')).toHaveCount(1);
+  await button(page, 'Холст').click();
+  await button(page, 'Найти узел или связь').click();
+  await page.getByLabel('Поиск по схеме').fill('order.ts → mail.ts');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await button(page, 'Удалить связь').press('Enter');
+  await expect(page.locator('.canvas .edges .hit')).toHaveCount(0);
+  await button(page, 'Отменить').click();
+  await expect(page.locator('.canvas .edges .hit')).toHaveCount(1);
+});
+
+test('A large chain stays readable and a full canvas is reduced before requesting an edit', async ({
+  page,
+  project,
+}) => {
+  await writeFile(
+    join(project.root, 'order.ts'),
+    Array.from(
+      { length: 61 },
+      (_, i) =>
+        'export function step' + i + '(){return ' + (i === 60 ? '0' : 'step' + (i + 1) + '()') + '}',
+    ).join('\n'),
+  );
+  await page.goto(project.url + '/?view=studio');
+  await connectAgent(page);
+  await expect(page.locator('.canvas .node')).toHaveCount(60);
+  await button(page, 'Найти узел или связь').click();
+  await page.getByLabel('Поиск по схеме').fill('step55');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^step55 order/ })
+    .click();
+  await expect(button(page, 'step55')).toBeInViewport();
+  expect((await button(page, 'step55').boundingBox())!.width).toBeGreaterThan(110);
+  await capture(page, 'large');
+  await page.getByRole('switch', { name: /^step55 / }).click();
+  await page.getByPlaceholder('Что изменить в архитектуре?').fill('Предложи очередь');
+  await button(page, 'Проверить запрос').click();
+  await expect(page.getByRole('dialog')).toContainText('Холст заполнен');
+  await expect(button(page, 'Отправить агенту')).toBeDisabled();
+  page.once('dialog', (d) => d.accept());
+  await button(page, 'Оставить в плане выбранные узлы · 1').click();
+  await expect(page.locator('.canvas .node')).toHaveCount(1);
+  await button(page, 'Проверить запрос').click();
+  await expect(button(page, 'Отправить агенту')).toBeEnabled();
+  await button(page, 'Закрыть').click();
+  await button(page, 'Отменить').click();
+  await expect(page.locator('.canvas .node')).toHaveCount(60);
+});

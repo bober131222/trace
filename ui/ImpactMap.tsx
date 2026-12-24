@@ -132,14 +132,18 @@ function switcher<T extends string>(
 
 export function ImpactMap({ report, open, selected }: Props) {
   const { graph, testRun } = report;
-  const [mode, setMode] = useState<View>(() =>
-    graph.edges.some((e) => e.kind === 'call' && e.to) ? 'calls' : 'modules',
-  );
+  const noBaseline = report.limitations.includes('no_baseline');
+  const [mode, setMode] = useState<View>(() => {
+    const criterion = report.criteria?.changes.some((c) => c.file === selected);
+    if (criterion && !graph.nodes.some((n) => n.file === selected && n.kind !== 'module')) return 'modules';
+    return graph.edges.some((e) => e.kind === 'call' && e.to) ? 'calls' : 'modules';
+  });
   const [time, setTime] = useState<Time>('combined');
   const [list, setList] = useState(false);
   const [mobileMap, setMobileMap] = useState(false);
   const [zoom, setZoom] = useState(1);
   const panel = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(760);
   useEffect(() => {
     const canvas = panel.current;
@@ -149,6 +153,16 @@ export function ImpactMap({ report, open, selected }: Props) {
     return () => observer.disconnect();
   }, []);
   const layout = useMemo(() => impactLayout(graph, mode, width), [graph, mode, width]);
+  // A large review can contain many unrelated files before the changed
+  // assertion alphabetically. Open on its card without moving the page.
+  useEffect(() => {
+    const region = stage.current;
+    const target = layout.nodes.find((n) => n.file === selected);
+    if (!region || !target || !region.clientHeight) return;
+    const point = layout.points.get(target.id)!;
+    region.scrollTop = point.y * zoom - region.clientHeight / 2;
+    region.scrollLeft = point.x * zoom - region.clientWidth / 2;
+  }, [selected, layout, zoom, list, mobileMap]);
   const visible = (item: Node | Edge) => time === 'combined' || !!item[time];
   const nodes = layout.nodes.filter(visible);
   const edges = layout.edges.filter(visible);
@@ -269,7 +283,7 @@ export function ImpactMap({ report, open, selected }: Props) {
     >
       <div className="im-head">
         <div className="im-heading">
-          <h2>Карта изменений</h2>
+          <h2>{noBaseline ? 'Карта первого снимка' : 'Карта изменений'}</h2>
           <span title="Стрелки показывают связи в исходном коде. Факт выполнения проверяется отдельно.">
             Статический анализ{limitation && ' · ' + limitation}
           </span>
@@ -291,16 +305,17 @@ export function ImpactMap({ report, open, selected }: Props) {
               setZoom(1);
             },
           )}
-          {switcher<Time>(
-            'Снимок карты',
-            [
-              ['combined', 'Вместе'],
-              ['before', 'До'],
-              ['after', 'После'],
-            ],
-            time,
-            setTime,
-          )}
+          {!noBaseline &&
+            switcher<Time>(
+              'Снимок карты',
+              [
+                ['combined', 'Вместе'],
+                ['before', 'До'],
+                ['after', 'После'],
+              ],
+              time,
+              setTime,
+            )}
           <button
             className="im-list-toggle"
             type="button"
@@ -313,10 +328,11 @@ export function ImpactMap({ report, open, selected }: Props) {
           </button>
         </div>
       </div>
-      <div className="im-stage" role="region" aria-label="Схема связей" tabIndex={0}>
+      <div ref={stage} className="im-stage" role="region" aria-label="Схема связей" tabIndex={0}>
         {!nodes.length ? (
           <div className="im-empty">
-            <GitFork /> {empty ? 'Нет связей для этого вида' : 'Цели вызовов не определены. Откройте список.'}
+            <GitFork />{' '}
+            {empty ? 'Нет связей для этого вида' : 'Цели вызовов не определены. Откройте список.'}
           </div>
         ) : (
           <div className="im-frame" style={{ width: layout.width * zoom, height: layout.height * zoom }}>

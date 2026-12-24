@@ -1,3 +1,6 @@
+import { StudioIntro } from './StudioIntro';
+import { reviewLink } from './exercise';
+import { RequestDetails } from './RequestDetails';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -38,11 +41,11 @@ export function ManageUsage() {
   );
 }
 
-function Frame({ children, back = true, close }) {
+function Frame({ children, back = true, close, intro = false }) {
   return (
     <div className="setup">
       <div className="setupBar">
-        <a href={back ? './' : home}>
+        <a href={back ? reviewLink : home}>
           <span>
             <Box size={18} />
           </span>{' '}
@@ -53,14 +56,15 @@ function Frame({ children, back = true, close }) {
             <X size={18} />
           </button>
         ) : back ? (
-          <a href="./">
+          <a href={reviewLink}>
             К ревью <ArrowUpRight size={14} />
           </a>
         ) : (
           <small>127.0.0.1</small>
         )}
       </div>
-      <div className="setupStage">
+      <div className={'setupStage' + (intro ? ' welcomeStage' : '')}>
+        {intro && <StudioIntro />}
         <div className="setupCard">{children}</div>
       </div>
     </div>
@@ -236,6 +240,11 @@ function Account({ provider, done, remote = false, back }) {
                   done({
                     provider,
                     revision: first ? session.revision : undefined,
+                    accountId: first && !remote ? session.active : undefined,
+                    accountLabel:
+                      first && !remote
+                        ? session.accounts?.find((a) => a.id === session.active)?.label
+                        : undefined,
                     models: modelsOnly(session.models),
                     model: chosen?.id,
                   })
@@ -356,7 +365,7 @@ export function Setup({ done, close, previous }) {
     }
   }
   return (
-    <Frame close={step === 'choose' ? close : undefined}>
+    <Frame intro={showcase && !close && step === 'choose'} close={step === 'choose' ? close : undefined}>
       {step === 'local' ? (
         <Account provider={provider} done={done} back={back} />
       ) : step === 'wait' ? (
@@ -471,6 +480,30 @@ function Approval({ job, signal, send }) {
   const [error, warn] = useState('');
   const { provider, model } = job;
   const stop = useRef();
+  const [identity, identify] = useState(null);
+  const [usage, record] = useState();
+  useEffect(() => {
+    if (provider !== 'chatgpt') return;
+    const ctrl = new AbortController();
+    inspect(provider, AbortSignal.any([ctrl.signal, signal]))
+      .then((session) => {
+        if (
+          !session.ready ||
+          session.pending ||
+          session.revision !== job.revision ||
+          !session.models.some((m) => m.id === model)
+        ) {
+          throw Error('Подключение ChatGPT изменилось. Войдите заново и проверьте модель.');
+        }
+        identify(
+          session.accounts?.find((a) => a.id === session.active)?.label || 'Текущий аккаунт ChatGPT',
+        );
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) warn(e.message);
+      });
+    return () => ctrl.abort();
+  }, [provider, job.revision, signal, model]);
   async function submit() {
     if (stop.current) return;
     const ctrl = (stop.current = new AbortController());
@@ -478,7 +511,10 @@ function Approval({ job, signal, send }) {
     try {
       const both = AbortSignal.any([signal, ctrl.signal]);
       const { projectId } = await api('workspace', undefined, both);
-      const result = await execute(job, projectId, both);
+      const result = await execute(job, projectId, both, (receipt) => {
+        record(receipt);
+        send({ receipt });
+      });
       send({ result });
     } catch (e) {
       warn(e.message);
@@ -493,20 +529,24 @@ function Approval({ job, signal, send }) {
         От bober131222.github.io · {providers[provider].name} · {model}
       </p>
       <small>{providers[provider].cost} Ответ и счётчики токенов получит открытая вкладка сайта.</small>
-      <textarea
-        className="mono"
-        aria-label="Текст запроса"
-        rows="9"
-        readOnly
-        value={provider === 'ollama' ? JSON.stringify(job.request, null, 2) : job.prompt}
-      />
+      {provider === 'chatgpt' && !error && <b>{identity || 'Проверяем аккаунт…'}</b>}
+      <RequestDetails request={provider === 'ollama' ? job.request : undefined} prompt={job.prompt} />
+      {error && usage && (
+        <small>
+          Токены · вход {usage.input ?? '—'} / выход {usage.output ?? '—'}
+        </small>
+      )}
       {provider !== 'ollama' && (
         <small>Предел этого профиля · {String(job.requestLimit)} запусков за 24 ч</small>
       )}
       {error && <p role="alert">{error}</p>}
       {error && provider === 'chatgpt' && <ManageUsage />}
       {!error && (
-        <button disabled={busy} className="accent" onClick={submit}>
+        <button
+          disabled={busy || (provider === 'chatgpt' && !identity)}
+          className="accent"
+          onClick={submit}
+        >
           {busy ? 'Ждём ответ…' : 'Отправить агенту'}
         </button>
       )}

@@ -1,3 +1,4 @@
+import { receipt } from './studio-usage.js';
 import { spawn } from 'node:child_process';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -27,7 +28,10 @@ type Result = z.infer<typeof result>;
 const failures = {
   invalid_request: [400, 'Состав запроса не совпадает с форматом предпросмотра.'],
   unknown_model: [400, 'Выберите установленную локальную модель Ollama.'],
-  invalid_response: [502, 'Модель вернула некорректное предложение для схемы.'],
+  invalid_response: [
+    502,
+    'Не удалось применить ответ модели. Проверьте выбранные узлы и назовите начало и конец связи. Холст сохранён.',
+  ],
   error: [502, 'Проверьте запуск локальной Ollama и доступность модели.'],
   timeout: [504, 'Истекло время ожидания локальной модели.'],
   cancelled: [499, 'Запрос остановлен.'],
@@ -121,6 +125,7 @@ export function registerAgents(
       id INTEGER PRIMARY KEY, project TEXT NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL,
       input INTEGER, output INTEGER, at TEXT NOT NULL, status TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS studio_usage_budget ON studio_usage(project,agent,model,at);
     CREATE INDEX IF NOT EXISTS studio_usage_project ON studio_usage(project, id);
   `);
   const record = db.prepare(
@@ -151,15 +156,9 @@ export function registerAgents(
         controller.signal,
       );
       if (job && status !== 'invalid_request') {
-        record.run(
-          projectId,
-          job.agentId,
-          job.request.model,
-          input ?? null,
-          output ?? null,
-          new Date().toISOString(),
-          status,
-        );
+        const at = new Date().toISOString();
+        record.run(projectId, job.agentId, job.request.model, input ?? null, output ?? null, at, status);
+        receipt(reply, at, status, input, output);
       }
       if (status === 'ok') return data;
       const [code, error] = failures[status];

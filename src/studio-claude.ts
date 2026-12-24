@@ -1,3 +1,4 @@
+import { quota } from './studio-usage.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,12 +97,7 @@ export function registerClaude(
   db: DatabaseSync,
   { root = process.cwd(), timeoutMs = 120000 } = {},
 ) {
-  const log = db.prepare(
-    'INSERT INTO studio_usage(project,agent,model,input,output,at,status) VALUES(?,?,?,?,?,?,?)',
-  );
-  const recent = db.prepare(
-    "SELECT COUNT(*) AS used FROM studio_usage WHERE project=? AND agent=? AND model GLOB 'claude/*' AND at>?",
-  );
+  const budget = quota(db, projectId, 'claude');
   let active: AbortController | undefined;
   app.addHook('preClose', async () => active?.abort());
   async function run(reply: FastifyReply, job?: z.infer<typeof request>) {
@@ -115,13 +111,10 @@ export function registerClaude(
     if (active) return reply.code(429).send({ error: 'Дождитесь завершения запроса Claude Code.' });
     const key = process.env.ANTHROPIC_API_KEY?.trim();
     if (!key || /^sk-ant-(oat|admin)/i.test(key) || /\s/.test(key)) return unavailableSession(missingKey);
-    if (job) {
-      const since = new Date(Date.now() - 86400000).toISOString();
-      if (Number(recent.get(projectId, job.agentId, since)?.used) >= job.requestLimit)
-        return reply
-          .code(429)
-          .send({ error: 'Достигнут предел запросов Claude Code для этого агента за 24 часа.' });
-    }
+    const denied = () =>
+      reply.code(429).send({ error: 'Достигнут предел запросов Claude Code для этого агента за 24 часа.' });
+    if (job && budget.exhausted(job)) return denied();
+    let complete: ReturnType<typeof budget.reserve>;
     const controller = (active = new AbortController());
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
@@ -163,24 +156,21 @@ export function registerClaude(
       )
         return unavailableSession(unavailable);
       if (!job) return { ready: true, message: billing, models };
+      if (controller.signal.aborted) return reply.code(499).send({ error: 'Запрос остановлен.' });
+      complete = budget.reserve(job, reply);
+      if (!complete) return denied();
       env.ANTHROPIC_API_KEY = key;
       const result = await invoke(command, [...flags, '--model', job.model], timeoutMs, job.prompt);
       const { content, input, output, status } = decode(result, key);
-      log.run(
-        projectId,
-        job.agentId,
-        'claude/' + job.model,
-        input,
-        output,
-        new Date().toISOString(),
-        status,
-      );
+      complete(status, input, output);
+      complete = undefined;
       if (status === 'ok') return { content, input, output };
       reply.code(status === 'timeout' ? 504 : status === 'cancelled' ? 499 : 502);
       return { error: errors[status] };
     } catch {
       return unavailableSession(job ? errors.error : unavailable);
     } finally {
+      complete?.('error');
       reply.raw.off('close', cancel);
       if (cwd) await rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
       active = undefined;
