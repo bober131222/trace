@@ -108,7 +108,7 @@ export function analyzeFolder(files: Record<string, string>, spans: Map<string, 
     const text = files[file];
     const node = {
       id: 'source-' + modules.size,
-      name: file,
+      name: file.split('/').at(-1)!,
       file,
       kind: 'module',
       start: 1,

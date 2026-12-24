@@ -9,6 +9,22 @@ const current = (entry) => entry && entry.state !== 'removed' && entry.after !==
 // Acyclic flows run left to right. When only cycles remain, place one
 // participant in the next column and continue without discarding back edges.
 function layout(nodes, edges) {
+  // Keep unlinked files in a compact grid below the connected diagram.
+  if (nodes.length > 4 && nodes.every((n) => n.kind === 'module')) {
+    const linked = new Set(edges.flatMap((e) => [e.from, e.to]));
+    const separate = nodes.filter((n) => !linked.has(n.id));
+    if (separate.length) {
+      const connected = nodes.filter((n) => linked.has(n.id));
+      if (connected.length) layout(connected, edges);
+      const top = connected.length ? Math.max(...connected.map((n) => n.y)) + 176 : 40;
+      const width = Math.ceil(Math.sqrt(separate.length));
+      separate.forEach((n, i) => {
+        n.x = 40 + (i % width) * 260;
+        n.y = top + Math.floor(i / width) * 142;
+      });
+      return;
+    }
+  }
   const waiting = new Map(nodes.map((node) => [node.id, node]));
   const columns = [];
   while (waiting.size) {

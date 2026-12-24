@@ -28,6 +28,7 @@ export function Overview({ index, files, go, file, layer, crossLinks, title = '�
     return () => watch.disconnect();
   }, [files.length < 2]);
   const { groups, routes, width, height, box } = position(diagram, available);
+  const hidden = groups.reduce((sum, group) => sum + (group.internal ?? 0), 0);
   const active = hover ?? groups.findIndex((g) => g.paths.includes(file?.path));
   function focus(g) {
     if (g.paths.length === 1) go(g.paths[0]);
@@ -53,8 +54,13 @@ export function Overview({ index, files, go, file, layer, crossLinks, title = '�
           <strong>{title}</strong>
         )}
         <span>
-          Направления · {routes.length} ·{' '}
-          {layer === 'all' ? 'все связи' : layer === 'call' ? 'вызовы' : 'импорты'}
+          {hidden
+            ? 'Внутри групп · ' +
+              hidden +
+              ' · Между группами · ' +
+              routes.reduce((sum, route) => sum + route.count, 0)
+            : 'Направления · ' + routes.length}{' '}
+          · {layer === 'all' ? 'все связи' : layer === 'call' ? 'вызовы' : 'импорты'}
         </span>
       </div>
       <div ref={canvas} className="atlasScroll">
@@ -110,7 +116,9 @@ export function Overview({ index, files, go, file, layer, crossLinks, title = '�
                   <b>{label}</b>
                   <small>
                     {many
-                      ? 'Файлы · ' + g.paths.length
+                      ? g.internal
+                        ? 'Связи · ' + g.internal
+                        : 'Файлы · ' + g.paths.length
                       : g.paths[0].includes('/')
                         ? g.paths[0].slice(0, g.paths[0].lastIndexOf('/'))
                         : 'Узлы · ' + item.nodes.length}

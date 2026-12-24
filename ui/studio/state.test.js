@@ -264,3 +264,16 @@ test('mixed architecture plans compare both imports and function calls', () => {
   assert.equal(baselineFor(imports,live), imports);
   assert.equal(baselineFor(calls,live), calls);
 });
+
+test('Unconnected files occupy a grid below linked modules', () => {
+  const nodes = Array.from({ length: 16 }, (_, i) => ({ ...node('file' + i), kind: 'module' }));
+  const graph = fromReport({
+    graph: { nodes, edges: [{ from: nodes[0].id, to: nodes[1].id, kind: 'import' }] },
+  });
+  const [a, b, ...rest] = graph.nodes;
+  assert.equal(a.y, b.y);
+  assert(a.x < b.x);
+  assert(rest.every((n) => n.y > a.y + 88));
+  assert.equal(new Set(rest.map((n) => n.x + ',' + n.y)).size, rest.length);
+  assert(new Set(rest.map((n) => n.x)).size > 1);
+});
