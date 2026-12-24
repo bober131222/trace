@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ExerciseReview, guidance, labels, useExerciseReview } from './ExerciseReview.js';
+import { ArrowUpRight, ChevronDown, FolderGit2 } from 'lucide-react';
+import { ExerciseReview, useExerciseReview } from './ExerciseReview.js';
 import { TraceBrand } from './TraceBrand.js';
 import type { ShowcaseStep } from '../scripts/showcase-data.js';
 import { CashbackProbe } from './CashbackProbe.js';
@@ -12,77 +13,125 @@ const source = import.meta.glob<string>('../.trace/showcase-data.json', {
   eager: true,
 });
 const steps: ShowcaseStep[] = JSON.parse(source['../.trace/showcase-data.json']);
+const projects = [...new Set(steps.map(s => s.project))];
+const records = steps.map(({ project, version }) => ({ project, version }));
+
 export function Exercise() {
-  const review = useExerciseReview();
+  const review = useExerciseReview(records);
   const [input, setInput] = useState('1000');
   const [index, select] = useState(() => {
     const value = new URLSearchParams(location.search).get('exercise');
-    return value && /^[0-3]$/.test(value) ? Number(value) : 2;
+    return value && /^\d+$/.test(value) && steps[Number(value)] ? Number(value) : 2;
   });
+  const [previous, compare] = useState(() => steps[index].version > 2 &&
+    new URLSearchParams(location.search).get('base') === 'previous');
+  const step = steps[index];
+  const { project, version } = step;
+  const { report, files } = previous && step.previous ? step.previous : step;
+  const versions = steps.flatMap((s, i) => s.project === project ? [i] : []);
   function show(next: number) {
+    if (!steps[next] || next === index) return;
     const url = new URL(location.href);
     url.searchParams.set('exercise', String(next));
+    url.hash = '';
+    url.searchParams.delete('base');
     history.replaceState(null, '', url);
     select(next);
+    compare(false);
     window.scrollTo(0, 0);
   }
-  const { report, files } = steps[index];
+  function changeBase(previous: boolean) {
+    const url = new URL(location.href);
+    if (previous) url.searchParams.set('base', 'previous');
+    else url.searchParams.delete('base');
+    history.replaceState(null, '', url);
+    compare(previous);
+  }
+  function exampleIndex(name: string) {
+    // Open a change to review, leaving the accepted snapshot in version history.
+    const next = steps.findIndex(s => s.project === name && s.report.criteria?.changed);
+    return next >= 0 ? next : steps.findLastIndex(s => s.project === name);
+  }
+  const base = steps[versions[0]].version;
   return (
     <div className="rv rv-demo">
       <header className="top">
         <div className="wrap">
           <a className="brand" href="./" aria-label="На главную TRACE"><TraceBrand /></a>
-          <div className="project"><strong>cashback-service</strong></div>
-          <div className="live">Учебный проект</div>
-          <a className="rv-switch" href={'?view=studio&exercise=' + index}>Studio</a>
-          <a className="rv-switch" href="?view=plans" aria-label="План и вызовы">
-            <span>План<span className="rv-plan-detail"> и вызовы</span></span>
-          </a>
-          <a className="rv-switch" href="?view=studio&github=1">
-            Карта GitHub
-          </a>
-          <a className="rv-switch" href="https://github.com/bober131222/trace/blob/main/docs/project-review.md">
-            Локальное ревью
-          </a>
+          <label className="rv-project-chooser">
+            <FolderGit2 aria-hidden="true" />
+            <strong>{project}</strong>
+            <ChevronDown aria-hidden="true" />
+            <select aria-label="Проект для ревью" value={project} onChange={e => show(exampleIndex(e.target.value))}>
+              {projects.map(name => <option key={name}>{name}</option>)}
+            </select>
+          </label>
+          <span className="rv-demo-tag">Демо</span>
+          <nav aria-label="Разделы TRACE">
+            <a className="rv-switch" href={'?view=studio&exercise=' + index + (previous ? '&base=previous' : '')}>Studio</a>
+            <a className="rv-switch" href="?view=plans" aria-label="План и вызовы">
+              <span>План<span className="rv-plan-detail"> и вызовы</span></span>
+            </a>
+            <a className="rv-switch" href="?view=studio&github=1">Карта GitHub</a>
+            <a className="rv-switch" href="https://github.com/bober131222/trace/blob/main/docs/project-review.md">
+              Локальное ревью <ArrowUpRight aria-hidden="true" />
+            </a>
+          </nav>
         </div>
       </header>
       <main className="wrap">
         <div className="rv-head">
           <div>
-            <div className="rv-context">Ревью · 0{index + 1} / 04</div>
+            <div className="rv-context">Ревью кода <span>Отчёт Vitest записан при сборке</span></div>
             <h1>{report.title}</h1>
-            <p className="exercise-guidance">{guidance[index]}</p>
           </div>
           <div className="rv-tools">
-            {labels.map((label, i) => (
-              <button
-                key={i}
-                aria-pressed={i === index}
-                className={index === i ? 'primary' : ''}
-                onClick={() => show(i)}
-              >
-                {label}
-              </button>
-            ))}
+            <select aria-label="Версия отчёта" value={index} onChange={e => show(Number(e.target.value))}>
+              {versions.map(i => (
+                <option key={i} value={i}>
+                  Версия {steps[i].version}{steps[i].report.run.accepted ? ' · принята' : ''}
+                </option>
+              ))}
+            </select>
+            {step.previous && versions.indexOf(index) > 1 && (
+              <select aria-label="С чем сравнить" value={previous ? 'previous' : 'accepted'}
+                onChange={e => changeBase(e.target.value === 'previous')}>
+                <option value="accepted">С принятой · v{base}</option>
+                <option value="previous">С прошлой · v{version - 1}</option>
+              </select>
+            )}
           </div>
         </div>
         <ReviewReport
-          key={index}
+          key={index + '-' + previous}
           report={report}
           files={files}
           query=""
           locked
           updating={false}
           act={async () => false}
-          probe={(open) => <CashbackProbe {...{ index, open, input, setInput }} />}
-          exercise={
-            <ExerciseReview
-              {...review}
-              index={index}
-              show={show}
-              canApprove={report.testRun.status === 'passed' && !report.criteria?.changed}
-            />
+          probe={project === 'cashback-service' ? (open) => (
+            <details className="rv-probe">
+              <summary>Проверить сумму</summary>
+              <CashbackProbe index={version - 1} {...{ open, input, setInput }} />
+              <p>Браузер считает по принятой и выбранной версиям функции. Vitest заново не запускается.</p>
+            </details>
+          ) : undefined}
+          examples={
+            <section className="rv-examples" aria-label="Другие проекты">
+              <h2>Другие проекты</h2>
+              {projects.filter(name => name !== project).map(name => {
+                const next = exampleIndex(name);
+                return (
+                  <button key={name} onClick={() => show(next)}>
+                    <span>{steps[next].report.title}<small>{name}</small></span>
+                    <ArrowUpRight aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </section>
           }
+          exercise={<ExerciseReview {...review} records={records} index={index} show={show} report={report} />}
         />
       </main>
     </div>

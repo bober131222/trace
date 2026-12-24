@@ -1307,7 +1307,7 @@ function App({ old, initial }) {
                     : base.reference
                       ? 'загруженной схемой'
                       : base.files
-                        ? 'учебной попыткой №' + (base.exampleIndex + 1)
+                        ? 'версией №' + (base.exampleIndex + 1)
                         : 'импортированным отчётом TRACE'}
                 . Это статические связи.{' '}
                 {base.live &&

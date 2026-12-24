@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { exercise, stages } from './exercise';
+import React, { useEffect, useState } from 'react';
+import { exercise, reviewSnapshot, stages } from './exercise';
 import architect from '../../identity/crew-architect.webp';
 import developer from '../../identity/crew-developer.webp';
 import reviewer from '../../identity/crew-reviewer.webp';
@@ -54,8 +54,30 @@ export function CableArt({ compact = false }) {
   );
 }
 
+function SnapshotIntro() {
+  const [snapshot, setSnapshot] = useState();
+  useEffect(() => {
+    reviewSnapshot().then(setSnapshot, () => setSnapshot(null));
+  }, []);
+  return (
+    <section className="studioIntro reviewIntro" aria-label="Снимок ревью">
+      <small className="lessonName">
+        {snapshot ? snapshot.project + ' · версия ' + snapshot.version :
+          snapshot === null ? 'Снимок недоступен. Обновите страницу.' : 'Открываем снимок…'}
+      </small>
+      {snapshot && (
+        <>
+          <h2>{snapshot.report.title}</h2>
+          <p>Откройте код узла и проверьте связи на схеме. Правки на холсте сохраняются отдельно от отчёта.</p>
+          <CableArt />
+        </>
+      )}
+    </section>
+  );
+}
+
 export function StudioIntro({ resume, project = false }) {
-  const payment = exercise !== null;
+  const payment = exercise !== null && exercise < stages.length;
   const [after, toggle] = useState(payment ? exercise > 0 : true);
   if (project)
     return (
@@ -80,6 +102,7 @@ export function StudioIntro({ resume, project = false }) {
         <p>Черновик и контекст остаются в профиле каждого агента.</p>
       </section>
     );
+  if (exercise !== null && !payment) return <SnapshotIntro />;
   const fail = payment && after && exercise !== 3;
   const path = payment
     ? [
@@ -90,7 +113,7 @@ export function StudioIntro({ resume, project = false }) {
     : flow;
   return (
     <section
-      className={'studioIntro' + (payment ? ' paymentIntro' : '')}
+      className={'studioIntro' + (payment ? ' reviewIntro' : '')}
       aria-label="Пример работы со схемой"
     >
       {payment && <small className="lessonName">cashback-service · {stages[exercise]}</small>}

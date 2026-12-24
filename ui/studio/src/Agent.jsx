@@ -1,7 +1,7 @@
 import { GitHubPicker } from './GitHubPicker';
 import { StartPage } from './StartPage';
 import { StudioIntro, CableArt } from './StudioIntro';
-import { reviewLink, exercise } from './exercise';
+import { reviewLink, exercise, comparePrevious } from './exercise';
 import { RequestDetails } from './RequestDetails';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, RefreshCw, X, Copy, Check } from 'lucide-react';
@@ -353,6 +353,7 @@ function Guide({ port, address, provider, resume, project, github, repair = fals
   if (github) target.searchParams.set('github', '1');
   else {
     if (exercise !== null) target.searchParams.set('exercise', String(exercise));
+    if (comparePrevious) target.searchParams.set('base', 'previous');
     target.searchParams.set('provider', provider);
     if (!project && !resume && exercise === null) target.searchParams.set('example', 'signup');
   }

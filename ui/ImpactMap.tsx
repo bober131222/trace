@@ -11,14 +11,17 @@ type Props = {
   report: Report;
   open: (file: string, line: number, name?: string, before?: boolean) => void;
   selected?: string;
+  line?: number;
+  name?: string;
+  before?: boolean;
 };
 type Point = { x: number; y: number };
 
 const label = { added: 'Добавлено', removed: 'Удалено', changed: 'Изменено', context: 'Без изменений' };
 const action = { call: 'Вызов', import: 'Импорт', reexport: 'Реэкспорт' };
 const mark = { added: '+', removed: '−', changed: '~', context: '' };
-const cardWidth = 178,
-  cardHeight = 86;
+const cardHeight = 76;
+const mobileWidth = 520;
 const short = (file: string) => file.split('/').at(-1)!;
 const rank = (a: Node, b: Node) =>
   a.file.localeCompare(b.file) || a.start - b.start || a.id.localeCompare(b.id);
@@ -60,24 +63,31 @@ export function impactLayout(graph: Report['graph'], view: View, viewport: numbe
     }
   }
   const count = layers.length;
-  const width = Math.max(viewport, count * cardWidth + Math.max(0, count - 1) * 68 + 52);
-  const height = Math.max(246, Math.max(0, ...layers.map((layer) => layer.length)) * 108 + 30);
-  const stride = count > 1 ? (width - 52 - cardWidth) / (count - 1) : 0;
+  // Three columns fit a narrow review pane without shrinking the text.
+  // Longer chains retain a readable card size and scroll horizontally.
+  const columns = Math.max(1, count);
+  const gap = 44;
+  const pad = 20;
+  const available = Math.floor((viewport - 2 * pad - (columns - 1) * gap) / columns);
+  const cardWidth = Math.min(178, Math.max(132, available));
+  const width = Math.max(viewport, columns * cardWidth + (columns - 1) * gap + 2 * pad);
+  const height = Math.max(174, Math.max(0, ...layers.map((layer) => layer.length)) * 94 + 30);
+  const stride = count > 1 ? (width - 2 * pad - cardWidth) / (count - 1) : 0;
   const points = new Map<string, Point>();
   const branch = new Set(links.filter((edge) => edge.state === 'added').map((e) => e.to));
   layers.forEach((layer, i) => {
     layer.sort((a, b) => Number(branch.has(a.id)) - Number(branch.has(b.id)) || rank(a, b));
     layer.forEach((node, j) =>
       points.set(node.id, {
-        x: count === 1 ? width / 2 : 26 + cardWidth / 2 + stride * i,
-        y: height / 2 + (j - (layer.length - 1) / 2) * 108,
+        x: count === 1 ? width / 2 : pad + cardWidth / 2 + stride * i,
+        y: height / 2 + (j - (layer.length - 1) / 2) * 94,
       }),
     );
   });
-  return { nodes: layers.flat(), edges, points, width, height, stride };
+  return { nodes: layers.flat(), edges, points, width, height, stride, cardWidth };
 }
 
-function route(a: Point, b: Point, stride: number, offset: number) {
+function route(a: Point, b: Point, stride: number, cardWidth: number, offset: number) {
   const x1 = a.x + cardWidth / 2,
     x2 = b.x - cardWidth / 2 - 3;
   const y1 = a.y + offset,
@@ -119,7 +129,28 @@ function switcher<T extends string>(
   );
 }
 
-export function ImpactMap({ report, open, selected }: Props) {
+// Source lines belong to a specific snapshot. Do not select a different
+// symbol merely because it now occupies the old line in the same file.
+function selectedNode(nodes: Node[], file?: string, line?: number, before?: boolean, name?: string) {
+  const candidates = nodes.filter((node) => node.file === file);
+  if (!line) return candidates.find((n) => n.state !== 'context') ?? candidates[0];
+  const side = before ? 'before' : 'after';
+  return candidates
+    .filter((node) => {
+      const span = node[side];
+      return span && span.start <= line && line <= span.end;
+    })
+    .sort((a, b) => {
+      const x = a[side]!;
+      const y = b[side]!;
+      // A method can sit inside a class, and an arrow function inside a method.
+      return Number(y.name === name) - Number(x.name === name) ||
+        Number(x.kind === 'module') - Number(y.kind === 'module') ||
+        (x.end - x.start) - (y.end - y.start) || rank(a, b);
+    })[0];
+}
+
+export function ImpactMap({ report, open, selected, line, before, name }: Props) {
   const { graph, testRun } = report;
   const noBaseline = report.limitations.includes('no_baseline');
   const [mode, setMode] = useState<View>(() => {
@@ -142,17 +173,46 @@ export function ImpactMap({ report, open, selected }: Props) {
     observer.observe(canvas);
     return () => observer.disconnect();
   }, []);
-  const layout = useMemo(() => impactLayout(graph, mode, width), [graph, mode, width]);
-  // A large review can contain many unrelated files before the changed
-  // assertion alphabetically. Open on its card without moving the page.
+  // A line chosen in the diff can belong to a different layer or snapshot.
+  // Leave manual layer/filter choices alone until the source selection changes.
   useEffect(() => {
+    if (!selected || !line) return;
+    const side = before ? 'before' : 'after';
+    const owner = selectedNode(graph.nodes, selected, line, before, name);
+    if (!owner) return;
+    const related = graph.edges.filter((e) => e[side]?.file === selected && e[side]?.line === line);
+    if (owner.kind === 'module' && related.some((e) => e.kind !== 'call')) setMode('modules');
+    else if (owner.kind !== 'module' &&
+      (owner.state !== 'context' || graph.edges.some((e) =>
+        e.kind === 'call' && (e.from === owner.id || e.to === owner.id))))
+      setMode('calls');
+    setTime((current) => current === 'combined' || current === side ? current : 'combined');
+  }, [selected, line, before, name, graph]);
+  const layout = useMemo(() => impactLayout(graph, mode, width), [graph, mode, width]);
+  const asList = width < mobileWidth ? !mobileMap : list;
+  const { cardWidth } = layout;
+  const target = selectedNode(layout.nodes, selected, line, before, name);
+  const side = before ? 'before' : 'after';
+  const matches = (edge: Edge) =>
+    !!line && edge[side]?.file === selected && edge[side]?.line === line && edge.from === target?.id;
+  // Center the chosen symbol without moving the page or losing keyboard focus.
+  useEffect(() => {
+    if (asList) {
+      const list = panel.current?.querySelector<HTMLElement>('.im-list');
+      const active = list?.querySelector<HTMLElement>('[aria-current=true]');
+      if (list && active) {
+        const offset = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        if (offset < 0 || offset + active.offsetHeight > list.clientHeight)
+          list.scrollTop += offset - (list.clientHeight - active.offsetHeight) / 2;
+      }
+      return;
+    }
     const region = stage.current;
-    const target = layout.nodes.find((n) => n.file === selected);
     if (!region || !target || !region.clientHeight) return;
     const point = layout.points.get(target.id)!;
     region.scrollTop = point.y * zoom - region.clientHeight / 2;
     region.scrollLeft = point.x * zoom - region.clientWidth / 2;
-  }, [selected, layout, zoom, list, mobileMap]);
+  }, [target, layout, zoom, asList, line, time, before]);
   const visible = (item: Node | Edge) => time === 'combined' || !!item[time];
   const nodes = layout.nodes.filter(visible);
   const edges = layout.edges.filter(visible);
@@ -174,9 +234,11 @@ export function ImpactMap({ report, open, selected }: Props) {
     }),
   );
   function source(item: Node | Edge) {
-    const old = time === 'before' || !item.after;
-    const target = (old ? item.before : item.after)!;
-    return { file: target.file, line: 'line' in target ? target.line : target.start, old };
+    const focused = 'from' in item ? matches(item) : item === target;
+    const old = time === 'before' || !item.after ||
+      (time === 'combined' && !!before && !!item.before && focused);
+    const origin = (old ? item.before : item.after)!;
+    return { file: origin.file, line: 'line' in origin ? origin.line : origin.start, old };
   }
   function visit(item: Node | Edge) {
     const { file, line, old } = source(item);
@@ -220,7 +282,8 @@ export function ImpactMap({ report, open, selected }: Props) {
         key={n.id}
         className="im-node"
         data-state={n.state}
-        data-selected={file === selected}
+        data-selected={n === target}
+        aria-current={n === target || undefined}
         style={{
           left: point.x - cardWidth / 2,
           top: point.y - cardHeight / 2,
@@ -268,13 +331,13 @@ export function ImpactMap({ report, open, selected }: Props) {
       ref={panel}
       className="im-map"
       aria-label="Карта изменений"
-      data-list={width <= 700 ? !mobileMap : list}
+      data-list={asList}
     >
       <div className="im-head">
         <div className="im-heading">
           <h2>{noBaseline ? 'Карта первого снимка' : 'Карта изменений'}</h2>
           <span title="Стрелки показывают связи в исходном коде. Факт выполнения проверяется отдельно.">
-            Статический анализ{limitation && ' · ' + limitation}
+            {width < 680 ? 'Статика' : 'Статический анализ'}{limitation && ' · ' + limitation}
           </span>
         </div>
         <button type="button" className="im-view-toggle" onClick={() => setMobileMap(!mobileMap)}>
@@ -308,7 +371,7 @@ export function ImpactMap({ report, open, selected }: Props) {
             className="im-list-toggle"
             type="button"
             aria-label="Список связей"
-            title="Список связей"
+            title={list ? 'Показать схему' : 'Список связей'}
             aria-pressed={list}
             onClick={() => setList(!list)}
           >
@@ -340,6 +403,7 @@ export function ImpactMap({ report, open, selected }: Props) {
                       layout.points.get(e.from)!,
                       layout.points.get(e.to!)!,
                       layout.stride,
+                      layout.cardWidth,
                       shift,
                     );
                     const text = description(e).text;
@@ -347,6 +411,8 @@ export function ImpactMap({ report, open, selected }: Props) {
                       <g
                         className="im-link"
                         data-state={e.state}
+                        data-selected={matches(e)}
+                        aria-current={matches(e) || undefined}
                         key={e.id}
                         role="button"
                         tabIndex={0}
@@ -395,6 +461,7 @@ export function ImpactMap({ report, open, selected }: Props) {
               type="button"
               aria-label={text}
               data-state={edge.state}
+              aria-current={matches(edge) || undefined}
               onClick={() => visit(edge)}
             >
               <span className="im-pair">
@@ -411,7 +478,13 @@ export function ImpactMap({ report, open, selected }: Props) {
         })}
         {!!nodes.length && <h3>Узлы</h3>}
         {nodes.map((n) => (
-          <button type="button" key={n.id} data-state={n.state} onClick={() => visit(n)}>
+          <button
+            type="button"
+            key={n.id}
+            data-state={n.state}
+            aria-current={n === target || undefined}
+            onClick={() => visit(n)}
+          >
             <span>{names.get(n.id)?.title}</span>
             <span className="im-list-meta">
               {label[n.state]} · {n.file}:{source(n).line}
@@ -432,7 +505,7 @@ export function ImpactMap({ report, open, selected }: Props) {
           <button
             type="button"
             className="im-extra"
-            onClick={() => (width <= 700 ? setMobileMap(false) : setList(true))}
+            onClick={() => (width < mobileWidth ? setMobileMap(false) : setList(true))}
             title="Внешние и неразрешённые связи"
           >
             Ещё {hidden} в списке

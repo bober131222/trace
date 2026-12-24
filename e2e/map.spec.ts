@@ -151,6 +151,9 @@ for (const mobile of [false, true]) {
       await wait(body).toContainText('Текущая проверка');
       await wait(page.locator('.rv-outcome').filter({ hasText: 'Текущая проверка' })).toContainText('Прошла');
       await wait(page.locator('.rv-outcome').filter({ hasText: 'Прежняя проверка' })).toContainText('Не прошла');
+      await wait(code).toContainText(wrongBranch);
+      await wait(page.locator('.rv-criterion').first()).toContainText(`toBe(${correct})`);
+      await button(page, 'Открыть ' + prefix + 'entry.test.ts').click();
       await wait(code).toContainText(`toBe(${correct})`);
       await wait(code).toContainText(`toBe(${incorrect})`);
       await wait(button(page, approve)).toBeEnabled();

@@ -117,7 +117,7 @@ test('Moving from the review to Studio preserves the selected snapshot and retur
     await page.goto(web);
     await button(page, 'Ревью кода').click();
     await page.getByRole('link', { name: 'Разобрать изменения' }).click();
-    await page.locator('.rv-tools').getByRole('button', { name: 'Ошибка на границе' }).click();
+    await page.getByLabel('Версия отчёта').selectOption('1');
     await page.getByRole('link', { name: 'Studio', exact: true }).click();
     await expect(page.locator('.studioIntro')).toContainText('cashback-service · Ошибка на границе');
     await button(page, 'Исходный тест').click();
@@ -139,6 +139,59 @@ test('Moving from the review to Studio preserves the selected snapshot and retur
     expect(calls).toHaveLength(0);
     expect(unexpected).toEqual([]);
   } finally {
+    // Chromium can retain a speculative connection to the companion after returning.
+    await page.close();
+    server.server.closeAllConnections();
     await server.close();
   }
+});
+
+test('Studio keeps the code, graph and canvas drafts of different review projects separate', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const { calls, unexpected } = await fixtureSite(page, 'http://127.0.0.1:4317');
+  const memo = button(page, 'Заметка Только формат ID');
+  for (const [index, project, version, symbol, fragment, edges] of [
+    [5, 'id-format', 2, 'ID prefix', '() => {}', 0],
+    [4, 'id-format', 1, 'ID prefix', 'expect(format(4))', 1],
+    [7, 'path-utils', 2, 'normalizePath', 'value.slice(0, -1)', 1],
+    [6, 'path-utils', 1, 'normalizePath', 'return path.trim()', 1],
+  ] as const) {
+    await page.goto(web + '?exercise=' + index);
+    await page.getByRole('link', { name: 'Studio', exact: true }).click();
+    await expect(page.locator('.studioIntro')).toContainText(project + ' · версия ' + version);
+    await expect(page.locator('.studioIntro')).not.toContainText('кешбэк');
+    await button(page, 'Открыть холст без подключения').click();
+    await expect(page.locator('.canvas .node')).toHaveCount(2);
+    await expect(page.locator('.canvas .edges .hit')).toHaveCount(edges);
+    await expect(button(page, 'charge')).toHaveCount(0);
+    await expect(memo).toHaveCount(0);
+    if (index === 5) {
+      await button(page, 'Добавить заметку').click();
+      await page.getByLabel('Текст заметки').fill('Только формат ID');
+      await button(page, 'Сохранить заметку').click();
+      await expect(memo).toBeVisible();
+    }
+    await button(page, 'Открыть код ' + symbol).click();
+    await expect(page.locator('article pre')).toContainText(fragment);
+    await page.getByRole('link', { name: 'Ревью TRACE' }).click();
+    await expect(page).toHaveURL(web + '?exercise=' + index);
+    await expect(page.getByLabel('Версия отчёта')).toHaveValue(String(index));
+  }
+  await page.goto(web + '?view=studio&exercise=5');
+  await button(page, 'Открыть холст без подключения').click();
+  await expect(memo).toBeVisible();
+  expect({ calls, unexpected }).toEqual({ calls: [], unexpected: [] });
+});
+
+test('Studio returns to the chosen code comparison without forwarding unrelated parameters', async ({ page }) => {
+  await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page.goto(web + '?exercise=3&base=previous');
+  await page.getByRole('link', { name: 'Studio', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'К ревью' })).toHaveAttribute('href', '?exercise=3&base=previous');
+  await button(page, 'Открыть холст без подключения').click();
+  await page.getByRole('link', { name: 'Ревью TRACE' }).click();
+  await expect(page).toHaveURL(web + '?exercise=3&base=previous');
+  await page.goto(web + '?view=studio&exercise=7&base=previous&private=test');
+  await expect(page.getByRole('link', { name: 'К ревью' })).toHaveAttribute('href', '?exercise=7');
 });

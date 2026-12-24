@@ -22,6 +22,8 @@ export type CriteriaChange = {
   afterLine?: number;
   reason: string;
   possibleWeakening: boolean;
+  // A test file edit alone does not establish that an assertion disappeared.
+  assertionRemoved?: true;
 };
 
 export function fileRole(path: string, testFiles: Set<string>): Role {
@@ -292,6 +294,7 @@ export function compareCriteria(before: Evidence, after: Evidence) {
             changes.push({
               kind,
               file,
+              ...(group === 'assertions' && x && !y ? { assertionRemoved: true as const } : {}),
               before: x?.text ?? null,
               after: y?.text ?? null,
               beforeLine: x?.line,

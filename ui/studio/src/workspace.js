@@ -1,6 +1,6 @@
 import { symbolCode } from '../../../src/symbol-code';
 import { useEffect, useRef, useState } from 'react';
-import { exercise, paymentMap } from './exercise';
+import { exercise, reviewMap } from './exercise';
 import { fromReport } from './trace';
 import { projectIndex, projectMatches } from './project-graph';
 import { agents, demo, id } from './state';
@@ -318,8 +318,8 @@ export async function start(task, folder) {
   }
   if (showcase && typeof task === 'string') return personalBoard(true);
   if (showcase && new URLSearchParams(location.search).has('board')) return personalBoard(false);
-  const lesson = showcase && exercise !== null ? await paymentMap() : null;
-  const ws = showcase ? { projectId: lesson ? 'payment-' + exercise : 'demo' } : await api('workspace');
+  const lesson = showcase && exercise !== null ? await reviewMap() : null;
+  const ws = showcase ? { projectId: lesson?.projectId ?? 'demo' } : await api('workspace');
   const key = 'trace-studio.2.' + ws.projectId;
   let saved;
   try {
