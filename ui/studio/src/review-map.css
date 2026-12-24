@@ -1,0 +1,228 @@
+.reviewMap {
+  --planned: #8ae5bb;
+  --direct: var(--planned);
+  container-type: inline-size;
+  background: #1b1b1e;
+  color: #f7f5f2;
+  border: 1px solid #38383c;
+  border-radius: 16px;
+  overflow: hidden;
+  margin: 18px 0;
+  min-width: 0;
+  font-size: 13px;
+  text-align: left;
+}
+.reviewMap[data-status='extra'] {
+  --direct: #ff956f;
+}
+.reviewMap[data-status='missing'] {
+  --direct: #ffcf80;
+}
+.reviewMap[data-status='unknown'] {
+  --direct: #d3bdf9;
+}
+.reviewMap .rm-picker,
+.reviewMap .rm-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.reviewMap .rm-picker {
+  color: #bebdc2;
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reviewMap .rm-picker select {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  background: #27272b;
+  color: #f7f5f2;
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  padding: 6px 8px;
+  border: 1px solid #424247;
+  border-radius: 9px;
+}
+.reviewMap .rm-picker button {
+  padding: 0;
+  height: 36px;
+  width: 36px;
+  flex: none;
+  border: 1px solid #38383b;
+}
+.reviewMap .rm-scene {
+  position: relative;
+  height: 92px;
+  background-color: #121214;
+  background-image: radial-gradient(#313135 0.8px, transparent 1px);
+  background-size: 18px 18px;
+  border-block: 1px solid #333337;
+  font-family: var(--mono);
+  user-select: none;
+}
+.reviewMap .rm-scene[data-via='true'] {
+  height: 180px;
+}
+.reviewMap .rm-scene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.reviewMap .rm-direct {
+  color: var(--direct);
+}
+.reviewMap .rm-planned {
+  color: var(--planned);
+}
+.reviewMap .rm-scene path {
+  fill: currentColor;
+}
+.reviewMap .rm-scene line {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.reviewMap:is([data-status='missing'], [data-status='unknown']) line.rm-direct {
+  stroke-dasharray: 6px 5px;
+}
+.reviewMap .rm-tag {
+  position: absolute;
+  top: 20px;
+  left: 34%;
+  width: 32%;
+  color: var(--direct);
+  text-align: center;
+  font:
+    700 12px 'Manrope Variable',
+    sans-serif;
+}
+.reviewMap .rm-node {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  height: 56px;
+  width: 32%;
+  top: 18px;
+  gap: 3px;
+  background: #222226;
+  box-shadow: 0 3px 4px #0002;
+  border: 1px solid #48484f;
+  border-radius: 11px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.reviewMap .rm-node strong,
+.reviewMap .rm-node span,
+.reviewMap .rm-summary button span {
+  display: block;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.reviewMap .rm-node span {
+  font-size: 11px;
+  color: #b6b5ba;
+  font-weight: 500;
+}
+.reviewMap .rm-from {
+  left: 2%;
+}
+.reviewMap .rm-to {
+  right: 2%;
+}
+.reviewMap .rm-via {
+  left: 33%;
+  width: 34%;
+  top: 104px;
+  color: var(--planned);
+  background: #192924;
+  border-color: #407762;
+}
+.reviewMap .rm-node:hover:not(:disabled),
+.reviewMap .rm-node[aria-pressed='true'] {
+  border-color: #ff956f;
+  background: #3a2a24;
+}
+.reviewMap .rm-related {
+  display: flex;
+  flex-wrap: wrap;
+  max-height: 180px;
+  overflow: auto;
+  padding: 12px;
+  gap: 6px;
+  border-bottom: 1px solid #38383c;
+}
+.reviewMap .rm-related strong {
+  width: 100%;
+  overflow-wrap: anywhere;
+  font: 550 12px/1.6 var(--mono);
+}
+.reviewMap .rm-related button {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  border: 1px solid #414145;
+}
+.reviewMap .rm-related button[aria-current='true'] {
+  color: var(--direct);
+}
+.reviewMap .rm-summary {
+  color: #d9d8db;
+  line-height: 1.55;
+  padding: 14px;
+}
+.reviewMap .rm-summary > svg {
+  color: var(--direct);
+  flex: none;
+}
+.reviewMap .rm-summary > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.reviewMap .rm-summary button {
+  flex: none;
+  gap: 0;
+  color: #f9f8f6;
+  max-width: 42%;
+  background: #2b2b30;
+  border: 1px solid #44444a;
+  font: 600 12px var(--mono);
+}
+.reviewMap .rm-summary button svg {
+  margin-left: 6px;
+}
+@container (max-width: 460px) {
+  .reviewMap .rm-picker {
+    padding: 8px;
+    gap: 4px;
+  }
+  .reviewMap .rm-picker button {
+    width: 31px;
+  }
+  .reviewMap .rm-picker select {
+    font-size: 12px;
+  }
+  .reviewMap .rm-node {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  .reviewMap .rm-summary {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    font-size: 12px;
+  }
+  .reviewMap .rm-summary button {
+    grid-column: 1/-1;
+    max-width: 100%;
+  }
+}
+@container (max-width: 330px) {
+  .reviewMap .rm-tag {
+    font-size: 11px;
+  }
+}
