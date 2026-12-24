@@ -9,13 +9,17 @@
     "skipLibCheck": true,
     "types": [
       "node"
-    ]
+    ],
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
   },
   "include": [
     "src",
     "test",
     "examples",
-    "scripts"
+    "scripts",
+    "ui",
+    "e2e"
   ],
   "exclude": [
     "examples/signup"

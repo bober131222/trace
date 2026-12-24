@@ -12,7 +12,9 @@
     "evidence": "tsx scripts/evidence.ts",
     "compare": "tsx scripts/compare.ts",
     "verify": "tsx scripts/verify-plan.ts",
-    "trace": "tsx scripts/trace.ts"
+    "trace": "tsx scripts/trace.ts",
+    "build": "vite build ui --outDir ../dist --emptyOutDir",
+    "start": "npm run build && npm run trace"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
@@ -26,6 +28,8 @@
   },
   "dependencies": {
     "@fastify/static": "11.0.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/manrope": "5.3.2",
     "diff": "8.0.4",
     "fastify": "5.12.10",
     "lucide-react": "1.96.0",

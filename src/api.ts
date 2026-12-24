@@ -47,7 +47,7 @@ export async function server(options: Options) {
       .header('X-Content-Type-Options', 'nosniff')
       .header(
         'Content-Security-Policy',
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
       );
     const { host, origin } = req.headers;
     if (
