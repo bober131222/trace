@@ -51,7 +51,7 @@ function App() {
   const [error, fail] = useState('');
   const [offline, disconnect] = useState(false);
   const [busy, wait] = useState(false);
-  const [edit, editor] = useState<{ id?: string; plan?: Plan }>();
+  const [edit, editor] = useState<{ id?: string; plan?: Plan; revision?: number }>();
   const [feedback, note] = useState('');
   const [copied, copy] = useState(false);
   const [trust, ask] = useState(false);
@@ -303,7 +303,7 @@ function App() {
                     </div>
                     <div className="actions">
                       {!online && (
-                        <button disabled={working} onClick={() => editor({ id: task.id, plan: draft })}>
+                        <button disabled={working} onClick={() => editor({ id: task.id, plan: draft, revision: task.revision })}>
                           <Pencil />
                           Изменить
                         </button>
@@ -313,7 +313,7 @@ function App() {
                           className="primary"
                           disabled={working}
                           onClick={() =>
-                            act('approve', { id: task.id, plan: draft }, () => {
+                            act('approve', { id: task.id, plan: draft, baseRevision: task.revision }, () => {
                               go(1);
                               setView(undefined);
                             })
@@ -451,7 +451,9 @@ function App() {
           initial={edit.plan}
           onClose={() => editor(undefined)}
           onSave={async (plan) => {
-            const { id } = await request<{ id: string }>('save', { plan, id: edit.id, baseDraft: edit.plan });
+            const { id } = await request<{ id: string }>('save', {
+              plan, id: edit.id, baseDraft: edit.plan, baseRevision: edit.revision,
+            });
             await refresh(id);
             go(0);
             setView(undefined);

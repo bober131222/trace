@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import type { Report } from './compare.js';
 import type { Observation } from './observation.js';
@@ -6,6 +7,8 @@ import type { Plan } from './plan.js';
 import type { ProjectSnapshot } from './project.js';
 
 export type Version = {
+  draftSource?: Source;
+  revision?: number;
   number: number;
   plan: Plan;
   created: number;
@@ -21,9 +24,35 @@ export type Run = {
   observations: Observation[];
   report: Report;
   invalidated: boolean;
+  failure?:
+    'running' | 'watch_failed' | 'snapshot_failed' | 'changed' | 'timeout' | 'cancelled' | 'vitest_failed';
   accepted?: number;
 };
 export type Task = { id: string; draft: Plan; versions: Version[]; runs: Run[] };
+
+type Source = 'legacy' | 'manual' | 'agent';
+type Proposal = { source: 'agent'; id: string; plan: Plan; baseRevision: number | null; created: number };
+type Draft = { draft: Plan; revision: number; draftSource: Source; proposals: Proposal[] };
+type Base = { baseRevision?: number; baseDraft?: Plan };
+
+export class DraftConflict extends Error {
+  constructor() {
+    super('Черновик изменился. Получите текущую ревизию и проверьте предложения агента.');
+  }
+}
+
+// Preserve scenario and call order but treat reordered JSON object keys as the same delivery.
+function deliveryId(plan: Plan) {
+  const canonical = JSON.stringify(plan, (_, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, value[key]]),
+    );
+  });
+  return createHash('sha256').update(canonical).digest('hex');
+}
 
 const migrations = [
   `
@@ -35,6 +64,21 @@ const migrations = [
   CREATE TABLE runs (id TEXT PRIMARY KEY, task TEXT, version INTEGER, data TEXT,
     FOREIGN KEY(task, version) REFERENCES versions);
   CREATE TABLE decisions (run TEXT PRIMARY KEY REFERENCES runs, accepted INTEGER);
+`,
+  `
+  ALTER TABLE tasks ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE tasks ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy';
+  CREATE TABLE deliveries (
+    task TEXT NOT NULL REFERENCES tasks, base INTEGER NOT NULL, digest TEXT NOT NULL,
+    PRIMARY KEY(task, base, digest)
+  );
+  CREATE TABLE proposals (
+    id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks, base INTEGER,
+    plan TEXT NOT NULL, created INTEGER NOT NULL, decision TEXT
+  );
+  CREATE INDEX by_task ON proposals(task, decision);
+  CREATE TABLE snapshot_key (id INTEGER PRIMARY KEY CHECK(id=1), secret BLOB NOT NULL);
+  INSERT INTO snapshot_key VALUES (1,randomblob(32));
 `,
 ];
 
@@ -54,6 +98,9 @@ export class History {
       db.exec('PRAGMA user_version=' + migrations.length);
       db.prepare('INSERT OR IGNORE INTO projects(root) VALUES (?)').run(root);
     });
+  }
+  snapshotKey(): Uint8Array {
+    return this.db.prepare('SELECT secret FROM snapshot_key WHERE id=1').get()!.secret as Uint8Array;
   }
   close() {
     this.db.close();
@@ -76,9 +123,30 @@ export class History {
       )
       .all(this.root) as { id: string; title: string }[];
   }
-  get(id: string): Task {
-    const row = this.db.prepare('SELECT draft FROM tasks WHERE root=? AND id=?').get(this.root, id);
+  private draft(id: string): Draft {
+    const row = this.db
+      .prepare('SELECT draft,revision,source FROM tasks WHERE root=? AND id=?')
+      .get(this.root, id);
     if (!row) throw Error('Задача не найдена в этом проекте');
+    const proposals = this.db
+      .prepare('SELECT id,plan,base,created FROM proposals WHERE task=? AND decision IS NULL ORDER BY rowid')
+      .all(id)
+      .map((p) => ({
+        source: 'agent' as const,
+        id: String(p.id),
+        plan: JSON.parse(String(p.plan)),
+        baseRevision: p.base as number | null,
+        created: Number(p.created),
+      }));
+    return {
+      draft: JSON.parse(String(row.draft)),
+      revision: Number(row.revision),
+      draftSource: row.source as Source,
+      proposals,
+    };
+  }
+  get(id: string): Task & Draft {
+    const draft = this.draft(id);
     const versions = this.db
       .prepare('SELECT data FROM versions WHERE task=? ORDER BY number DESC')
       .all(id)
@@ -89,30 +157,92 @@ export class History {
       )
       .all(id)
       .map((r) => ({ ...JSON.parse(String(r.data)), accepted: r.accepted ?? undefined }));
-    return { id, draft: JSON.parse(String(row.draft)), versions, runs };
+    return { id, ...draft, versions, runs };
   }
-  save(plan: Plan, id?: string) {
-    if (id) {
-      const update = this.db
-        .prepare('UPDATE tasks SET draft=?,updated=? WHERE root=? AND id=?')
-        .run(JSON.stringify(plan), Date.now(), this.root, id);
-      if (!update.changes) throw Error('Задача не найдена');
+  private insert(plan: Plan, source: Source) {
+    const id = randomUUID();
+    this.db
+      .prepare('INSERT INTO tasks (id,root,draft,updated,source) VALUES (?,?,?,?,?)')
+      .run(id, this.root, JSON.stringify(plan), Date.now(), source);
+    return id;
+  }
+  private replace(id: string, plan: Plan, source: Source) {
+    this.db
+      .prepare('UPDATE tasks SET draft=?,updated=?,source=?,revision=revision+1 WHERE root=? AND id=?')
+      .run(JSON.stringify(plan), Date.now(), source, this.root, id);
+  }
+  private checkBase(id: string, { baseDraft, baseRevision }: Base) {
+    const current = this.draft(id);
+    if (
+      current.proposals.length ||
+      (baseRevision === undefined && (baseDraft === undefined || current.revision !== 1)) ||
+      (baseDraft !== undefined && !isDeepStrictEqual(baseDraft, current.draft)) ||
+      (baseRevision !== undefined && baseRevision !== current.revision)
+    )
+      throw new DraftConflict();
+    return current;
+  }
+  save(plan: Plan, id?: string, base: Base = {}) {
+    return this.transaction(() => {
+      if (!id) return this.insert(plan, 'manual');
+      this.checkBase(id, base);
+      this.replace(id, plan, 'manual');
+      return id;
+    });
+  }
+  import(plan: Plan, { taskId, baseRevision }: { taskId?: string; baseRevision?: number } = {}) {
+    return this.transaction(() => {
+      if (taskId !== undefined) {
+        if (baseRevision === undefined) throw new DraftConflict();
+        return this.receive(taskId, plan, baseRevision);
+      }
+
+      // Legacy files have no address. A title alone never authorizes an overwrite.
+      const cursor = this.db.prepare('SELECT imported FROM projects WHERE root=?').get(this.root)!;
+      const previous: Plan | null = cursor.imported ? JSON.parse(String(cursor.imported)) : null;
+      if (isDeepStrictEqual(previous, plan)) return;
+      const matches = this.list().filter((t) => t.title === plan.task);
+      let id: string;
+      if (matches.length === 1) {
+        id = matches[0].id;
+        this.receive(id, plan, null);
+      } else {
+        id = this.insert(plan, 'agent');
+      }
+      this.db.prepare('UPDATE projects SET imported=? WHERE root=?').run(JSON.stringify(plan), this.root);
+      return id;
+    });
+  }
+  private receive(id: string, plan: Plan, base: number | null) {
+    const current = this.draft(id);
+    if (base !== null) {
+      // A file can be delivered again even after another client has edited this task.
+      const saved = this.db
+        .prepare('INSERT OR IGNORE INTO deliveries VALUES (?,?,?)')
+        .run(id, base, deliveryId(plan));
+      if (!saved.changes) return;
+    }
+    if (isDeepStrictEqual(plan, current.draft)) return;
+    if (current.draftSource === 'agent' && current.revision === base && !current.proposals.length) {
+      this.replace(id, plan, 'agent');
       return id;
     }
-    const key = randomUUID();
-    this.db
-      .prepare('INSERT INTO tasks VALUES (?,?,?,?)')
-      .run(key, this.root, JSON.stringify(plan), Date.now());
-    return key;
-  }
-  import(plan: Plan) {
     const json = JSON.stringify(plan);
+    if (current.proposals.some((p) => isDeepStrictEqual(p.plan, plan))) return;
+    this.db
+      .prepare('INSERT INTO proposals (id,task,base,plan,created) VALUES (?,?,?,?,?)')
+      .run(randomUUID(), id, base, json, Date.now());
+    return id;
+  }
+  resolve(id: string, proposalId: string, decision: 'keep' | 'apply', baseRevision: number) {
     return this.transaction(() => {
-      const update = this.db
-        .prepare('UPDATE projects SET imported=? WHERE root=? AND imported IS NOT ?')
-        .run(json, this.root, json);
-      if (!update.changes) return;
-      return this.save(plan, this.list().find((t) => t.title === plan.task)?.id);
+      const current = this.draft(id);
+      const proposal = current.proposals.find((p) => p.id === proposalId);
+      if (!proposal || current.revision !== baseRevision) throw new DraftConflict();
+      this.db.prepare('UPDATE proposals SET decision=? WHERE id=?').run(decision, proposalId);
+      if (decision === 'apply') this.replace(id, proposal.plan, 'agent');
+      else this.replace(id, current.draft, current.draftSource);
+      return current.revision + 1;
     });
   }
   private snapshot(snapshot: ProjectSnapshot) {
@@ -125,14 +255,14 @@ export class History {
       String(this.db.prepare('SELECT files FROM snapshots WHERE fingerprint=?').get(fingerprint)!.files),
     );
   }
-  approve(id: string, plan: Plan, snapshot: ProjectSnapshot) {
+  approve(id: string, plan: Plan, snapshot: ProjectSnapshot, baseRevision?: number) {
     return this.transaction(() => {
-      const task = this.get(id);
-      if (JSON.stringify(task.draft) !== JSON.stringify(plan))
-        throw Error('Черновик изменился. Обновите страницу');
-      const number = task.versions.length + 1;
+      const { revision, draftSource } = this.checkBase(id, { baseDraft: plan, baseRevision });
+      const number = this.get(id).versions.length + 1;
       this.snapshot(snapshot);
       const data: Version = {
+        revision,
+        draftSource,
         number,
         plan,
         created: Date.now(),
@@ -143,14 +273,37 @@ export class History {
       return data;
     });
   }
-  record(id: string, run: Run, snapshot: ProjectSnapshot) {
+  begin(id: string, run: Run) {
     this.transaction(() => {
-      this.get(id);
-      this.snapshot(snapshot);
+      if (this.get(id).versions[0]?.number !== run.version || run.failure !== 'running' || !run.invalidated)
+        throw Error('Проверьте утверждённую версию плана');
       this.db.prepare('INSERT INTO runs VALUES (?,?,?,?)').run(run.id, id, run.version, JSON.stringify(run));
     });
   }
-  accept(id: string, runId: string, fingerprint: string) {
+  finish(id: string, run: Run, snapshot?: ProjectSnapshot) {
+    return this.transaction(() => {
+      if (
+        run.failure === 'running' ||
+        (snapshot ? snapshot.fingerprint !== run.fingerprint : !run.failure || !run.invalidated)
+      )
+        throw Error('Неполные данные попытки');
+      if (snapshot) this.snapshot(snapshot);
+      const updated = this.db
+        .prepare(
+          `UPDATE runs SET data=? WHERE task=? AND id=? AND version=?
+        AND json_extract(data,'$.failure')='running'
+        AND task IN (SELECT id FROM tasks WHERE root=?)`,
+        )
+        .run(JSON.stringify(run), id, run.id, run.version, this.root);
+      if (!updated.changes) throw Error('Попытка уже завершена или не найдена');
+      return this.get(id).runs[0].id === run.id;
+    });
+  }
+  accept(
+    id: string,
+    runId: string,
+    { fingerprint, scan }: { fingerprint: string; scan: { verify(): void } },
+  ) {
     this.transaction(() => {
       const {
         runs: [run],
@@ -160,12 +313,16 @@ export class History {
         !run ||
         run.id !== runId ||
         run.version !== version.number ||
+        run.failure ||
+        !run.fingerprint ||
         run.invalidated ||
         run.fingerprint !== fingerprint ||
         run.report.status !== 'matched'
       ) {
         throw Error('Нужна новая успешная проверка текущей версии');
       }
+      // Hold the write lock, but check before SQLite creates its own journal.
+      scan.verify();
       this.db.prepare('INSERT OR IGNORE INTO decisions VALUES (?,?)').run(run.id, Date.now());
     });
   }
