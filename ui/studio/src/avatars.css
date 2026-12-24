@@ -3,11 +3,11 @@
   flex: none;
   width: 34px;
   height: 34px;
-  background: url('../../identity/studio-team.webp') left center / 300% 100% no-repeat;
+  background: url('../../identity/studio-team.webp') 50% 50% / 432% 144% no-repeat;
 }
 .traceAvatar.plush-1 {
-  background-position: 50% 50%;
+  background-position: 6.63% center;
 }
 .traceAvatar.plush-2 {
-  background-position: 100% 50%;
+  background-position: 93.37% center;
 }

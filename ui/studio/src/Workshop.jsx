@@ -1,173 +1,255 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AgentAvatar } from './AgentAvatar';
+import { MousePointer2, Pause, Play, RotateCcw, X } from 'lucide-react';
+import scene from '../../identity/workshop.webp';
+import { watch } from './workshop-motion';
 import './workshop.css';
 
+// Playback order is different from the seating order. Anchor each comment
+// to the part of the example that the agent is working on.
 export const roles = [
-  { name: 'Архитектор', hint: 'Рисую схему по вашей задаче', color: '#ff956d' },
-  { name: 'Разработчик', hint: 'Помогаю связать функции с кодом', color: '#c6a9ff' },
-  { name: 'Ревьюер', hint: 'Ищу пропущенные проверки', color: '#98ddc4' },
+  {
+    name: 'Архитектор',
+    color: '#ff9862',
+    node: 1,
+    hint: 'Рисую схему по вашей задаче',
+    result: 'Добавим очередь. Регистрация завершится, не дожидаясь отправки письма.',
+  },
+  {
+    name: 'Разработчик',
+    color: '#d3b3ff',
+    node: 0,
+    hint: 'Помогаю связать функции с кодом',
+    result: 'Передаю письмо в очередь вместо прямого вызова.',
+  },
+  {
+    name: 'Ревьюер',
+    color: '#99dbb9',
+    node: 2,
+    hint: 'Ищу пропущенные проверки',
+    result: 'Одна регистрация — одно письмо. Проверьте, что прямой вызов убран.',
+  },
 ];
 
-// No render loop while the scene is still or offscreen. The buttons work
-// before the module arrives, on slow devices and without a WebGL context.
-function watch(stage) {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const canvas = stage.querySelector('canvas'),
-    hero = stage.closest('.startPage');
-  const target = { x: 0, y: 0, focus: -1, blink: -Infinity };
-  let view,
-    frame,
-    timer,
-    starting = false,
-    disposed = false,
-    visible = false;
-  function paint(now) {
-    frame = 0;
-    if (!view || !active()) return;
-    if (view.draw(now, target)) request();
-    stage.dataset.live = 'true';
-  }
-  function active() {
-    return visible && !reduced.matches && !document.hidden && !disposed;
-  }
-  function request() {
-    if (!frame && view && active()) frame = requestAnimationFrame(paint);
-  }
-  function blink() {
-    target.blink = performance.now();
-    request();
-    timer = setTimeout(blink, 4100);
-  }
-  async function sync() {
-    clearTimeout(timer);
-    if (!active()) {
-      if (reduced.matches) delete stage.dataset.live;
-      return;
-    }
-    if (!view && !starting) {
-      starting = true;
-      try {
-        const gl = canvas.getContext('webgl2', {
-          alpha: true,
-          antialias: true,
-          powerPreference: 'low-power',
-          failIfMajorPerformanceCaveat: true,
-        });
-        if (!gl) return;
-        const { buildScene } = await import('./workshop-scene');
-        if (disposed) return;
-        view = buildScene(canvas, gl);
-      } catch {
-        return;
-      }
-    }
-    if (view && active()) {
-      request();
-      timer = setTimeout(blink, 3400);
-    }
-  }
-  function point(e) {
-    if (!active()) return;
-    const rect = hero.getBoundingClientRect();
-    target.x = Math.max(-1, Math.min(1, (2 * (e.clientX - rect.x)) / rect.width - 1));
-    target.y = Math.max(-1, Math.min(1, 1 - (2 * (e.clientY - rect.y)) / rect.height));
-    hero.style.setProperty('--beam-x', e.clientX - rect.x + 'px');
-    hero.style.setProperty('--beam-y', e.clientY - rect.y + 'px');
-    request();
-  }
-  function scroll() {
-    if (!active()) return;
-    const rect = hero.getBoundingClientRect();
-    const progress = Math.min(1, Math.max(0, -rect.top / rect.height));
-    stage.style.setProperty('--tilt', progress * 21 + 'deg');
-    target.y = -progress;
-    request();
-  }
-  function center() {
-    target.x = target.y = 0;
-    hero.style.removeProperty('--beam-x');
-    hero.style.removeProperty('--beam-y');
-    request();
-  }
-  function lost() {
-    delete stage.dataset.live;
-    view?.dispose();
-    view = null;
-  }
-  const watcher = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    sync();
-  });
-  watcher.observe(stage);
-  const size = new ResizeObserver(request);
-  size.observe(stage);
-  const abort = new AbortController();
-  const listen = (el, name, fn) => el.addEventListener(name, fn, { signal: abort.signal, passive: true });
-  listen(reduced, 'change', sync);
-  listen(document, 'visibilitychange', sync);
-  listen(window, 'scroll', scroll);
-  listen(hero, 'pointermove', point);
-  listen(hero, 'pointerdown', point);
-  listen(hero, 'pointerleave', center);
-  listen(canvas, 'webglcontextlost', lost);
-  return {
-    focus(i) {
-      target.focus = i;
-      request();
-    },
-    stop() {
-      disposed = true;
-      abort.abort();
-      size.disconnect();
-      watcher.disconnect();
-      clearTimeout(timer);
-      cancelAnimationFrame(frame);
-      view?.dispose();
-    },
-  };
-}
+const blocks = [
+  ['signup', 'Регистрация создаёт пользователя и передаёт задачу в очередь.'],
+  ['queue', 'Очередь хранит задачу до тех пор, пока её не заберёт обработчик.'],
+  ['sendEmail', 'Обработчик берёт задачу из очереди и отправляет письмо.'],
+];
 
-export function Workshop({ active, choose }) {
-  const stage = useRef(null),
-    animation = useRef(null);
-  const [hover, setHover] = useState(-1);
-  const focus = hover < 0 ? active : hover;
-  useEffect(() => {
-    animation.current = watch(stage.current);
-    return () => animation.current.stop();
-  }, []);
-  useEffect(() => animation.current?.focus(focus), [focus]);
+const duration = 5600;
+
+function Playback({ index, playing, ended, onPlay, select }) {
+  const title = playing
+    ? 'Приостановить показ'
+    : ended
+      ? 'Повторить показ'
+      : index < 0
+        ? 'Показать работу команды'
+        : 'Продолжить показ';
+  const Icon = playing ? Pause : ended ? RotateCcw : Play;
   return (
-    <div ref={stage} className="plushStage workshop">
-      <div className="plushOrbit" aria-hidden="true" />
-      <div className="workshopStill" aria-hidden="true">
-        <AgentAvatar i={1} />
-        <AgentAvatar i={0} />
-        <AgentAvatar i={2} />
-      </div>
-      <canvas aria-hidden="true" />
-      {[1, 0, 2].map((i) => (
+    <div className="storyRail" role="group" aria-label="Шаги учебного примера">
+      <button className="storyPlay" aria-label={title} title={title} onClick={onPlay}>
+        <Icon aria-hidden="true" fill={ended ? 'none' : 'currentColor'} />
+      </button>
+      {roles.map(({ name }, i) => (
         <button
-          type="button"
-          className={'toy toy' + i}
           key={i}
-          style={{ '--toy': roles[i].color }}
-          aria-label={roles[i].name}
-          aria-pressed={i === active}
-          onFocus={() => setHover(i)}
-          onBlur={() => setHover(-1)}
-          onPointerEnter={(e) => {
-            if (e.pointerType === 'mouse') setHover(i);
-          }}
-          onPointerLeave={() => setHover(-1)}
-          onClick={() => {
-            choose(active === i ? -1 : i);
-            setHover(-1);
+          id={'role-' + i}
+          className="storyStep"
+          aria-label={name}
+          aria-pressed={i === Math.max(index, 0)}
+          onClick={() => select(i)}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const next = (i + (e.key === 'ArrowRight' ? 1 : -1) + roles.length) % roles.length;
+            document.getElementById('role-' + next).focus();
+            select(next);
           }}
         >
-          {focus === i && active !== i && <span>{roles[i].name}</span>}
+          <span className="stop" aria-hidden="true" />
+          {name}
         </button>
       ))}
     </div>
+  );
+}
+
+// The player and the context panel have one selection and one playback clock.
+export function useStory() {
+  const [active, choose] = useState(-1);
+  const [detail, inspect] = useState(null);
+  const [playing, play] = useState(false);
+  const [ended, finish] = useState(false);
+  const remaining = useRef({ ms: duration });
+  useEffect(() => {
+    if (!playing) return;
+    // A seek creates a separate clock. Cleanup can only pause the previous step.
+    const step = remaining.current;
+    const deadline = performance.now() + step.ms;
+    const timer = setTimeout(() => {
+      remaining.current = { ms: duration };
+      if (active < roles.length - 1) choose(active + 1);
+      else {
+        play(false);
+        finish(true);
+      }
+    }, step.ms);
+    return () => {
+      clearTimeout(timer);
+      step.ms = Math.max(0, deadline - performance.now());
+    };
+  }, [playing, active, choose]);
+
+  function select(index) {
+    play(false);
+    finish(false);
+    remaining.current = { ms: duration };
+    inspect(null);
+    choose(index);
+  }
+  function toggle() {
+    if (!playing) {
+      if (active < 0 || ended) select(0);
+      inspect(null);
+    }
+    play(!playing);
+  }
+  return { active, select, detail, inspect, playing, play, ended, toggle };
+}
+
+export function Workshop({ story }) {
+  const { active, select, detail, inspect, playing, play, ended, toggle } = story;
+  const stage = useRef(null);
+  const animation = useRef(null);
+  const role = roles[active];
+  const focus = detail ?? role?.node ?? 1;
+  const open = detail !== null || !!role;
+  useEffect(() => {
+    const view = (animation.current = watch(stage.current));
+    const pause = () => {
+      if (document.hidden) play(false);
+    };
+    const screen = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) play(false);
+    });
+    screen.observe(stage.current);
+    document.addEventListener('visibilitychange', pause);
+    return () => {
+      view.stop();
+      screen.disconnect();
+      document.removeEventListener('visibilitychange', pause);
+    };
+  }, [play]);
+  useEffect(() => {
+    animation.current?.lookAt(detail === null && !role ? null : focus, detail === null ? active : -1);
+  }, [focus, detail, active, role]);
+
+  // On a short screen the commentary can be below the fold. Only a direct
+  // interaction with the scene should scroll, never a timer or #crew change.
+  function reveal() {
+    requestAnimationFrame(() =>
+      stage.current?.querySelector('.deskNote')?.scrollIntoView({ block: 'nearest' }),
+    );
+  }
+  function close() {
+    if (!open) return;
+    const trigger = detail !== null ? '.block' + detail : '#role-' + active;
+    stage.current.querySelector(trigger)?.focus({ preventScroll: true });
+    select(-1);
+  }
+
+  return (
+    <section
+      className="workshop"
+      ref={stage}
+      data-open={open}
+      id="workshop"
+      aria-labelledby="teamTitle"
+      onClick={(event) => {
+        if (event.target.closest('.toy,.deskBlock,.storyRail button')) reveal();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') close();
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') reveal();
+      }}
+    >
+      <div className="workshopArt">
+        <img src={scene} alt="" className="workshopStill" fetchPriority="high" width="1536" height="1024" />
+        <canvas aria-hidden="true" />
+        <h1 id="teamTitle">
+          Как работает команда<span>.</span>
+        </h1>
+        {[1, 0, 2].map((i) => (
+          <div
+            key={i}
+            onClick={() => {
+              stage.current.querySelector('#role-' + i).focus({ preventScroll: true });
+              select(i);
+            }}
+            className={'toy toy' + i}
+            aria-hidden="true"
+            onPointerEnter={() => animation.current?.highlight(i)}
+            onPointerLeave={() => animation.current?.highlight(-1)}
+          />
+        ))}
+        {blocks.map(([name], i) => (
+          <button
+            key={name}
+            type="button"
+            className={'deskBlock block' + i}
+            aria-expanded={detail === i}
+            aria-controls="storyNote"
+            data-focus={focus === i && (!!role || detail !== null)}
+            onClick={() => {
+              play(false);
+              inspect(detail === i ? null : i);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+        <div
+          className={'namePin pin' + focus}
+          aria-hidden="true"
+          style={{ '--pin': detail === null && role ? role.color : '#ff712f' }}
+        >
+          <MousePointer2 />
+          <span>{detail === null && role ? role.name : 'Вы'}</span>
+        </div>
+      </div>
+      <Playback index={active} playing={playing} ended={ended} onPlay={toggle} select={select} />
+      <div id="storyNote" className="storyNote" aria-live="polite" aria-atomic="true">
+        {open && (
+          <div className="deskNote">
+            <button type="button" aria-label="Закрыть подсказку" onClick={close}>
+              <X />
+            </button>
+            {detail !== null ? (
+              <>
+                <strong>{blocks[detail][0]}</strong>
+                <p>{blocks[detail][1]}</p>
+              </>
+            ) : (
+              <>
+                <strong style={{ color: role.color }}>{role.hint}</strong>
+                <p>{role.result}</p>
+                {active === 1 && (
+                  <code>
+                    <del>sendEmail(user)</del> <ins>queue.add(user)</ins>
+                  </code>
+                )}
+                {active === 2 && (
+                  <a href="#playground" onClick={() => play(false)}>
+                    Проверить на схеме
+                  </a>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

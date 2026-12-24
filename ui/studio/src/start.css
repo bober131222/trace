@@ -1,18 +1,16 @@
 .startPage {
   color: #faf8f4;
-  min-height: 100svh;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  background: radial-gradient(ellipse at 50% 50%, #311e19a6, transparent 53%), #0d0d0e;
+  background: #0c0a0a;
   overflow: clip;
 }
 .startPage nav {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: clamp(16px, 2.4vw, 36px) clamp(22px, 4.4vw, 88px);
-  position: relative;
-  z-index: 2;
+  gap: 12px;
+  max-width: 1780px;
+  margin: auto;
+  padding: 14px clamp(22px, 4vw, 88px);
 }
 .startPage a {
   display: inline-flex;
@@ -24,9 +22,6 @@
   color: inherit;
   font-weight: 650;
 }
-.startPage nav a:last-child {
-  justify-self: end;
-}
 .startPage a:hover {
   color: #ff9979;
 }
@@ -34,89 +29,86 @@
   width: 16px;
   height: 16px;
 }
-.startPage [role='group'] {
+.startLinks {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.2vw, 40px);
+}
+.startLinks .taskLink {
+  background: #faf8f4;
+  color: #131112;
+  border-radius: 22px;
+  font-size: 14px;
+  padding: 10px 18px;
+  letter-spacing: -0.025em;
+}
+.startLinks .taskLink:hover:not(:disabled) {
+  background: #ff9367;
+}
+.startPage :is(nav, .storyComparison) [role='group'] {
   display: flex;
   border-radius: 30px;
-  padding: 4px;
+  padding: 3px;
   gap: 3px;
   border: 1px solid #333335;
   background: #19191b;
 }
-.startPage [role='group'] button {
+.startPage :is(nav, .storyComparison) [role='group'] button {
   padding: 8px 18px;
   font-size: 14px;
   letter-spacing: -0.02em;
-  color: #b9b8ba;
+  color: #c3bfc0;
   border-radius: 24px;
-  min-height: 37px;
+  min-height: 35px;
 }
-.startPage button[aria-pressed='true'],
-.startPage button[aria-pressed='true']:hover:not(:disabled) {
-  background: #343436;
+.startPage :is(nav, .storyComparison) [role='group'] button[aria-pressed='true'] {
+  background: #373436;
   color: #fff;
-  box-shadow: 0 2px 6px #0001;
 }
 .startPage main {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
   min-width: 0;
   position: relative;
-  isolation: isolate;
-  padding: 10px 22px 2vh;
-  grid-row: auto;
   background: transparent;
   overflow: visible;
   text-align: center;
 }
-.startPage h1 {
-  font-size: clamp(72px, min(7.5vw, 10.6vh), 122px);
+.startBrief {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(45px, 6.6vw, 120px) 20px 50px;
+  background: #0d0d0e;
+}
+.reviewBrief {
+  min-height: calc(100svh - 71px);
+}
+.reviewBrief h1 {
+  font-size: clamp(54px, min(7.5vw, 10.6vh), 122px);
   line-height: 0.98;
   font-weight: 800;
   letter-spacing: -0.068em;
 }
-.startPage h1 span {
-  color: #ff7a50;
+.startBrief h2 {
+  font-size: clamp(40px, 4.6vw, 76px);
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.065em;
+  text-wrap: balance;
 }
-.startPage main > p {
+.startPage :is(h1, h2) span {
+  color: #ff793d;
+}
+.startBrief > p {
   font-size: clamp(16px, 1.3vw, 20px);
   line-height: 1.5;
-  margin: 20px auto 0;
+  margin: 20px auto 28px;
   letter-spacing: -0.015em;
   font-weight: 510;
   color: #c0bcba;
   text-wrap: balance;
   max-width: 31em;
-}
-.startPage .plushStage {
-  width: clamp(485px, min(51vw, 74vh), 760px);
-  margin: 8px auto 0;
-}
-.startPage .plushStage:before {
-  inset: -25% -22% -27%;
-  background:
-    radial-gradient(ellipse at 50% 65%, #f5793c3b, transparent 58%),
-    radial-gradient(ellipse 29% 42% at 29% 54%, #9f709829, transparent),
-    radial-gradient(ellipse 27% 44% at 73% 53%, #85955522, transparent);
-}
-.startPage .plushStage:after {
-  bottom: -2%;
-  left: -3%;
-  width: 106%;
-}
-.startPage .plushStage .traceAvatar {
-  bottom: 4%;
-}
-.startPage .plushStage .plush-0 {
-  bottom: 1%;
-}
-.startPage .plushStage .plushOrbit {
-  left: -9%;
-  right: -9%;
-  bottom: 6%;
-  top: 20%;
-  transform: rotate(calc(-8deg + var(--tilt, 0deg)));
 }
 .startComposer,
 .storyComparison {
@@ -130,7 +122,7 @@
   border-radius: 25px;
   gap: 18px;
   padding: 21px 16px 16px;
-  margin-top: -1%;
+  margin-top: 0;
   text-align: left;
 }
 .startComposer:focus-within {
@@ -226,7 +218,7 @@
   gap: 10px;
   padding-left: 8px;
 }
-.storyComparison [role='group'] button {
+.startPage .storyComparison [role='group'] button {
   font-size: 13px;
   padding: 4px 14px;
   min-height: 32px;
@@ -243,57 +235,25 @@
   color: #d4d0ce;
   font-size: 14px;
 }
-@media (min-width: 751px) and (max-height: 820px) {
+@media (max-width: 780px) {
   .startPage nav {
-    padding-block: 15px;
+    padding: 12px 16px;
+    gap: 8px;
   }
-  .startPage main {
-    padding-block: 8px 20px;
+  .startLinks {
+    gap: 10px;
   }
-  .startPage h1 {
-    font-size: clamp(58px, 9.5vh, 80px);
-  }
-  .startPage main > p {
-    margin-top: 15px;
-    font-size: 16px;
-  }
-  .startPage .plushStage {
-    width: clamp(390px, 68vh, 565px);
-    margin-top: 4px;
-  }
-  .startPage .startFoot {
-    margin-top: 14px;
-  }
-  .startComposer {
-    padding: 16px 12px 12px;
-    gap: 12px;
-  }
-  .startComposer textarea {
-    font-size: 16px;
-    min-height: 50px;
-  }
-}
-@media (max-width: 750px) {
-  .startPage nav {
-    padding: 18px 20px 10px;
-  }
-  .startPage [role='group'] button {
-    font-size: 13px;
+  .startPage nav [role='group'] button {
     padding: 6px 12px;
+    font-size: 13px;
   }
-  .startPage main {
-    padding: 20px 18px max(16px, env(safe-area-inset-bottom));
+  .startBrief {
+    padding: 40px 18px 24px;
   }
-  .startPage h1 {
-    font-size: clamp(37px, 11.4vw, 70px);
-  }
-  .startPage main > p {
-    font-size: clamp(14px, 3.8vw, 16px);
-    margin-top: 15px;
-  }
-  .startPage .plushStage {
-    width: min(109%, 490px);
-    margin-top: 10px;
+  .startBrief > p {
+    font-size: 15px;
+    margin: 14px auto 20px;
+    max-width: 24em;
   }
   .startComposer,
   .storyComparison {
@@ -303,7 +263,7 @@
   }
   .startComposer textarea {
     font-size: 16px;
-    min-height: 74px;
+    min-height: 70px;
     padding: 0 4px;
   }
   .startPage .startActions > * {
@@ -321,7 +281,7 @@
   .storyComparison .storyTest {
     font-size: 13px;
   }
-  .storyComparison [role='group'] button {
+  .startPage .storyComparison [role='group'] button {
     font-size: 12px;
     padding: 3px 9px;
   }
@@ -336,25 +296,51 @@
     order: -1;
   }
 }
-@media (max-width: 565px) {
+@media (max-width: 685px) {
   .startPage nav {
     grid-template-columns: 1fr auto;
-    row-gap: 14px;
+    padding-bottom: 5px;
   }
   .startPage nav [role='group'] {
-    grid-column: 1/-1;
     grid-row: 2;
+    grid-column: 1/-1;
     justify-self: center;
   }
   .startPage nav [role='group'] button {
-    padding-inline: 19px;
+    padding: 6px 18px;
+    min-height: 31px;
   }
-  .startPage .startFoot {
-    margin-top: 15px;
+  .startLinks a {
+    font-size: 12px;
+  }
+  .startLinks .taskLink {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .startBrief h2,
+  .reviewBrief h1 {
+    font-size: clamp(33px, 9vw, 54px);
+    max-width: 10em;
+  }
+  .startBrief {
+    padding-top: 32px;
+  }
+  .reviewBrief {
+    min-height: calc(100svh - 101px);
   }
 }
 @media (max-width: 370px) {
-  .startPage main {
+  .startPage nav {
+    padding-inline: 10px;
+  }
+  .startLinks .taskLink {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .startLinks .taskLink svg {
+    display: none;
+  }
+  .startBrief {
     padding-inline: 12px;
   }
   .startPage .startActions .startPrimary {
@@ -369,26 +355,6 @@
     font-size: 13px;
   }
 }
-@media (max-width: 750px) and (max-height: 720px) {
-  .startPage nav {
-    padding-block: 10px 4px;
-    row-gap: 9px;
-  }
-  .startPage main {
-    padding-block: 12px;
-  }
-  .startPage .plushStage {
-    max-width: 49vh;
-    margin-top: 3px;
-  }
-  .startPage .startFoot {
-    margin-top: 12px;
-  }
-  .startPage main > p {
-    margin-top: 11px;
-  }
-}
-
 .tourLinks {
   display: flex;
   gap: 22px;
