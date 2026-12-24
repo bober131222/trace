@@ -212,3 +212,72 @@ test('Studio resolves concurrent drafts by explicit choice without losing saved 
   const previous = await (await page.request.get(project.url + '/api/studio/board?version=2')).json();
   expect(previous.plan.nodes).toContainEqual(expect.objectContaining({ name: 'secondChange' }));
 });
+
+test('Studio links enter a TRACE draft and survive subsequent edits', async ({ page, project }) => {
+  await page.goto(project.url + '/?view=studio');
+  await addNode(page, 'future');
+  await saved(page, 1);
+  await page.goto(project.url + '/?view=plans');
+  await button(page, 'Создать план').click();
+  await page.getByPlaceholder('Что нужно изменить?').fill('Отправка чека');
+  await page.getByPlaceholder('tests/payment.test.ts').fill('test.ts');
+  await page.getByPlaceholder('CashbackService.credit').fill('Mail.sendReceipt');
+  await button(page, 'Взять из Studio').click();
+  await expect(page.locator('.editor-link')).toContainText('sendReceipt');
+  await button(page, 'Сохранить черновик').click();
+  await button(page, 'Изменить').click();
+  await expect(page.locator('.editor-link')).toContainText('confirmOrder');
+  await page.getByPlaceholder('Что нужно изменить?').fill('Новый чек');
+  await button(page, 'Сохранить черновик').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const { task } = await (await page.request.get(project.url + '/api/state')).json();
+  expect(task.draft.expectedEdges).toEqual([
+    {
+      kind: 'call',
+      from: { file: 'order.ts', symbol: 'confirmOrder' },
+      to: { file: 'mail.ts', symbol: 'sendReceipt' },
+    },
+  ]);
+});
+
+test('Codex runs only on explicit dispatch with model, limits and selected source', async ({
+  page,
+  project,
+}) => {
+  const sent: Array<{ model: string; requestLimit: number; prompt: string }> = [];
+  await page.route('**/api/studio/codex', async (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { ready: true, message: 'Вход выполнен' } });
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({
+      json: {
+        content: JSON.stringify({
+          message: 'Добавлен чек',
+          nodes: [{ name: 'deliver', id: 'q', kind: 'service', file: 'deliver.ts' }],
+          edges: [{ from: 'n1', to: 'q' }],
+        }),
+      },
+    });
+  });
+  await page.goto(project.url + '/?view=studio');
+  await page.getByRole('switch', { name: /sendReceipt/ }).click();
+  await page.getByLabel('Режим помощника').selectOption('codex');
+  await page.getByPlaceholder('По умолчанию в Codex').fill('example-model');
+  await page.getByLabel('Запросы за 24 ч').selectOption('1');
+  await page.getByPlaceholder('Что изменить в архитектуре?').fill('Добавь доставку');
+  await page.getByLabel('Включить фрагменты кода').check();
+  await button(page, 'Проверить запрос').click();
+  const preview = await page.getByLabel('Текст запроса').inputValue();
+  expect(preview).toContain('return id + 1');
+  expect(preview).not.toContain('confirmOrder');
+  expect(sent).toHaveLength(0);
+  await capture(page, 'codex');
+  await button(page, 'Отправить в Codex').click();
+  await expect(button(page, 'deliver')).toBeVisible();
+  expect(sent).toEqual([
+    expect.objectContaining({ model: 'example-model', requestLimit: 1, prompt: preview }),
+  ]);
+  await button(page, 'Отклонить').click();
+  await expect(button(page, 'deliver')).toHaveCount(0);
+  expect((await (await page.request.get(project.url + '/api/studio/board')).json()).revision).toBe(0);
+});

@@ -154,6 +154,7 @@ function App({ old }) {
   const { live, error: sourceError, refresh } = useSource(old);
   const [following, follow] = useState(!showcase);
   const [actual, see] = useState(false);
+  const [editingCanvas, setEditingCanvas] = useState(false);
   const [ledger, setLedger] = useState([]);
   const [profileList, setProfiles] = useState(old.profiles);
   async function reloadUsage() {
@@ -211,7 +212,7 @@ function App({ old }) {
   const get = (k) => nodes.find((n) => n.id === k);
   const labels = (e) => title(get(e.from)) + ' → ' + title(get(e.to));
   const graph = proposal?.graph ?? (actual && live ? live.plan : plan);
-  const board = useBoard(old, plan, !!(pop || busy || proposal), (next) => {
+  const board = useBoard(old, plan, !!(pop || busy || proposal || editingCanvas), (next) => {
     setPlan(next);
     setPast([]);
     setFuture([]);
@@ -754,6 +755,7 @@ function App({ old }) {
         {tab === 0 && (
           <Canvas
             {...{ graph, sel, setSel, proposal, answer, fitKey, inform }}
+            onEditing={setEditingCanvas}
             readOnly={locked || !!pop || actual}
             inspect={actual ? showNode : undefined}
             onContext={(ids) => {
@@ -1493,6 +1495,17 @@ function App({ old }) {
                 Второй файл содержит фрагмент expectedEdges. Добавьте его к существующему плану с тестами.
                 Холст не меняет файлы проекта.
               </p>
+              {!showcase && (
+                <>
+                  <p>
+                    В редакторе плана нажмите «Взять из Studio», чтобы перенести сохранённые связи прямо в
+                    черновик.
+                  </p>
+                  <a className="chatLink" href="?view=plans" target="_blank" rel="noopener">
+                    Открыть планы TRACE <ArrowUpRight size={16} />
+                  </a>
+                </>
+              )}
             </>
           )}
         </Modal>

@@ -83,6 +83,7 @@ export function Canvas({
   fitKey,
   inspect,
   onContext,
+  onEditing,
   readOnly = false,
 }) {
   const area = useRef(null);
@@ -98,6 +99,11 @@ export function Canvas({
   const [draft, setDraft] = useState(null),
     [mini, setMini] = useState(false);
   const [selection, setSelection] = useState(null);
+  const editing = !!(draft || move || start);
+  useLayoutEffect(() => {
+    onEditing(editing);
+    return () => onEditing(false);
+  }, [editing, onEditing]);
   const inspecting = readOnly && !!inspect && !proposal;
   const locked = readOnly || !!proposal || !!draft;
   const { nodes, edges } = graph;

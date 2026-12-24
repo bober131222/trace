@@ -3,6 +3,8 @@ import { Copy, Plus, Trash2, X } from 'lucide-react';
 import { ZodError } from 'zod';
 import { parsePlan, type Plan } from '../src/plan.js';
 import { snapshot } from '../src/observation.js';
+import { request } from './client.js';
+import { toExpected, type SavedBoard } from './studio/src/trace.js';
 import './editor.css';
 
 type Props = { initial?: Plan; onSave: (plan: Plan) => Promise<void>; onClose: () => void };
@@ -65,6 +67,23 @@ export function Editor({ initial, onSave, onClose }: Props) {
   const [testFile, setTestFile] = useState(initial?.testFile ?? '');
   const [point, setPoint] = useState(initial?.point ?? '');
   const [rows, setRows] = useState<Row[]>(() => initial?.scenarios.map(rowFor) ?? [blank([])]);
+  const [links, setLinks] = useState(initial?.expectedEdges);
+  const [board, setBoard] = useState('');
+  async function importLinks() {
+    setIssue(undefined);
+    setBusy(true);
+    try {
+      const row = await request<{revision:number;plan?:SavedBoard}>('studio/board');
+      const plan = row.plan;
+      if (!plan?.edges.length) throw Error('Сначала сохраните в Studio схему со связями.');
+      const {expectedEdges} = toExpected(plan.nodes, plan.edges);
+      if (links?.length && !confirm('Заменить связи в этом черновике связями с холста?')) return;
+      setLinks(expectedEdges);
+      setBoard('Studio · версия ' + row.revision + (plan.partial ? ' · неполная карта' : ''));
+    } catch (error) {
+      setIssue(new FieldError('', error instanceof Error ? error.message : 'Не удалось прочитать холст.'));
+    } finally { setBusy(false); }
+  }
   const [active, setActive] = useState(0);
   const [issue, setIssue] = useState<FieldError>();
   const [busy, setBusy] = useState(false);
@@ -116,7 +135,7 @@ export function Editor({ initial, onSave, onClose }: Props) {
       const plan = readPlan(task, testFile, point, rows);
       setIssue(undefined);
       setBusy(true);
-      await onSave(plan);
+      await onSave(links ? parsePlan({ ...plan, expectedEdges: links }) : plan);
       onClose();
     } catch (error) {
       const problem = error instanceof FieldError ? error :
@@ -192,6 +211,18 @@ export function Editor({ initial, onSave, onClose }: Props) {
             setIssue(undefined);
           }}><X size={16}/></button>
         </div>)}
+        <div className="editor-row editor-heading">
+          <h3>Ожидаемые связи · {links?.length ?? 0}</h3>
+          <button type="button" onClick={importLinks}>Взять из Studio</button>
+        </div>
+        {board && <p>{board}</p>}
+        {links?.map(({from, to, kind}, index) => (
+          <div className="editor-row" key={index}>
+            <code className="editor-link">{from.file}{from.symbol && ' · '+from.symbol} → {to.file}{to.symbol && ' · '+to.symbol} ({kind})</code>
+            <button type="button" aria-label={'Убрать связь ' + (index + 1)}
+              onClick={() => setLinks(links.filter((_,i) => i !== index))}><X size={16}/></button>
+          </div>
+        ))}
       </fieldset>
       </div>
       {issue && <p role="alert" id="editor-error">{issue.message}</p>}
