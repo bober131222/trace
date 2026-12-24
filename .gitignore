@@ -8,3 +8,6 @@ dist/
 .trace/
 *.log
 examples/trace-run-*/
+
+test-results/
+playwright-report/

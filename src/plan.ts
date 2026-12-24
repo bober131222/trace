@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { snapshot, type Json } from './observation.js';
 
+if (typeof window !== 'undefined') z.config({ jitless: true });
+
 const label = z.string().min(1).refine(s => s.trim() === s && !/[\x00-\x1f]/.test(s),
   'Expected a non-empty label without surrounding whitespace or control characters');
 const point = label.refine(s => s.split('.').length >= 2 && s.split('.').every(p => p.trim() === p && p.length),
