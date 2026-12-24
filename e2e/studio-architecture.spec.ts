@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test';
+import { button, fixtureSite, web } from './studio-connect.js';
+
+test('Открытый разбор сохраняет выбор и показывает код только выбранной связи', async ({ page }) => {
+  const { unexpected, calls } = await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto(web);
+  await page.getByRole('link', { name: 'Сравнить архитектуру' }).click();
+  const map = page.locator('.atlasScroll');
+  await expect(map.locator('button')).toHaveCount(6);
+  expect(await map.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
+  await button(page, 'Прямой вызов').click();
+  await expect(map.locator('button')).toHaveCount(5);
+  await button(page, 'Сверить с кодом').click();
+  await button(page, 'Исправление').click();
+  await page.reload();
+  await expect(page.locator('.exampleNext').first()).toContainText('прямой вызов');
+  await expect(button(page, 'Исправление')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Варианты').click();
+  await button(page, 'Через очередь').click();
+  await button(page, 'Сверить с кодом').click();
+  await button(page, 'Открыть services/signup.ts, строка 9').click();
+  await expect(page.locator('.exampleCode .hot')).toContainText('sendEmail');
+  await button(page, 'Следующая связь').click();
+  await expect(page.locator('.exampleCode')).toHaveCount(0);
+  await button(page, 'Исправление').click();
+  await expect(page.locator('.exampleBody')).toContainText('Совпало 5 из 5');
+  await button(page, 'Обзор').click();
+  await button(page, 'Связи файла queue/jobs.ts').click();
+  await expect(page.locator('.pm-incoming')).toContainText('signup');
+  await expect(page.locator('.pm-outgoing')).toContainText('sendEmail');
+  await page.getByRole('link', { name: 'Обсудить с ИИ' }).click();
+  await expect(page.locator('.providerChoices')).toBeVisible();
+  expect(calls).toEqual([]);
+  expect(unexpected).toEqual([]);
+});

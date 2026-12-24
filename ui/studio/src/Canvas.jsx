@@ -20,8 +20,9 @@ import {
   Undo2,
   Redo2,
   X,
-  Check,
+  MessageCircle,
 } from 'lucide-react';
+import { Comparison } from './Discussion';
 import { title, connect, same, id, vacant } from './state';
 import { alignGroup, duplicateGroup, moveGroup, items, bounds, connector } from './layout';
 import { CanvasDialog, MiniMap } from './CanvasExtras';
@@ -72,6 +73,9 @@ export function Canvas({
   canRedo,
   proposal,
   answer,
+  discuss,
+  discussion,
+  comparison,
   fitKey,
   inspect,
   onContext,
@@ -98,6 +102,7 @@ export function Canvas({
     return () => onEditing(false);
   }, [editing, onEditing]);
   const inspecting = readOnly && !!inspect && !proposal;
+  const variant = comparison?.original ? null : proposal;
   const locked = readOnly || !!proposal || !!draft;
   const { nodes, edges } = graph;
   const all = items(graph);
@@ -129,22 +134,24 @@ export function Canvas({
     const { clientWidth: w, clientHeight: h } = area.current;
     const box = bounds(list);
     const top = h < 400 ? 48 : 85;
-    const bottom = proposal ? Math.min(h / 2, 240) : w < 545 ? 145 : 92;
+    const dock = proposal && w >= 640 && window.matchMedia('(max-height:520px)').matches;
+    const available = dock ? w - 350 : w;
+    const bottom = dock ? 54 : proposal ? Math.min(h / 2, 240) : w < 545 ? 145 : 92;
     const z = list.length
-      ? Math.max(0.001, Math.min(1.13, (w - 44) / box.w, Math.max(70, h - top - bottom) / box.h))
+      ? Math.max(0.001, Math.min(1.13, (available - 44) / box.w, Math.max(70, h - top - bottom) / box.h))
       : 1;
     if (automatic && z < 0.6 && (list.length > 8 || z < 0.26)) {
-      const focus = node(proposal?.fresh[0]) ?? node(sel) ?? list[0];
+      const focus = node(variant?.fresh[0]) ?? node(sel) ?? list[0];
       const zoom = Math.min(1, Math.max(0.65, (w - 54) / 450));
       setView({
-        x: w / 2 - zoom * (focus.x + 96),
+        x: available / 2 - zoom * (focus.x + 96),
         y: (h + top - bottom) / 2 - zoom * (focus.y + 44),
         z: zoom,
       });
       return;
     }
     setView({
-      x: w / 2 - z * (box.x + box.w / 2),
+      x: available / 2 - z * (box.x + box.w / 2),
       y: (h + top - bottom) / 2 - z * (box.y + box.h / 2),
       z,
     });
@@ -165,7 +172,7 @@ export function Canvas({
     cancelDrag();
     mode('select');
     latestFit.current();
-  }, [fitKey, !!proposal, inspecting]);
+  }, [fitKey, !!proposal, comparison?.original, inspecting]);
   useLayoutEffect(() => {
     if (locked) {
       cancelDrag();
@@ -461,9 +468,13 @@ export function Canvas({
               <g
                 key={i}
                 style={
-                  proposal?.added.some((e) => same(l, e))
-                    ? { stroke: '#8ae2bd', strokeDasharray: '6 4' }
-                    : undefined
+                  comparison?.original && proposal?.removedLinks.some((e) => same(l, e))
+                    ? { stroke: '#ff8989', strokeDasharray: '6 4', strokeWidth: 3 }
+                    : !proposal && discussion && same(l, discussion)
+                      ? { stroke: '#ffa061', filter: 'drop-shadow(0 0 3px #f4673544)' }
+                      : variant?.added.some((e) => same(l, e))
+                        ? { stroke: '#8ae2bd', strokeDasharray: '6 4' }
+                        : undefined
                 }
                 className={marked ? 'lit' : ''}
               >
@@ -495,14 +506,15 @@ export function Canvas({
               className={
                 'node ' +
                 (selected.has(n.id) ? 'chosen ' : '') +
+                (discussion && [discussion.from, discussion.to].includes(n.id) ? 'discussed ' : '') +
                 (start === n.id ? 'linking ' : '') +
-                (proposal?.fresh.includes(n.id) ? 'fresh' : '')
+                (variant?.fresh.includes(n.id) ? 'fresh' : '')
               }
               onPointerDown={(e) => pointer(e, n)}
               onDoubleClick={() => !locked && tool === 'select' && modal({ type: 'edit', n })}
               role="button"
               aria-description={[
-                ...(proposal?.fresh.includes(n.id) ? ['Новый узел'] : []),
+                ...(variant?.fresh.includes(n.id) ? ['Новый узел'] : []),
                 (kinds[n.kind] ?? kinds.function)[0],
                 (n.file || 'Без файла') + (n.line ? ':' + n.line : ''),
               ].join(' · ')}
@@ -522,7 +534,7 @@ export function Canvas({
                 }
               }}
             >
-              {proposal?.fresh.includes(n.id) && (
+              {variant?.fresh.includes(n.id) && (
                 <span className="freshLabel" aria-hidden="true">
                   Новый узел
                 </span>
@@ -538,7 +550,24 @@ export function Canvas({
                 {n.line ? ':' + n.line : ''}
               </small>
             </div>
-            {!inspecting && (
+            {discuss &&
+              !locked &&
+              tool === 'select' &&
+              !move &&
+              !marquee &&
+              selected.size === 1 &&
+              selected.has(n.id) && (
+                <button
+                  className="nodeDiscuss"
+                  aria-label={'Обсудить ' + title(n)}
+                  onPointerDown={stop}
+                  onClick={() => discuss({ from: n.id })}
+                >
+                  <MessageCircle />
+                  Обсудить
+                </button>
+              )}
+            {!inspecting && !proposal && (
               <button
                 className="nodeEdit"
                 title="Свойства узла"
@@ -618,23 +647,7 @@ export function Canvas({
         </div>
       )}
       {proposal ? (
-        <div className="proposal" onPointerDown={(e) => e.stopPropagation()}>
-          <b>Предложение · {proposal.author}</b>
-          <p>{proposal.message}</p>
-          <small>
-            Новых узлов · {proposal.fresh.length}　Связи · +{proposal.added.length} / −{proposal.removed}
-          </small>
-          <div className="line">
-            <button className="soft" onClick={() => answer(false)}>
-              <X />
-              Отклонить
-            </button>
-            <button className="primary" onClick={() => answer(true)}>
-              <Check />
-              Применить
-            </button>
-          </div>
-        </div>
+        <Comparison item={proposal} answer={answer} {...comparison} />
       ) : inspecting ? null : (
         <>
           {tool === 'link' && (

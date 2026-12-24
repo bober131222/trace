@@ -141,13 +141,19 @@ export function compare(plan, base) {
   const expected = new Set(plan.edges.map((e) => signature(p, e)));
   const actual = new Set(base.edges.map((e) => signature(b, e)));
   const entry = (m, e, state) => ({ from: m.get(e.from), to: m.get(e.to), state });
-  const ambiguous = (m, n) => [...m.values()].filter((o) => pair(o) === pair(n)).length !== 1;
+  const counts = (nodes) => {
+    const seen = new Map();
+    for (const n of nodes) seen.set(pair(n), (seen.get(pair(n)) ?? 0) + 1);
+    return seen;
+  };
+  const planned = counts(plan.nodes), observed = counts(base.nodes);
+  const ambiguous = (n) => planned.get(pair(n)) > 1 || observed.get(pair(n)) > 1;
   return [
     ...plan.edges.map((e) =>
       entry(
         p,
         e,
-        [e.from, e.to].some((k) => ambiguous(p, p.get(k)) || ambiguous(b, p.get(k)))
+        [e.from, e.to].some((k) => ambiguous(p.get(k)) || !observed.has(pair(p.get(k))))
           ? 'unknown'
           : actual.has(signature(p, e))
             ? 'matched'
@@ -156,7 +162,7 @@ export function compare(plan, base) {
               : 'missing',
       ),
     ),
-    ...base.edges.filter((e) => !expected.has(signature(b, e))).map((e) => entry(b, e, 'extra')),
+    ...base.edges.filter((e) => !expected.has(signature(b, e))).map((e) => entry(b, e, [e.from, e.to].some((id) => ambiguous(b.get(id))) ? 'unknown' : 'extra')),
   ];
 }
 

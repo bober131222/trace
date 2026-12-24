@@ -116,7 +116,7 @@ function Route({ row, via, continuation, selected, pick }) {
   );
 }
 
-export function ReviewMap({ rows, site, onOpen }) {
+export function ReviewMap({ rows, site, onOpen, onSelectionChange }) {
   const picker = useRef();
   const [chosen, choose] = useState();
   const [focus, setFocus] = useState(null);
@@ -155,6 +155,7 @@ export function ReviewMap({ rows, site, onOpen }) {
       ? 'Обе связи через ' + title(via) + ' есть в снимке. Прямая связь в этом снимке не обнаружена.'
       : hint;
   function select(next) {
+    onSelectionChange?.();
     choose(identifier(links[(next + links.length) % links.length]));
     setFocus(null);
   }

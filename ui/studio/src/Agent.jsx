@@ -426,7 +426,7 @@ export function Setup({ done, close, previous }) {
   const startHere =
     showcase && !close && !resume && exercise === null && (!search.has('provider') || transferred);
   const [draft, edit] = useState('');
-  const [task, setTask] = useState(startHere ? null : undefined);
+  const [task, setTask] = useState(startHere && search.get('example')!=='signup' ? null : undefined);
   const [service, setService] = useState();
   const [returning, setReturning] = useState(false);
   function proceed(value, preset) {
