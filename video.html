@@ -10,6 +10,7 @@
       header {
         margin-top: 32px;
         display: inline-flex;
+        flex-wrap: wrap;
         gap: 3px;
         padding: 4px;
         border-radius: 13px;
@@ -97,9 +98,10 @@
           max-width: 720px;
         }
       }
-      @media (max-width: 380px) {
+      @media (max-width: 420px) {
         header a {
-          padding: 8px 12px;
+          font-size: 12px;
+          padding: 9px 7px;
         }
       }
     </style>
@@ -110,7 +112,11 @@
         <a href="./"><img src="assets/trace-CjZ8JJFS.svg" width="30" height="26" alt="" />TRACE</a
         ><a href="changes.html">До и после</a><a id="open" href="./?exercise=2">К упражнению</a>
       </nav>
-      <header><a href="?view=studio">Мастерская 0.6</a><a href="video.html">Ревью 0.2</a></header>
+      <header>
+        <a href="?view=team">Команда 0.7</a>
+        <a href="?view=studio">Studio 0.6</a>
+        <a href="video.html">Ревью 0.2</a>
+      </header>
       <h1></h1>
       <p id="subtitle"></p>
       <article>
@@ -120,12 +126,31 @@
       <footer>
         <a id="download" download>Скачать MP4</a><a href="https://github.com/bober131222/trace">GitHub</a
         ><a href="https://github.com/bober131222/trace/blob/v0.2.0/docs/release-02.md">Протокол ревью 0.2</a
+        ><a href="https://github.com/bober131222/trace/blob/v0.7.0/design-qa.md">Проверка дизайна 0.7</a
         ><a href="trace.mp4">Скринкаст 0.1 с озвучкой</a>
       </footer>
     </main>
     <script>
-      const studio = new URLSearchParams(location.search).get('view') === 'studio';
-      const recording = studio
+      const view = new URLSearchParams(location.search).get('view');
+      const team = view === 'team';
+      const studio = view === 'studio';
+      const recording = team
+        ? {
+            title: 'Как работает команда TRACE',
+            info: '25 с · Без звука · Работающая страница в Chromium',
+            file: 'studio-07.mp4',
+            poster: 'studio-07.jpg',
+            chapters: [
+              [0, 'Знакомство с командой'],
+              [2.4, 'Архитектор предлагает очередь'],
+              [5.5, 'Разработчик меняет вызов'],
+              [8.6, 'Ревьюер проверяет отправку'],
+              [11.4, 'Два письма вместо одного'],
+              [18.8, 'Контекст каждой роли'],
+            ],
+            note: 'В учебном примере регистрация ставит письмо в очередь. Проследите путь по схеме и проверьте, что произойдёт, если сохранить и прямой вызов. Для этого примера подключать модель не нужно.',
+          }
+        : studio
         ? {
             title: 'Как устроена мастерская TRACE',
             info: '32 с · Без звука · Интерактивные примеры и выбор агента',
@@ -158,9 +183,9 @@
           };
       const get = (s) => document.querySelector(s);
       document.title = 'TRACE · ' + recording.title;
-      document.querySelectorAll('header a')[studio ? 0 : 1].setAttribute('aria-current', 'page');
-      if (studio) {
-        get('#open').href = './#playground';
+      document.querySelectorAll('header a')[team ? 0 : studio ? 1 : 2].setAttribute('aria-current', 'page');
+      if (team || studio) {
+        get('#open').href = team ? './#workshop' : './#playground';
         get('#open').textContent = 'Попробовать';
       }
       get('h1').textContent = recording.title;
