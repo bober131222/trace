@@ -68,6 +68,13 @@ test('two tabs independently edit a legacy note and decision even with delayed s
     note: 'Старая заметка', decision: 'На доработку',
   })));
   const other = await context.newPage();
+  // Register before the app so browser-specific target listener order cannot
+  // deliver an event to React before the delay takes effect. Reload restores it.
+  await other.addInitScript(() => {
+    if (sessionStorage.getItem('delayed')) return;
+    sessionStorage.setItem('delayed', '1');
+    window.addEventListener('storage', (event) => event.stopImmediatePropagation());
+  });
   await Promise.all([page.reload(), other.goto(url)]);
   const note = page.getByLabel('Заметка к этой версии');
   const otherNote = other.getByLabel('Заметка к этой версии');
@@ -76,9 +83,6 @@ test('two tabs independently edit a legacy note and decision even with delayed s
   await expect(other.getByRole('button', button)).toHaveAttribute('aria-pressed', 'true');
 
   // A stale tab must write only the clicked field, even before receiving the new note.
-  await other.evaluate(() => window.addEventListener('storage', (event) => {
-    event.stopImmediatePropagation();
-  }, { capture: true }));
   await note.fill('Новая заметка');
   await expect(otherNote).toHaveValue('Старая заметка');
   await other.getByRole('button', button).click();

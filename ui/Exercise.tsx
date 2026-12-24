@@ -35,8 +35,8 @@ export function Exercise() {
           <div className="project"><strong>cashback-service</strong></div>
           <div className="live">Учебный проект</div>
           <a className="rv-switch" href={'?view=studio&exercise=' + index}>Studio</a>
-          <a className="rv-switch" href="?view=plans">
-            План и вызовы
+          <a className="rv-switch" href="?view=plans" aria-label="План и вызовы">
+            <span>План<span className="rv-plan-detail"> и вызовы</span></span>
           </a>
           <a className="rv-switch" href="?view=studio&github=1">
             Карта GitHub

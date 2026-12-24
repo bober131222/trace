@@ -654,7 +654,7 @@
   }
 }
 @media (max-width: 355px) {
-  .rv-demo .top .wrap {
-    column-gap: 6px;
+  .rv-plan-detail {
+    display: none;
   }
 }
