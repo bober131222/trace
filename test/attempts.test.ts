@@ -85,7 +85,7 @@ test.each(failures)('%s supersedes a matching run even after recovery and restar
         await expect.poll(() => existsSync(join(project, '.trace/ready')), { timeout: 10000 }).toBe(true);
         return (await state()).task!.runs[0];
       } finally {
-        await post('cancel');
+        await post('cancel',{runId:(await state()).task!.runs[0].id});
       }
     }
     const [failed, current] = await Promise.all([run(), cancelWhenStarted()]);

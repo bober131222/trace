@@ -143,6 +143,7 @@ async function inventory(root: string, scan: Scan) {
     if (directories.length > 10000) throw Error('Too many directories for a snapshot');
     for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
       if (entry.name === '.git' || entry.name === 'node_modules') continue;
+      if (prefix === '.trace/v2/' && entry.isFile() && /^[a-f0-9]{64}\.json$/.test(entry.name)) continue;
       if (
         prefix === '.trace/' &&
         ['plan.json', 'approved.json', 'report.json'].includes(entry.name) &&

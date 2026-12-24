@@ -1,3 +1,4 @@
+import { feedback, propose, runReview, readFresh, status } from './protocol.js';
 import { makeReport, fileDiff } from './report.js';
 import Fastify from 'fastify';
 import serve from '@fastify/static';
@@ -11,7 +12,7 @@ import { compare } from './compare.js';
 import { parsePlan } from './plan.js';
 import { RunnerError, runTests } from './runner.js';
 import { WatchError, watchSources } from './watch.js';
-import { checkProject, nativeReview, readTaskPlan, taskName } from './native.js';
+import { nativeReview, readTaskPlan, taskName } from './native.js';
 import { setExample } from './demo.js';
 
 export type State = {
@@ -48,6 +49,7 @@ export async function server(options: Options) {
   const snapshot = (testFile: string) => snapshotProject(root, testFile, key);
   let trusted = false;
   let active: AbortController | undefined;
+  let activeId: string | undefined;
   let locked = false;
   let warning: string | undefined;
   let importWarning: string | undefined;
@@ -142,6 +144,9 @@ export async function server(options: Options) {
     return { before: db.files(version.fingerprint), after: db.files(run.fingerprint) } satisfies Sources;
   });
 
+  const taskQuery = z.strictObject({ taskId: taskName.default('default') });
+  app.get('/api/status', async (req) => status(db, taskQuery.parse(req.query).taskId));
+  app.get('/api/channel', async (req) => readFresh(project, db, taskQuery.parse(req.query).taskId));
   app.get('/api/report', async (req) => makeReport(root, db, req.query));
   app.get('/api/diff', async (req) => fileDiff(root, db, req.query));
   app.get('/api/review', async (req) => {
@@ -171,6 +176,7 @@ export async function server(options: Options) {
     run.report.issues.unshift('Нет завершённого результата проверки.');
     // Reserve chronological order even if another server finishes first.
     db.begin(task.id, run);
+    activeId = run.id;
     let initial: Awaited<ReturnType<typeof snapshot>> | undefined;
     let watcher: ReturnType<typeof watchSources> | undefined;
     let phase: 'snapshot_failed' | 'watch_failed' | 'vitest_failed' = 'snapshot_failed';
@@ -243,6 +249,7 @@ export async function server(options: Options) {
       run.report.issues.unshift('Vitest пропустил часть проверок. Проверьте выбор тестов.');
     }
     if (reason) run.report.issues.unshift(reason);
+    activeId = undefined;
     if (db.finish(task.id, run, initial)) await publish('report', { ...run, plan });
     return run;
   }
@@ -258,23 +265,36 @@ export async function server(options: Options) {
     const { action } = req.params as { action: string };
     const body = req.body;
     if (action === 'cancel') {
-      active?.abort();
+      const { runId } = z.strictObject({ runId: idSchema }).parse(body);
+      if (!active || activeId !== runId) throw Error('Этот запуск не выполняется');
+      active.abort();
       return { ok: true };
     }
+    if (action === 'ready')
+      return { queued: db.channel().ready(body as Parameters<ReturnType<History['channel']>['ready']>[0]) };
+    if (action === 'feedback') return feedback(db, body);
     if (locked) throw Error('Дождитесь завершения текущей операции');
     locked = true;
     try {
       if (action === 'trust') {
+        z.strictObject({}).parse(body);
         trusted = true;
         return { ok: true };
       }
+      if (action === 'propose') return await propose(project, db, body);
       if (action === 'check') {
         if (!trusted) throw Error('Сначала подтвердите доверие проекту');
         const checkOptions = z
           .strictObject({ taskId: taskName.optional(), scope: z.string().optional() })
           .parse(body);
         active = new AbortController();
-        return await checkProject(project, db, {
+        return await runReview(project, db, {
+          onFinish: () => {
+            activeId = undefined;
+          },
+          onStart: (r) => {
+            activeId = r.id;
+          },
           ...checkOptions,
           signal: active.signal,
           timeoutMs: options.timeoutMs,
@@ -338,6 +358,7 @@ export async function server(options: Options) {
     } finally {
       locked = false;
       active = undefined;
+      activeId = undefined;
     }
   });
   return app;

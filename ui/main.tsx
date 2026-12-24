@@ -373,7 +373,7 @@ function App() {
                         )
                       )}
                       {busy || state.busy ? (
-                        <button onClick={() => request('cancel', {}).catch((e) => fail(errorText(e)))}>
+                        <button onClick={() => request('cancel', {runId:latest?.id}).catch((e) => fail(errorText(e)))}>
                           <Square />
                           Отменить
                         </button>

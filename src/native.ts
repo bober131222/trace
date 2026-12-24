@@ -16,6 +16,7 @@ export const taskName = z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,119}$/);
 export type NativeRun = {
   projectId: string;
   taskId: string;
+  title?: string;
   revision: number;
   acceptedId?: string;
   previousId?: string;
@@ -59,6 +60,8 @@ export async function checkProject(
   db: History,
   options: {
     taskId?: string;
+    expectedFingerprint?: string;
+    onFinish?: () => void;
     onStart?: (run: NativeRun) => void;
     scope?: string;
     signal?: AbortSignal;
@@ -72,6 +75,7 @@ export async function checkProject(
     id: randomUUID(),
     projectId: db.projectId(),
     taskId,
+    title: db.channel().state(taskId).title,
     revision: 0,
     created: Date.now(),
     duration: 0,
@@ -90,6 +94,8 @@ export async function checkProject(
     if (options.scope === undefined) await validateScope(project.root, scope);
     phase = 'snapshot_failed';
     before = await snapshot();
+    if (options.expectedFingerprint && before.fingerprint !== options.expectedFingerprint)
+      throw Error('Снимок изменился до старта');
     run.fingerprint = before.fingerprint;
     run.head = before.head;
     run.plan = await readTaskPlan(project.root, taskId);
@@ -155,6 +161,7 @@ export async function checkProject(
   }
   run.duration = Date.now() - run.created;
   db.finishNative(run);
+  options.onFinish?.();
   return run;
 }
 

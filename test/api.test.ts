@@ -43,7 +43,10 @@ test('loopback trust, exact approvals, persisted evidence, cancellation, stale r
     const pending = act('run', scope);
     await expect.poll(async () => (await read()).busy).toBe(true);
     await expect(act('run', scope)).rejects.toThrow(/завершения/);
-    await act('cancel');
+    const current=(await read()).task!.runs[0];
+    expect((await post('cancel',{runId:bad.id})).status).toBe(400);
+    expect((await post('cancel')).status).toBe(400);
+    await act('cancel',{runId:current.id});
     expect((await pending).report.status).toBe('unverified');
     await act('example', { variant: 'correct' });
     const good = await act('run', scope);
