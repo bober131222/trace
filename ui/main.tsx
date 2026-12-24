@@ -108,7 +108,8 @@ function App() {
   }, []);
   useEffect(() => {
     code(undefined);
-    if (tab !== 1 || !run || !task) return;
+    // A reserved attempt keeps the same ID when the snapshot becomes available.
+    if (tab !== 1 || !run?.fingerprint || !task) return;
     let ignore = false;
     request<Sources>('files?id=' + task.id + '&runId=' + run.id)
       .then((result) => {
@@ -120,7 +121,7 @@ function App() {
     return () => {
       ignore = true;
     };
-  }, [tab, run?.id]);
+  }, [tab, run?.id, run?.fingerprint]);
   async function act(action: string, body: object = scope, done?: () => void | Promise<void>) {
     fail('');
     wait(true);

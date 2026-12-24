@@ -147,3 +147,28 @@ test('empty repository receives a signup plan and detects a missing email with t
     await expect(page.getByText('Принято', { exact: true })).toBeVisible();
   });
 });
+
+test('polling an in-progress attempt does not lose its diff when the same ID completes', async ({ page }) => {
+  await review(page, true, async project => {
+    // The test waits outside the watched tree until the browser has actually
+    // observed the reserved attempt. No wall-clock assumptions about Vitest.
+    const release = join(project, '..', 'continue-test');
+    await appendFile(join(project, 'payment.test.ts'), `
+      import { existsSync } from 'node:fs';
+      while (!existsSync('../continue-test')) await new Promise(resolve => setTimeout(resolve, 50));
+    `);
+    await button(page, 'Утвердить план').click();
+    await button(page, 'Ошибка на границе').click();
+    await expect(button(page, 'Ошибка на границе')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Запустить проверку').click();
+    try {
+      await trust(page, project);
+      await check(page.getByRole('button', { name: /История 1/ })).toBeVisible();
+    } finally {
+      await writeFile(release, 'ready');
+    }
+    await check(page.getByRole('heading', { name: /3 из 4/ })).toBeVisible();
+    await expect(page.getByLabel('Выбрать файл')).toHaveValue('payment.ts');
+    await expect(page.getByText('Для этой попытки нет снимка кода')).toHaveCount(0);
+  });
+});
