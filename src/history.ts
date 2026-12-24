@@ -1,3 +1,4 @@
+import { Channel } from './channel.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
@@ -99,6 +100,12 @@ const migrations = [
   CREATE UNIQUE INDEX native_revision ON native_runs(root,task,revision);
   CREATE INDEX native_task ON native_runs(root,task);
 `,
+  `
+  CREATE TABLE native_origins (
+    root TEXT NOT NULL REFERENCES projects,task TEXT NOT NULL,data TEXT NOT NULL, paths TEXT NOT NULL,
+    PRIMARY KEY(root,task)
+  );
+`,
 ];
 
 // Immutable versions and results. Only drafts and the agent-file cursor are mutable.
@@ -114,10 +121,58 @@ export class History {
       const current = Number(db.prepare('PRAGMA user_version').get()!.user_version);
       if (current > migrations.length) throw Error('Обновите TRACE для этой версии базы');
       migrations.slice(current).forEach((sql) => db.exec(sql));
-      db.exec('PRAGMA user_version=' + migrations.length);
+      if (current !== migrations.length) db.exec('PRAGMA user_version=' + migrations.length);
       db.prepare('INSERT OR IGNORE INTO projects(root,project_id) VALUES (?,lower(hex(randomblob(16))))').run(
         root,
       );
+    });
+  }
+  private exchange?: Channel;
+  channel() {
+    return (this.exchange ??= new Channel(this.db, this.projectId(), this.root));
+  }
+  registerOrigin(
+    taskId: string,
+    title: string,
+    revision: number,
+    snapshot: ProjectSnapshot & { paths: string[] },
+    plan: NativeRun['plan'],
+  ) {
+    const channel = this.channel();
+    this.transaction(() => {
+      const previous = this.latestNative(taskId);
+      const old = channel.state(taskId);
+      if (
+        revision !== (previous?.revision ?? 0) ||
+        (old.title && old.title !== title && (revision !== 0 || old.title !== taskId))
+      )
+        throw Error('Задача уже существует или изменилась');
+      if (!previous) {
+        const origin: NativeRun = {
+          projectId: this.projectId(),
+          taskId,
+          revision: 0,
+          id: 'initial',
+          created: Date.now(),
+          duration: 0,
+          tests: [],
+          issues: ['initial'],
+          scope: this.nativeScope(taskId),
+          status: 'unverified',
+          plan,
+          fingerprint: snapshot.fingerprint,
+          head: snapshot.head,
+        };
+        this.snapshot(snapshot);
+        this.db
+          .prepare('INSERT OR IGNORE INTO native_origins VALUES (?,?,?,?)')
+          .run(this.root, taskId, JSON.stringify(origin), JSON.stringify(snapshot.paths));
+      }
+      channel.register(taskId, title);
+      if (previous?.revision && !old.runId) {
+        channel.begin(taskId, previous.id, previous.revision);
+        channel.failPublication(taskId, previous.id, previous.revision);
+      }
     });
   }
   projectId(): string {
@@ -131,10 +186,16 @@ export class History {
       string | null;
   }
   beginNative(run: NativeRun) {
+    const channel = this.channel();
     this.transaction(() => {
       const previous = this.latestNative(run.taskId);
       run.revision = (previous?.revision ?? 0) + 1;
       run.previousId = previous?.id;
+      channel.begin(run.taskId, run.id, run.revision);
+      if (!run.title)
+        this.db
+          .prepare('UPDATE channel_tasks SET publication=NULL WHERE project=? AND task=?')
+          .run(run.projectId, run.taskId);
       const base = this.db
         .prepare(
           `SELECT id FROM native_runs WHERE root=? AND task=? AND accepted IS NOT NULL ORDER BY rowid DESC LIMIT 1`,
@@ -178,11 +239,16 @@ export class History {
       ? this.db
           .prepare('SELECT data,paths,accepted,approved FROM native_runs WHERE root=? AND task=? AND id=?')
           .get(this.root, taskId, id)
-      : this.db
+      : (this.db
+          .prepare(
+            'SELECT data,paths,NULL AS accepted,NULL AS approved FROM native_origins WHERE root=? AND task=?',
+          )
+          .get(this.root, taskId) ??
+        this.db
           .prepare(
             `SELECT data,paths,accepted,approved FROM native_runs WHERE root=? AND task=? AND json_extract(data,'$.fingerprint') IS NOT NULL ORDER BY rowid LIMIT 1`,
           )
-          .get(this.root, taskId);
+          .get(this.root, taskId));
     if (!row) return;
     const run: NativeRun = JSON.parse(String(row.data));
     const files = run.fingerprint ? this.files(run.fingerprint) : {};

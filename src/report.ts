@@ -201,6 +201,7 @@ export async function makeReport(root: string, db: History, input: unknown) {
     projectId,
     taskId,
     mode: query.mode,
+    title: 'title' in run ? run.title : run.plan?.task,
     baseline,
     run: {
       id: run.id,

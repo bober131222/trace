@@ -7,10 +7,11 @@ import { makeReport, fileDiff } from '../src/report.js';
 import { History } from '../src/history.js';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { checkProject, nativeReview, readTaskPlan, taskName } from '../src/native.js';
+import { nativeReview, readTaskPlan, taskName } from '../src/native.js';
 import { server } from '../src/api.js';
 import { installAdapter } from '../src/integration.js';
 import { inspectProject, snapshotProject } from '../src/project.js';
+import { feedback, propose, status, readFresh, supervise, runReview } from '../src/protocol.js';
 import { createDemo } from '../src/demo.js';
 
 const home = process.env.TRACE_HOME || join(homedir(), '.trace-review');
@@ -34,7 +35,7 @@ async function check(args: string[]) {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   try {
-    const run = await checkProject(project, db, { scope, taskId: task, signal: controller.signal });
+    const run = await runReview(project, db, { scope, taskId: task, signal: controller.signal });
     console.log(JSON.stringify(run, null, 2));
     if (run.status !== 'passed') process.exitCode = run.status === 'failed' ? 1 : 2;
   } finally {
@@ -94,7 +95,89 @@ async function review(cmd: string, args: string[]) {
   }
 }
 
+async function automation(cmd: string, args: string[]) {
+  const [path, ...flags] = args;
+  if (!path || path.startsWith('-')) throw Error('Укажите корень проекта');
+  const accepted: Record<string, string[]> = {
+    watch: ['trust', 'delay'],
+    status: [],
+    stop: [],
+    ready: ['project', 'run', 'revision', 'event'],
+    propose: ['title', 'revision'],
+    read: [],
+    feedback: ['project', 'run', 'revision', 'text'],
+  };
+  const { values } = parseArgs({
+    args: flags,
+    options: {
+      task: { type: 'string' },
+      delay: { type: 'string' },
+      trust: { type: 'boolean' },
+      title: { type: 'string' },
+      run: { type: 'string' },
+      revision: { type: 'string' },
+      event: { type: 'string' },
+      text: { type: 'string' },
+      project: { type: 'string' },
+    },
+  });
+  if (Object.keys(values).some((k) => k !== 'task' && !accepted[cmd].includes(k)))
+    throw Error('Неизвестный параметр команды');
+  if (cmd === 'watch' && !values.trust) throw Error('Для наблюдения за доверенным проектом укажите --trust');
+  const taskId = taskName.parse(values.task ?? 'default');
+  const project = await inspectProject(path);
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  const db = new History(join(home, 'history.sqlite'), project.root);
+  const output = (result: unknown) => console.log(JSON.stringify(result));
+  try {
+    const channel = db.channel();
+    if (cmd === 'watch') {
+      const ms = z.coerce.number().int().min(100).max(60000).default(700).parse(values.delay);
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+      try {
+        await supervise(project, db, taskId, ms, controller.signal, output);
+      } finally {
+        process.off('SIGINT', stop);
+        process.off('SIGTERM', stop);
+      }
+    } else if (cmd === 'stop') {
+      channel.stop(taskId);
+      output({ ok: true });
+    } else if (cmd === 'read') {
+      output(await readFresh(project, db, taskId));
+    } else if (cmd === 'status') {
+      output(status(db, taskId));
+    } else if (cmd === 'propose') {
+      output(
+        await propose(project, db, {
+          projectId: db.projectId(),
+          taskId,
+          title: values.title,
+          revision: Number(values.revision ?? 0),
+        }),
+      );
+    } else {
+      const address = {
+        projectId: z.string().min(1).parse(values.project),
+        taskId,
+        revision: Number(values.revision),
+        runId: values.run,
+      };
+      if (cmd === 'ready')
+        output({ queued: channel.ready({ ...address, eventId: z.string().min(1).parse(values.event) }) });
+      if (cmd === 'feedback') output(feedback(db, { ...address, text: values.text }));
+    }
+  } finally {
+    db.close();
+  }
+}
+
 async function main() {
+  if (['watch', 'status', 'stop', 'ready', 'propose', 'read', 'feedback'].includes(process.argv[2]))
+    return automation(process.argv[2], process.argv.slice(3));
   if (['report', 'diff', 'review', 'accept-check', 'approve-criteria'].includes(process.argv[2]))
     return review(process.argv[2], process.argv.slice(3));
   if (process.argv[2] === 'check') return check(process.argv.slice(3));
