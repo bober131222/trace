@@ -59,7 +59,7 @@ test('runs only the selected test, supplies inputs without expectations and isol
       'export default { test: { env: { LOCAL_CONFIG: "yes" } } }');
     await writeFile(join(project.root, 'also ' + plan.testFile), 'throw Error("wrong test")');
     const dirs = new Set();
-    const watcher = watchSources(project.root);
+    const watcher = watchSources(project.root,[plan.testFile,'vitest.config.ts']);
     try {
       for (let i = 0; i < 2; i++) {
         expect(compare(plan, await runTests(project, plan)).status).toBe('matched');

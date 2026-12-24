@@ -18,7 +18,7 @@ test('remembers a temporary source edit even when both endpoint snapshots agree'
     await symlink(dependencies, join(root, 'node_modules'), 'junction');
     await writeFile(source, 'export const rate = 0.05');
     const before = await readFile(source);
-    const watcher = watchSources(root);
+    const watcher = watchSources(root,['src/оплата.ts']);
     try {
       for (const path of ['.trace/report.json', '.git/index.ts', 'node_modules/cache.js', 'test.log']) {
         await writeFile(join(root, path), 'ignored');

@@ -11,7 +11,8 @@
     "test": "npm run check && node --test demo/payment.test.js && vitest run test/ && npm run evidence && npm run verify",
     "evidence": "tsx scripts/evidence.ts",
     "compare": "tsx scripts/compare.ts",
-    "verify": "tsx scripts/verify-plan.ts"
+    "verify": "tsx scripts/verify-plan.ts",
+    "trace": "tsx scripts/trace.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
