@@ -14,11 +14,8 @@
   border-radius:26px;
   padding:clamp(12px,3vw,34px);
 }
-.orderPath {display:grid;grid-template-columns:repeat(3,1fr);gap:8%;margin:24px 0 48px}
 .orderMap button {cursor:pointer;font:inherit;border-radius:15px}
-.orderPath button {position:relative;background:#242224;border:1px solid #595459;color:#cec8c5;padding:22px 4px;transition:background .2s}
 .orderPath button:hover,.orderPath button[aria-pressed=true] {border-color:#ff9062;background:#38251f;color:#ffab87}
-.orderPath button+button:before {content:'⟶';position:absolute;top:50%;left:-15%;transform:translate(-50%,-50%);color:#ff9168;font-size:clamp(23px,3vw,38px);pointer-events:none}
 .orderMap code {display:block;margin-top:8px;font:bold clamp(16px,1.7vw,22px) monospace;overflow-wrap:anywhere}
 .orderPath code {color:white}
 .orderDetail {text-align:left;background:#201e20;border:1px solid #403c3d;border-radius:18px;padding:clamp(16px,3vw,30px)}
@@ -28,9 +25,17 @@
 .orderDetail button {background:#ff895b;color:#190f09;font-weight:700;padding:13px 20px;border:0}
 .orderDetail button:hover {background:#ffac8b}
 @media(max-width:700px){
-  .orderPath {grid-template-columns:1fr;gap:28px;margin:6px 0 16px}
-  .orderPath button {padding:12px}
-  .orderPath button+button:before {left:50%;top:-15px;transform:translate(-50%,-50%) rotate(90deg)}
   .orderDetail button {width:100%}
 }
-.orderMap .orderPath button {display:block;text-align:center}
+.orderTools {display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#cdc6c4}
+.orderTools button {border:1px solid #554d49;background:#242224;color:white;padding:10px}
+.orderPath {position:relative;margin:14px 0}
+.orderPath svg {position:absolute;inset:0}
+.orderMap .orderPath button {
+  position:absolute;display:block;box-sizing:border-box;cursor:grab;
+  background:#242224;border:1px solid #595459;color:#cec8c5;
+  touch-action:none;user-select:none;padding:4px;font-size:15px;
+}
+.orderMap .orderPath button:is(:hover,[aria-pressed=true]) {border-color:#ff9062;background:#38251f;color:#ffab87}
+.orderMap .orderPath button:active {cursor:grabbing}
+.orderPath code {font-size:clamp(15px,1.55vw,21px)}

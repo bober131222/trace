@@ -11,47 +11,6 @@ import './start.css';
 const repo = 'https://github.com/bober131222/trace';
 const architectureLinks = ['architecture', 'crew', 'playground'];
 
-function ReviewPreview() {
-  const [changed, switchTest] = useState(true);
-  const [checked, compare] = useState(false);
-  return (
-    <section className="startBrief" id="inspect">
-      <h2>Куда пропал кешбэк<span>?</span></h2>
-      <p>За покупку на 1 000 ₽ полагается 50 ₽ кешбэка. После правки агента клиент получает ноль, а тест проходит.</p>
-      <div className="storyComparison">
-        <div className="storyTest">
-          <b>Другой пример · entry.test.ts</b>
-          <div role="group" aria-label="Версия теста">
-            <button aria-pressed={!changed} onClick={() => { switchTest(false); compare(false); }}>
-              Было
-            </button>
-            <button aria-pressed={changed} onClick={() => { switchTest(true); compare(false); }}>
-              Стало
-            </button>
-          </div>
-        </div>
-        <div aria-live="polite">
-          <code>expect(charge(1000)).toBe(<strong>{changed ? '0' : '50'}</strong>)</code>
-          <p>{changed ? 'Теперь тест принимает 0 ₽.' : 'Исходный тест требовал начислить 50 ₽.'}</p>
-          {checked && (
-            <p className="replayResult">
-              <b>Прежний тест упал</b>Ожидали 50 ₽ · Получили 0 ₽
-            </p>
-          )}
-        </div>
-        <div className="startActions">
-          <button onClick={() => { compare(!checked); switchTest(checked); }}>
-            {checked ? 'Вернуть новый тест' : 'Сравнить с прежним тестом'}
-          </button>
-          <a href="?exercise=2" className="startPrimary">
-            Найти ошибку в коде <ArrowRight />
-          </a>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function StartPage({ login, example, github }) {
   const studio = new URLSearchParams(location.search).get('view') === 'studio';
   const [review, setReview] = useState(() =>
@@ -114,7 +73,6 @@ export function StartPage({ login, example, github }) {
           </section>
           <Workshop review={review} />
           {review && <OrderMap />}
-          {review && <ReviewPreview />}
         </main>
       </div>
       {!review && <FlowPlayground openExample={example} />}

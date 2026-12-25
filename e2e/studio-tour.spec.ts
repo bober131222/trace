@@ -31,9 +31,9 @@ test('Учебные примеры работают с клавиатуры б�
   await crew.getByRole('button', { name: 'Ревьюер' }).click();
   await expect(signup).toHaveAttribute('aria-checked', 'false');
   await button(page, 'Ревью кода').click();
-  await button(page, 'Сравнить с прежним тестом').click();
-  await expect(page.locator('#inspect')).toContainText('Прежний тест упал');
-  await expect(page.locator('#inspect')).toContainText('Ожидали 50 ₽ · Получили 0 ₽');
+  await button(page, 'Заменить > на >=').click();
+  await expect(page.locator('#inspect')).toContainText('Тест прошёл');
+  await expect(page.locator('#inspect')).toContainText('К оплате 2 000 ₽');
   await page
     .locator('#services')
     .getByRole('button', { name: /Claude Code/ })
