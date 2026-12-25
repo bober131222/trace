@@ -114,3 +114,17 @@ test('Вне иллюстрации за мышью следят все три �
   await page.mouse.move(65, 145);
   await direction(-1);
 });
+
+test('Карта заказа связывает тест с правилом доставки и позволяет вернуть ошибку', async ({ page }) => {
+  await fixtureSite(page, 'http://127.0.0.1:4317');
+  await page.goto(web);
+  const map = page.locator('.orderMap');
+  for (const file of ['total.test.ts', 'total.ts', 'rules.ts']) {
+    await map.locator('.orderPath button').filter({ hasText: file }).click();
+    await expect(map.locator('small')).toHaveText('shipping/' + file);
+  }
+  await map.getByRole('button', { name: 'Заменить > на >=' }).click();
+  await expect(map.locator('strong')).toHaveText(/Тест прошёл.*2\s000/);
+  await map.getByRole('button', { name: 'Вернуть исходное условие' }).click();
+  await expect(map.locator('strong')).toHaveText(/Тест упал.*2\s250/);
+});

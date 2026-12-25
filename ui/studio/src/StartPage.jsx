@@ -1,3 +1,4 @@
+import { OrderMap } from './OrderMap';
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { TraceBrand } from '../../TraceBrand';
@@ -112,6 +113,7 @@ export function StartPage({ login, example, github }) {
             {hasBoards && <SavedBoards />}
           </section>
           <Workshop review={review} />
+          {review && <OrderMap />}
           {review && <ReviewPreview />}
         </main>
       </div>
