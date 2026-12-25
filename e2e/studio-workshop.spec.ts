@@ -119,6 +119,7 @@ test('Карта заказа связывает тест с правилом д
   await fixtureSite(page, 'http://127.0.0.1:4317');
   await page.goto(web);
   const map = page.locator('.orderMap');
+  await expect(page.locator("#crew")).toBeVisible();
   for (const file of ['total.test.ts', 'total.ts', 'rules.ts']) {
     await map.locator('.orderPath button').filter({ hasText: file }).click();
     await expect(map.locator('small')).toHaveText('shipping/' + file);

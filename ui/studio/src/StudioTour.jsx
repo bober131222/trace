@@ -127,10 +127,10 @@ function Crew({ active, pick }) {
   );
 }
 
-export function StudioTour({ active, pick, onConnect, review }) {
+export function StudioTour({ active, pick, onConnect }) {
   return (
     <div className="studioTour">
-      {!review && <Crew active={active} pick={pick} />}
+      <Crew active={active} pick={pick} />
       <section id="services">
         <h2>
           Ваш агент<span>.</span> Ваша модель<span>.</span>

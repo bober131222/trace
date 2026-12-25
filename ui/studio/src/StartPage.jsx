@@ -76,7 +76,7 @@ export function StartPage({ login, example, github }) {
         </main>
       </div>
       {!review && <FlowPlayground openExample={example} />}
-      <StudioTour active={story.active} pick={story.select} onConnect={login} review={review} />
+      <StudioTour active={story.active} pick={story.select} onConnect={login} />
     </>
   );
 }
