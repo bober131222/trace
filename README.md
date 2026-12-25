@@ -1,8 +1,8 @@
 # TRACE · Визуальное ревью кода после ИИ
 
-[Демо ревью](https://bober131222.github.io/trace/?exercise=9) · [43 файла TRACE](https://bober131222.github.io/trace/?view=release) · [Карта GitHub](https://bober131222.github.io/trace/?view=studio&github=1) · [Локальное ревью](docs/project-review.md) · [Проверки CI](https://github.com/bober131222/trace/actions/workflows/review.yml) · [MIT](LICENSE)
+[Видеопитч · 2:26](https://bober131222.github.io/trace/video.html) · [Демо ревью](https://bober131222.github.io/trace/?exercise=9) · [43 файла TRACE](https://bober131222.github.io/trace/?view=release) · [Карта GitHub](https://bober131222.github.io/trace/?view=studio&github=1) · [Локальное ревью](docs/project-review.md) · [Проверки CI](https://github.com/bober131222/trace/actions/workflows/review.yml) · [MIT](LICENSE)
 
-ИИ успел переписать десятки файлов. Как понять, что изменилось для пользователя? TRACE собирает одинаковые правки вместе, показывает важные строки до и после изменения и предлагает, что проверить вручную. Разбор работает локально без ключа и затрат на модели.
+ИИ успел переписать десятки файлов. Как понять, что изменилось для пользователя? TRACE группирует повторяющиеся правки, показывает строки до и после изменения и помогает заметить, когда агент исправил тест вместо кода. Разбор работает локально без ключа и затрат на модели.
 
 ## Попробовать за минуту
 
